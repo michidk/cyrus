@@ -67,3 +67,7 @@ dev/scripts/check-core-boundaries.sh   # builds cyrus-soup as an isolated consum
 
 The tests use synthetic programs through the public interface and need no
 install. They do not establish complete game fidelity.
+
+`Snapshot::continuation` copies validated semantic execution fields after checking
+exact installed source identity. It runs no instructions or native operations;
+the host separately binds native service ownership and invocation words.

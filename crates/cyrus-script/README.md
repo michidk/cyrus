@@ -401,3 +401,12 @@ without mutating the source or returning partial bytes. Older native snapshots
 remain loadable but cannot synthesize original encoding metadata. Both record
 operations require `original-save-import`; neither enables complete slot export
 or performs filesystem writes.
+
+`OriginalOwnerContinuation::export_code_execution` stages SMCO interpreter and
+six native task-slot fields against an independently supplied code-owner binding.
+It validates exact installed source content and native token/source identities,
+retains all six invocation-word sets, and rejects temporary Anchor or pause state
+without changing the VM or original record. This semantic inverse uses
+preservation 0.20.9. Packed record replacement requires the separately published
+0.20.11 `SaveCodeOwner::replace_execution` API and its dependency acceptance;
+this API returns no packed bytes and establishes no complete-slot readiness.

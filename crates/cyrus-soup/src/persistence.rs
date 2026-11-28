@@ -196,6 +196,48 @@ impl Snapshot {
         Ok(snapshot)
     }
 
+    /// Copy a semantic continuation after checking exact installed source identity.
+    /// No instruction, host operation or timer runs. Native service ownership and
+    /// invocation words remain the caller's responsibility.
+    pub fn continuation(
+        &self,
+        origin: CodeOrigin,
+        sources: &BTreeMap<CodeOrigin, Arc<Program>>,
+    ) -> Result<ContinuationState> {
+        ensure!(
+            self.state.failure.is_none(),
+            "failed VM continuation is unsupported"
+        );
+        let tokens = self.task_tokens().map(|token| (token, token)).collect();
+        let runtime = Runtime::from_snapshot(
+            origin,
+            self.clone(),
+            sources,
+            &tokens,
+            "continuation export".into(),
+        )?;
+        let state = runtime.state;
+        Ok(ContinuationState {
+            variables: state.variables,
+            cursors: state
+                .threads
+                .map(|thread| thread.map(|thread| thread.cursor)),
+            return_to: state.return_to,
+            result: state.script_return,
+            saved_result: state.saved_return,
+            anchor: state.anchor,
+            tasks: state.tasks.map(|task| {
+                task.map(|task| ContinuationTask {
+                    token: task.token,
+                    source: task.source,
+                })
+            }),
+            status: state.task_status,
+            pause: state.task_pause,
+            timers: state.task_timer,
+        })
+    }
+
     /// Rebind logical actor identities before committing a replacement world.
     /// The host validates allocation identity; this operation is atomic on error
     /// and runs no saved instructions or native effects.

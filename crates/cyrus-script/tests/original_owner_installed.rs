@@ -153,7 +153,7 @@ fn stage_codes(
             .context("saved allocation absent")?;
         let name = &scripts.instances[allocation.placement_index].actor;
         let definition = &scripts.actors[name];
-        OriginalOwnerContinuation::decode_code(
+        let mut imported = OriginalOwnerContinuation::decode_code(
             owner,
             locals,
             OriginalCodeBinding {
@@ -164,6 +164,154 @@ fn stage_codes(
             sources,
         )
         .with_context(|| format!("code owner {} {}", owner.owner_id, name))?;
+        let binding = || -> Result<OriginalCodeBinding> {
+            Ok(OriginalCodeBinding {
+                owner_id: owner.owner_id,
+                origin: allocation.origin,
+                tasks: tasks(owner.task_slots(), operands)?,
+            })
+        };
+        let unchanged = imported.export_code_execution(owner, binding()?, sources)?;
+        ensure!(
+            unchanged.continuation == owner.script_continuation(),
+            "SMCO continuation roundtrip"
+        );
+        ensure!(
+            unchanged.tasks == owner.task_slots(),
+            "SMCO six task sets roundtrip"
+        );
+        let before_owner = owner.clone();
+        let mut state = imported.vm.continuation(allocation.origin, sources)?;
+        state.result = state.result.wrapping_add(1);
+        state.saved_result = state.saved_result.wrapping_add(2);
+        for index in 0..6 {
+            state.timers[index] = state.timers[index].wrapping_add(17 + index as u16);
+            state.status[index] = state.status[index].wrapping_add(3);
+            imported.invocation_words[index] = [index as u32, 42, u32::MAX, 91];
+        }
+        imported.vm = cyrus_soup::persistence::Snapshot::from_continuation(
+            allocation.origin,
+            state,
+            sources,
+        )?;
+        let exported = imported.export_code_execution(owner, binding()?, sources)?;
+        ensure!(
+            exported.continuation.result == owner.script_continuation().result.wrapping_add(1),
+            "changed result lost"
+        );
+        for (index, task) in exported.tasks.iter().enumerate() {
+            ensure!(
+                task.variables == imported.invocation_words[index],
+                "invocation set lost"
+            );
+            ensure!(
+                task.status == owner.task_slots()[index].status.wrapping_add(3),
+                "changed status lost"
+            );
+            ensure!(
+                task.timer
+                    == owner.task_slots()[index]
+                        .timer
+                        .wrapping_add(17 + index as u16),
+                "changed timer lost"
+            );
+        }
+        // Feed the exported semantic fields back through the public VM boundary.
+        let mut state = imported.vm.continuation(allocation.origin, sources)?;
+        state.result = exported.continuation.result;
+        state.saved_result = exported.continuation.saved_result;
+        state.status = exported.tasks.map(|task| task.status);
+        state.timers = exported.tasks.map(|task| task.timer);
+        let reimported = OriginalOwnerContinuation {
+            vm: cyrus_soup::persistence::Snapshot::from_continuation(
+                allocation.origin,
+                state,
+                sources,
+            )?,
+            invocation_words: exported.tasks.map(|task| task.variables),
+        };
+        ensure!(
+            reimported
+                .export_code_execution(owner, binding()?, sources)?
+                .tasks
+                == exported.tasks,
+            "changed semantic roundtrip lost state"
+        );
+        let before_vm = serde_json::to_value(&imported.vm)?;
+        let mut wrong_owner = binding()?;
+        wrong_owner.owner_id = wrong_owner.owner_id.wrapping_add(1);
+        ensure!(
+            imported
+                .export_code_execution(owner, wrong_owner, sources)
+                .is_err(),
+            "wrong owner accepted"
+        );
+        let mut wrong_source = owner.clone();
+        wrong_source.body = [0; 204];
+        ensure!(
+            imported
+                .export_code_execution(&wrong_source, binding()?, sources)
+                .is_err(),
+            "wrong source accepted"
+        );
+        let mut changed_sources = sources.clone();
+        changed_sources.remove(&allocation.origin);
+        ensure!(
+            imported
+                .export_code_execution(owner, binding()?, &changed_sources)
+                .is_err(),
+            "missing source accepted"
+        );
+        let mut wrong_task = binding()?;
+        if let Some(task) = wrong_task.tasks.iter_mut().flatten().next() {
+            task.token += 100;
+        } else {
+            wrong_task.tasks[0] = Some(ContinuationTask {
+                token: 99,
+                source: *operands
+                    .values()
+                    .next()
+                    .context("no installed task source")?,
+            });
+        }
+        ensure!(
+            imported
+                .export_code_execution(owner, wrong_task, sources)
+                .is_err(),
+            "wrong task accepted"
+        );
+        for paused in [false, true] {
+            let mut state = imported.vm.continuation(allocation.origin, sources)?;
+            if paused {
+                state.pause[5] = 1;
+            } else {
+                state.anchor = 1;
+            }
+            let invalid = OriginalOwnerContinuation {
+                vm: cyrus_soup::persistence::Snapshot::from_continuation(
+                    allocation.origin,
+                    state,
+                    sources,
+                )?,
+                invocation_words: imported.invocation_words,
+            };
+            let error = invalid
+                .export_code_execution(owner, binding()?, sources)
+                .err()
+                .context("temporary state accepted")?;
+            ensure!(
+                format!("{error:#}").contains(if paused {
+                    "temporary pause"
+                } else {
+                    "temporary Anchor"
+                }),
+                "{error:#}"
+            );
+        }
+        ensure!(
+            serde_json::to_value(&imported.vm)? == before_vm && *owner == before_owner,
+            "rejection mutated source"
+        );
     }
     Ok(())
 }

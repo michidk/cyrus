@@ -265,7 +265,87 @@ pub struct OriginalOwnerContinuation {
     pub invocation_words: [[u32; 4]; 6],
 }
 
+/// Validated SMCO execution fields in the saved code-offset domain.
+/// This is not an encoded record or native-service admission. The enclosing
+/// assembler must preserve the original owner and authored-local range.
+pub struct OriginalCodeExecution {
+    pub continuation: rgpre::import::savegame::SaveScriptContinuation,
+    pub tasks: [rgpre::import::savegame::SaveTaskSlot; 6],
+}
+
 impl OriginalOwnerContinuation {
+    /// Stage representable SMCO execution without mutating the record or VM.
+    /// The binding independently identifies the saved owner, installed source,
+    /// and actor-owned native task tokens. All six invocation sets are copied,
+    /// including empty task slots. Packed replacement requires preservation's
+    /// `SaveCodeOwner::replace_execution`, published in 0.20.11.
+    pub fn export_code_execution(
+        &self,
+        owner: &rgpre::import::savegame::SaveCodeOwner,
+        binding: OriginalCodeBinding,
+        sources: &std::collections::BTreeMap<
+            cyrus_soup::CodeOrigin,
+            std::sync::Arc<cyrus_soup::program::Program>,
+        >,
+    ) -> Result<OriginalCodeExecution> {
+        let stage = || -> Result<OriginalCodeExecution> {
+            ensure!(
+                owner.owner_id == binding.owner_id,
+                "code owner identity mismatch"
+            );
+            ensure!(
+                owner.script_continuation().data == binding.origin.0,
+                "retained code source identity mismatch"
+            );
+            let state = self.vm.continuation(binding.origin, sources)?;
+            ensure!(state.anchor == 0, "temporary Anchor cannot be retained");
+            let absolute = |cursor: u32| {
+                binding
+                    .origin
+                    .0
+                    .checked_add(cursor)
+                    .context("saved code cursor overflow")
+            };
+            let continuation = rgpre::import::savegame::SaveScriptContinuation {
+                data: binding.origin.0,
+                entry: state.cursors[1].map(absolute).transpose()?.unwrap_or(0),
+                cursor: absolute(state.cursors[0].context("main continuation absent")?)?,
+                return_to: state.return_to.map(absolute).transpose()?.unwrap_or(0),
+                result: state.result,
+                saved_result: state.saved_result,
+                anchor: 0,
+            };
+            let mut tasks = owner.task_slots();
+            for (index, task) in tasks.iter_mut().enumerate() {
+                ensure!(
+                    state.pause[index] == 0,
+                    "task {index}: temporary pause cannot be retained"
+                );
+                let callback = match (state.tasks[index], binding.tasks[index]) {
+                    (None, None) => 0,
+                    (Some(actual), Some(expected)) => {
+                        ensure!(
+                            actual.token == expected.token && actual.source == expected.source,
+                            "task {index}: native token/source identity mismatch"
+                        );
+                        actual.source.operand()?
+                    }
+                    _ => anyhow::bail!("task {index}: native task presence mismatch"),
+                };
+                task.callback = callback;
+                task.status = state.status[index];
+                task.pause = 0;
+                task.timer = state.timers[index];
+                task.variables = self.invocation_words[index];
+            }
+            Ok(OriginalCodeExecution {
+                continuation,
+                tasks,
+            })
+        };
+        stage().with_context(|| format!("SAVEGAME.SAV SMCO owner {}", owner.owner_id))
+    }
+
     /// Decode one actor through published semantic save APIs, validating owner,
     /// source, cursor and every callback before returning any replacement state.
     /// No baseline locals, task bytes or invocation words are substituted.

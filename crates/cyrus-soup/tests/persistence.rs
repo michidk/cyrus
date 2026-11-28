@@ -744,3 +744,29 @@ fn imported_paused_task_and_invalid_binding_do_not_reissue_effects() {
     assert!(Snapshot::from_continuation(CodeOrigin(100), invalid, &sources).is_err());
     assert_eq!(host.calls, 0);
 }
+
+#[test]
+fn semantic_continuation_checks_sources_and_rejects_failed_state_without_effects() {
+    let (runtime, host, sources) = waiting();
+    let snapshot = runtime.snapshot(&sources).unwrap();
+    let before = serde_json::to_value(&snapshot).unwrap();
+    let state = snapshot.continuation(CodeOrigin(100), &sources).unwrap();
+    let rebuilt = Snapshot::from_continuation(CodeOrigin(100), state, &sources).unwrap();
+    assert_eq!(serde_json::to_value(rebuilt).unwrap(), before);
+    assert!(snapshot.continuation(CodeOrigin(101), &sources).is_err());
+    let other = BTreeMap::from([(CodeOrigin(100), program(vec![Operation::End { target: 0 }]))]);
+    assert!(snapshot.continuation(CodeOrigin(100), &other).is_err());
+    let mut failed = before.clone();
+    failed["state"]["failure"] = "unsupported saved operation".into();
+    let failed: Snapshot = serde_json::from_value(failed).unwrap();
+    assert!(
+        failed
+            .continuation(CodeOrigin(100), &sources)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("failed VM")
+    );
+    assert_eq!(serde_json::to_value(&snapshot).unwrap(), before);
+    assert_eq!(host.calls, 1);
+}
