@@ -431,3 +431,9 @@ census; range ends do not determine it. Gaps and receiverless words remain. Read
 admitted actor/code execution and the complete SVRG bytes. Shells, other object
 fields and native services still require the enclosing assembler's validation;
 this result neither contains packed SMOB/SMCO bytes nor admits a complete slot.
+
+`OriginalExecutionSet::encode_code_owners` packs current SMCO execution through
+preservation's `replace_execution` over private copies of the exact admitted
+records. Stale or altered records, missing owners and duplicate owners reject
+before any bytes are returned. All six invocation sets and non-execution fields
+remain retained. Packed SMCO alone does not certify SMOB or a complete slot.

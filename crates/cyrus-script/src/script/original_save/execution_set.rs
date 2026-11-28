@@ -45,6 +45,7 @@ pub struct OriginalExecutionSet {
     authored_locals: Vec<u8>,
     actors: Vec<OriginalActorExecution>,
     codes: Vec<(u32, OriginalCodeExecution)>,
+    admitted_codes: Vec<SaveCodeOwner>,
 }
 
 impl OriginalExecutionSet {
@@ -218,6 +219,7 @@ impl OriginalExecutionSet {
                 authored_locals: pool.encode(),
                 actors,
                 codes: staged_codes,
+                admitted_codes: codes.to_vec(),
             })
         };
         stage().with_context(|| {
@@ -226,6 +228,31 @@ impl OriginalExecutionSet {
                 scripts.world
             )
         })
+    }
+
+    /// Encode current SMCO execution over the exact records admitted by this set.
+    /// Every retained byte is bound, including opaque fields and native ownership.
+    /// Validation and replacement finish on private copies before bytes are returned;
+    /// neither input records nor this proof mutate. This does not admit other slot records.
+    pub fn encode_code_owners(&self, records: &[SaveCodeOwner]) -> Result<Vec<u8>> {
+        let encode = || -> Result<Vec<u8>> {
+            ensure!(
+                records == self.admitted_codes,
+                "SMCO records changed since execution admission"
+            );
+            let mut staged = records.to_vec();
+            for (id, execution) in &self.codes {
+                let owner = staged
+                    .iter_mut()
+                    .find(|owner| owner.owner_id == *id)
+                    .context("admitted SMCO owner missing")?;
+                owner
+                    .replace_execution(execution.continuation, execution.tasks)
+                    .with_context(|| format!("SMCO owner {id}: packed execution"))?;
+            }
+            Ok(rgpre::import::savegame::encode_save_code_owners(&staged))
+        };
+        encode().with_context(|| format!("world {} SMCO packed execution", self.world))
     }
 
     /// World identity admitted with this exact installed content.
