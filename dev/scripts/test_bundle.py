@@ -54,7 +54,7 @@ def elf_requirements(path):
                 versions=sorted(set(re.findall(r'Name: (\S+)', versions))))
 
 
-def collect(messages, metadata, destination, identity):
+def collect(messages, metadata, destination, identity, *, selectors=()):
     """Require complete successful no-run output, then publish a bundle atomically."""
     destination = Path(destination)
     if destination.exists():
@@ -109,6 +109,19 @@ def collect(messages, metadata, destination, identity):
     missing = expected_targets(metadata) - found
     if not finished or missing or not any(f['role'] == 'test' for f in files.values()):
         raise ValueError(f'incomplete Cargo no-run output; missing targets: {sorted(missing)}')
+    selection = sorted(set(selectors))
+    if selection:
+        selected = set()
+        for selector in selection:
+            package, separator, target = selector.partition(':')
+            matches = {path for path, entry in files.items()
+                       if entry['role'] == 'test' and entry['package'] == package
+                       and (not separator or entry['target'] == target)}
+            if not matches:
+                raise ValueError(f'selected package or test target is absent: {selector}')
+            selected.update(matches)
+        files = {path: entry for path, entry in files.items()
+                 if entry['role'] != 'test' or path in selected}
     destination.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix='.' + destination.name + '-', dir=destination.parent))
     try:
@@ -121,6 +134,8 @@ def collect(messages, metadata, destination, identity):
         manifest = dict(version=1, identity=identity, scope=SCOPE,
                         workspace_root=metadata['workspace_root'], target_directory=str(target_root),
                         files=list(files.values()))
+        if selection:
+            manifest['selection'] = selection
         (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         stage.rename(destination)
         return manifest
@@ -263,6 +278,8 @@ def main():
     export.add_argument('metadata', type=Path)
     export.add_argument('destination', type=Path)
     export.add_argument('commit')
+    export.add_argument('--select', action='append', default=[],
+                        help='export a package or package:target after full build admission; repeatable')
     admission = commands.add_parser('admit')
     admission.add_argument('directory', type=Path)
     admission.add_argument('commit')
@@ -298,7 +315,8 @@ def main():
                                       ['ImageOS', 'ImageVersion', 'RUNNER_OS', 'RUNNER_ARCH']},
                         rustc=subprocess.check_output(['rustc', '-vV'], text=True))
         messages = [json.loads(line) for line in args.messages.read_text().splitlines()]
-        collect(messages, json.loads(args.metadata.read_text()), args.destination, identity)
+        collect(messages, json.loads(args.metadata.read_text()), args.destination, identity,
+                selectors=args.select)
     else:
         manifest = admit(args.directory, args.commit, args.tree, platform.system(), platform.machine())
         if args.extract:

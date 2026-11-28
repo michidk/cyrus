@@ -43,6 +43,59 @@ class BundleTests(unittest.TestCase):
     def export(self):
         return bundle.collect(self.messages, self.metadata, self.output, self.identity)
 
+    def add_other_test(self):
+        self.metadata['packages'][0]['targets'].append(
+            {'name': 'other', 'kind': ['test'], 'test': True})
+        path = self.target / 'deps/other-hash'
+        path.write_bytes(b'unrelated test')
+        path.chmod(0o755)
+        self.messages.insert(1, {'reason': 'compiler-artifact', 'package_id': 'pkg',
+                                'target': {'name': 'other', 'kind': ['test']},
+                                'profile': {'test': True}, 'executable': str(path),
+                                'filenames': [str(path)]})
+
+    def test_selected_bundle_roundtrip_retains_identity_and_runtime_companions(self):
+        self.add_other_test()
+        library = self.target / 'libfixture.so'
+        library.write_bytes(b'synthetic shared runtime')
+        self.messages.insert(0, {'reason': 'compiler-artifact', 'package_id': 'dependency',
+                                'target': {'name': 'runtime', 'kind': ['cdylib']},
+                                'profile': {'test': False}, 'filenames': [str(library)]})
+        manifest = bundle.collect(self.messages, self.metadata, self.output,
+                                  self.identity, selectors=['cyrus:cyrus'])
+        self.assertEqual(manifest['selection'], ['cyrus:cyrus'])
+        self.assertEqual({entry['path'] for entry in manifest['files']},
+                         {'cyrus', 'deps/cyrus-hash', 'libfixture.so'})
+        self.assertEqual(bundle.admit(self.output, 'a' * 40, 'b' * 40,
+                                      'Linux', 'x86_64'), manifest)
+        destination = self.root / 'selected-extract'
+        bundle.extract(self.output, manifest, destination)
+        self.assertTrue((destination / 'cyrus').is_file())
+        self.assertEqual((destination / 'libfixture.so').read_bytes(), library.read_bytes())
+        self.assertFalse((destination / 'deps/other-hash').exists())
+        with self.assertRaisesRegex(ValueError, 'absent'):
+            bundle.extract(self.output, manifest, self.root / 'missing', test='deps/other-hash')
+
+    def test_package_selection_includes_every_test_target(self):
+        self.add_other_test()
+        manifest = bundle.collect(self.messages, self.metadata, self.output,
+                                  self.identity, selectors=['cyrus', 'cyrus'])
+        self.assertEqual(manifest['selection'], ['cyrus'])
+        self.assertEqual({entry['target'] for entry in manifest['files']
+                          if entry['role'] == 'test'}, {'cyrus', 'other'})
+
+    def test_selection_still_requires_complete_build_and_exact_targets(self):
+        self.add_other_test()
+        missing = [m for m in self.messages if m.get('target', {}).get('name') != 'other']
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            bundle.collect(missing, self.metadata, self.output, self.identity,
+                           selectors=['cyrus:cyrus'])
+        for selector in ['missing', ':cyrus', 'cyrus:', 'cyrus:other:extra']:
+            with self.subTest(selector=selector), self.assertRaises(ValueError):
+                bundle.collect(self.messages, self.metadata, self.output, self.identity,
+                               selectors=[selector])
+            self.assertFalse(self.output.exists())
+
     def test_runtime_mounts_preserve_read_only_sibling_media_without_copying(self):
         installed = self.root / 'installed/Redguard'
         installed.mkdir(parents=True)

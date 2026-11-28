@@ -58,6 +58,11 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('collect-test-executable.py --bundle collect', workflow)
         self.assertIn('--file manifest.json', workflow)
         self.assertIn('name: workspace-tests-linux', workflow)
+        self.assertIn('name: installed-consumers-linux', workflow)
+        for selector in ('cyrus', 'cyrus-script:original_save', 'cyrus-script:original_export',
+                         'cyrus-script:original_inventory_export', 'cyrus-script:original_owner_installed',
+                         'cyrus-script:script_animation_host', 'cyrus-soup:persistence'):
+            self.assertIn('--select ' + selector, workflow)
         self.assertIn('artifact_provenance.py', workflow)
         self.assertNotIn('secrets.', workflow)
 

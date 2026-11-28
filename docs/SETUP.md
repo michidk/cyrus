@@ -369,6 +369,17 @@ libtest executables do not cover doctests, lint/browser checks or isolated mod
 manifests; retain those separate gate results. Do not infer whole-workspace
 acceptance from a package-filtered run.
 
+CI also exports `installed-consumers-linux`, containing the cyrus package tests,
+original save/export and inventory/owner/snapshot consumer tests, and interpreter
+persistence tests. This smaller archive uses the same complete successful workspace
+no-run build. The collector's repeatable `--select package[:target]` filters test
+payloads only after validating the complete build census and required companions.
+Its authenticated manifest records `selection`; runtime companions and libraries
+remain included. The full `workspace-tests-linux` artifact remains available.
+Acceptance of a selected archive covers only its exported harnesses. Whole-archive
+digest, exact source provenance, loader compatibility and installed-input checks
+remain mandatory for either artifact.
+
 Installed artifact acquisition uses `installed-bundle-runner.py`'s
 `github_api_json` for metadata and `refresh_artifact_url` for signed capability
 renewal. Both retry connection failures, timeouts and transient HTTP service
