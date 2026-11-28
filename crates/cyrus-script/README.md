@@ -385,3 +385,19 @@ latched states reject explicitly until their encoding is supported. Schema,
 version and latch validation finish before any bytes are returned, without
 changing the source snapshot. The record is not a complete slot and performs no
 filesystem writes.
+
+`InventorySnapshot::from_original_load` stages one SVIT against an explicitly
+supplied installed item allocation and current native snapshot, retaining the
+unsaved terminal item without acquisition callbacks or default substitution. SVIT has no item IDs;
+the enclosing session must establish that allocation identity. Native snapshots
+retain the original visibility/push byte representations and selection identity.
+Existing PushItem/PopItem writes update the retained pushed byte; repeated pushes
+retain an already nonzero byte, following preservation's SOUP item rules.
+`InventorySnapshot::export_original` validates the exact installed definitions and
+saved item census, then encodes current limits, counts, use history, push history
+and selection. The unsaved final item remains in the native snapshot. Missing
+metadata/history, unsupported signed counts or noncanonical flag changes reject
+without mutating the source or returning partial bytes. Older native snapshots
+remain loadable but cannot synthesize original encoding metadata. Both record
+operations require `original-save-import`; neither enables complete slot export
+or performs filesystem writes.
