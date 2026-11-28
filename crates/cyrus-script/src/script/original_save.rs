@@ -1,4 +1,7 @@
 //! Explicitly limited original-save import into initialized, off-live native state.
+mod actor_export;
+pub use actor_export::{OriginalActorExecution, OriginalActorExecutionBinding};
+
 use super::{GlobalFlagsSnapshot, Inventory, ScriptHud, ScriptWorld};
 use anyhow::{Context, Result, ensure};
 use cyrus_assets::hud::HudAsset;

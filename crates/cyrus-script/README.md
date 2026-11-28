@@ -410,3 +410,13 @@ without changing the VM or original record. This semantic inverse uses
 preservation 0.20.9. Packed record replacement requires the separately published
 0.20.11 `SaveCodeOwner::replace_execution` API and its dependency acceptance;
 this API returns no packed bytes and establishes no complete-slot readiness.
+
+`OriginalOwnerContinuation::export_actor_execution` stages SMOB execution against
+an independent `OriginalActorExecutionBinding`, exact installed source programs,
+native task identities and the separately staged current SVRG pool. It rejects
+owner, range, source, task or current-local disagreement before returning state.
+All six task slots retain status, timers and invocation words, including empty
+and paused slots. Ordinary actors retain Anchor and pause bytes. Object-private
+locals remain unsupported. The output excludes pose, animation, attachments and
+native service ownership; it is neither packed SMOB bytes nor a complete object
+or slot inverse. The enclosing assembler must validate those remaining fields.

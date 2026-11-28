@@ -349,6 +349,7 @@ fn stage_actors(
     operands: &Operands,
 ) -> Result<usize> {
     let mut actors = 0;
+    let mut changed_local_owners = 0;
     for owner in objects {
         let saved = owner.script_continuation();
         if saved.data == 0 {
@@ -364,7 +365,7 @@ fn stage_actors(
             -3 => ensure!(name == "GREMLIN", "alternate player source differs"),
             _ => {}
         }
-        OriginalOwnerContinuation::decode(
+        let mut imported = OriginalOwnerContinuation::decode(
             owner,
             locals,
             OriginalActorBinding {
@@ -376,7 +377,220 @@ fn stage_actors(
             sources,
         )
         .with_context(|| format!("actor {} {name}", owner.object_id))?;
+        let binding = || -> Result<OriginalActorBinding> {
+            Ok(OriginalActorBinding {
+                object_id: owner.object_id,
+                runtime_identifier: owner.runtime_identifier(),
+                origin: CodeOrigin(definition.code_origin),
+                tasks: tasks(owner.task_slots(), operands)?,
+            })
+        };
+        let export_binding =
+            || -> Result<cyrus_script::script::original_save::OriginalActorExecutionBinding> {
+                Ok(
+                    cyrus_script::script::original_save::OriginalActorExecutionBinding {
+                        actor: binding()?,
+                        local_offset: owner.script_local_offset(),
+                    },
+                )
+            };
+        let unchanged =
+            imported.export_actor_execution(owner, locals, export_binding()?, sources)?;
+        ensure!(
+            unchanged.continuation == saved && unchanged.tasks == owner.task_slots(),
+            "actor execution roundtrip"
+        );
+        ensure!(
+            unchanged.local_offset == owner.script_local_offset(),
+            "actor pool range lost"
+        );
+        let before_owner = owner.clone();
+        let mut pool = locals.clone();
+        let mut state = imported
+            .vm
+            .continuation(CodeOrigin(definition.code_origin), sources)?;
+        if let Some(value) = state.variables.first_mut() {
+            let changed = value.integer()?.wrapping_add(31);
+            *value = cyrus_soup::ScriptValue::Integer(changed);
+            let base = usize::try_from(
+                owner
+                    .script_local_offset()
+                    .context("actor local range absent")?
+                    / 4,
+            )?;
+            let mut words = pool.bind_offset(0, pool.encode().len() / 4)?.to_vec();
+            words[base] = changed;
+            pool = SaveScriptLocals::from(words);
+            changed_local_owners += 1;
+        }
+        state.result = state.result.wrapping_add(7);
+        state.anchor = state.anchor.wrapping_add(1);
+        for index in 0..6 {
+            state.pause[index] = 1;
+            state.status[index] = state.status[index].wrapping_add(3);
+            state.timers[index] = state.timers[index].wrapping_add(19);
+            imported.invocation_words[index] = [index as u32, 73, u32::MAX, 91];
+        }
+        imported.vm = cyrus_soup::persistence::Snapshot::from_continuation(
+            CodeOrigin(definition.code_origin),
+            state,
+            sources,
+        )?;
+        let exported = imported.export_actor_execution(owner, &pool, export_binding()?, sources)?;
+        ensure!(
+            exported.continuation.anchor == saved.anchor.wrapping_add(1)
+                && exported.continuation.result == saved.result.wrapping_add(7),
+            "changed actor continuation lost"
+        );
+        for (index, task) in exported.tasks.iter().enumerate() {
+            ensure!(
+                task.pause == 1
+                    && task.timer == owner.task_slots()[index].timer.wrapping_add(19)
+                    && task.status == owner.task_slots()[index].status.wrapping_add(3)
+                    && task.variables == imported.invocation_words[index],
+                "changed actor task fields lost"
+            );
+        }
+        let mut state = imported
+            .vm
+            .continuation(CodeOrigin(definition.code_origin), sources)?;
+        state.anchor = exported.continuation.anchor;
+        state.result = exported.continuation.result;
+        state.status = exported.tasks.map(|task| task.status);
+        state.pause = exported.tasks.map(|task| task.pause);
+        state.timers = exported.tasks.map(|task| task.timer);
+        let reimported = OriginalOwnerContinuation {
+            vm: cyrus_soup::persistence::Snapshot::from_continuation(
+                CodeOrigin(definition.code_origin),
+                state,
+                sources,
+            )?,
+            invocation_words: exported.tasks.map(|task| task.variables),
+        };
+        ensure!(
+            reimported
+                .export_actor_execution(owner, &pool, export_binding()?, sources)?
+                .tasks
+                == exported.tasks,
+            "changed actor semantic roundtrip lost state"
+        );
+        let before = serde_json::to_value(&imported.vm)?;
+        let before_pool = pool.clone();
+        let mut private_owner = owner.clone();
+        private_owner.private_variables = vec![0];
+        ensure!(
+            imported
+                .export_actor_execution(&private_owner, &pool, export_binding()?, sources)
+                .is_err(),
+            "unsupported private allocation accepted"
+        );
+        let mut wrong = export_binding()?;
+        wrong.local_offset = Some(wrong.local_offset.unwrap_or(0).wrapping_add(4));
+        ensure!(
+            imported
+                .export_actor_execution(owner, &pool, wrong, sources)
+                .is_err(),
+            "wrong authored-local range identity accepted"
+        );
+        let mut wrong = export_binding()?;
+        wrong.actor.runtime_identifier = wrong.actor.runtime_identifier.wrapping_add(1);
+        ensure!(
+            imported
+                .export_actor_execution(owner, &pool, wrong, sources)
+                .is_err(),
+            "wrong runtime identity accepted"
+        );
+        let mut wrong = export_binding()?;
+        wrong.actor.object_id = wrong.actor.object_id.wrapping_add(1);
+        ensure!(
+            imported
+                .export_actor_execution(owner, &pool, wrong, sources)
+                .is_err(),
+            "wrong object identity accepted"
+        );
+        let mut wrong = export_binding()?;
+        wrong.actor.origin = CodeOrigin(wrong.actor.origin.0.wrapping_add(1));
+        ensure!(
+            imported
+                .export_actor_execution(owner, &pool, wrong, sources)
+                .is_err(),
+            "wrong source accepted"
+        );
+        let mut wrong = export_binding()?;
+        if let Some(task) = wrong.actor.tasks.iter_mut().flatten().next() {
+            task.token += 100;
+        } else {
+            wrong.actor.tasks[0] = Some(ContinuationTask {
+                token: 99,
+                source: *operands
+                    .values()
+                    .next()
+                    .context("no installed task source")?,
+            });
+        }
+        ensure!(
+            imported
+                .export_actor_execution(owner, &pool, wrong, sources)
+                .is_err(),
+            "wrong task identity accepted"
+        );
+        if !definition.program.variables.is_empty() {
+            let base =
+                usize::try_from(owner.script_local_offset().context("missing local range")? / 4)?;
+            let mut words = pool.bind_offset(0, pool.encode().len() / 4)?.to_vec();
+            words[base] = words[base].wrapping_add(1);
+            let mut wrong_pool = SaveScriptLocals::from(words.clone());
+            ensure!(
+                imported
+                    .export_actor_execution(owner, &wrong_pool, export_binding()?, sources)
+                    .is_err(),
+                "inconsistent SVRG accepted"
+            );
+            words.truncate(base);
+            wrong_pool = SaveScriptLocals::from(words);
+            ensure!(
+                imported
+                    .export_actor_execution(owner, &wrong_pool, export_binding()?, sources)
+                    .is_err(),
+                "missing SVRG range accepted"
+            );
+            let mut state = imported
+                .vm
+                .continuation(CodeOrigin(definition.code_origin), sources)?;
+            state.variables[0] = cyrus_soup::ScriptValue::Actor(cyrus_soup::ActorReference {
+                generation: 1,
+                index: 0,
+            });
+            let reference = OriginalOwnerContinuation {
+                vm: cyrus_soup::persistence::Snapshot::from_continuation(
+                    CodeOrigin(definition.code_origin),
+                    state,
+                    sources,
+                )?,
+                invocation_words: imported.invocation_words,
+            };
+            ensure!(
+                reference
+                    .export_actor_execution(owner, &pool, export_binding()?, sources)
+                    .is_err(),
+                "unsupported authored reference accepted"
+            );
+        }
+        ensure!(
+            serde_json::to_value(&imported.vm)? == before
+                && *owner == before_owner
+                && pool == before_pool,
+            "rejection mutated actor or pool"
+        );
+
         actors += 1;
     }
+    ensure!(
+        changed_local_owners > 0,
+        "authentic actor fixture lacks changed authored locals"
+    );
+    eprintln!(
+        "SMOB semantic inverse: {actors} actors, {changed_local_owners} changed local ranges"
+    );
     Ok(actors)
 }
