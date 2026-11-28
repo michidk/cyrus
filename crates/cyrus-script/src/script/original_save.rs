@@ -1,6 +1,11 @@
 //! Explicitly limited original-save import into initialized, off-live native state.
 mod actor_export;
+mod execution_set;
 pub use actor_export::{OriginalActorExecution, OriginalActorExecutionBinding};
+pub use execution_set::{
+    OriginalActorCandidate, OriginalCodeCandidate, OriginalExecutionPopulation,
+    OriginalExecutionSet,
+};
 
 use super::{GlobalFlagsSnapshot, Inventory, ScriptHud, ScriptWorld};
 use anyhow::{Context, Result, ensure};

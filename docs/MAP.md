@@ -323,6 +323,7 @@ module where it is defined and regenerate.
 - `src/script/order.rs` — Ordinary actor membership and cached view-window traversal.
 - `src/script/original_save.rs` — Explicitly limited original-save import into initialized, off-live native state.
 - `src/script/original_save/actor_export.rs` — SMOB execution staging bound to the current independent SVRG pool.
+- `src/script/original_save/execution_set.rs` — Combined script record census and current authored-pool cross-reference admission.
 - `src/script/playback.rs` — Explicit script stages feed shared animation poses and synchronous sound intents.
 - `src/script/player_status.rs` — `PlayerStatus`: the first matching class of the selected player's motion bytes, living state,
 - `src/script/presentation.rs` — Presentation bindings read poses from the authoritative logical script actor.

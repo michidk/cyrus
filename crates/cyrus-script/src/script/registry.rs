@@ -97,6 +97,8 @@ pub use persistence::{
     LogicalSessionSnapshot, WorldRestoreContext, WorldSnapshot, WorldSnapshotSources,
 };
 mod authored_pool;
+#[cfg(feature = "original-save-import")]
+pub(super) use authored_pool::execution_ranges;
 pub(super) mod player;
 pub(super) mod prevalidation;
 pub(super) mod queued;

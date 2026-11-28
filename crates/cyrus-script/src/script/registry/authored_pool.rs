@@ -362,6 +362,31 @@ impl AuthoredPool {
     }
 }
 
+#[cfg(feature = "original-save-import")]
+pub(in crate::script) fn execution_ranges(
+    scripts: &Scripts,
+    pool: &rgpre::import::savegame::SaveScriptLocals,
+) -> Result<std::collections::BTreeMap<u32, (cyrus_soup::CodeOrigin, usize)>> {
+    let owners = AuthoredPool::layout(scripts)?;
+    let mut ranges = std::collections::BTreeMap::new();
+    for owner in owners {
+        pool.bind_offset(owner.base, owner.count).with_context(|| {
+            format!(
+                "actor {} instance {}: authored range missing",
+                owner.name, owner.instance
+            )
+        })?;
+        ranges.insert(
+            owner.base,
+            (
+                cyrus_soup::CodeOrigin(scripts.actors[&owner.name].code_origin),
+                owner.count,
+            ),
+        );
+    }
+    Ok(ranges)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

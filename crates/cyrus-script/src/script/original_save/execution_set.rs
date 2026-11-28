@@ -1,0 +1,251 @@
+//! Combined script record census and current authored-pool cross-reference admission.
+use super::{
+    OriginalActorExecution, OriginalActorExecutionBinding, OriginalCodeAllocation,
+    OriginalCodeBinding, OriginalCodeExecution, OriginalOwnerContinuation,
+};
+use anyhow::{Context, Result, ensure};
+use cyrus_soup::{CodeOrigin, program::Program};
+use rgpre::import::savegame::{SaveCodeOwner, SaveObject, SaveScriptLocals};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// One independently retained native actor and its complete execution snapshot.
+pub struct OriginalActorCandidate<'a> {
+    pub binding: OriginalActorExecutionBinding,
+    pub execution: &'a OriginalOwnerContinuation,
+}
+
+/// One independently retained native code allocation and current execution.
+pub struct OriginalCodeCandidate<'a> {
+    pub binding: OriginalCodeBinding,
+    /// Retained SVRG byte offset, absent only for an owner without locals.
+    pub local_offset: Option<u32>,
+    pub execution: &'a OriginalOwnerContinuation,
+}
+
+/// Full scripted actor/code population from one native world snapshot.
+/// Bindings must come from that snapshot, independently of proposed save records.
+pub struct OriginalExecutionPopulation<'a> {
+    pub world: u32,
+    pub content_id: &'a str,
+    /// Complete current pool retained by the native snapshot, independently of
+    /// proposed SVRG bytes and dispatch ranges. Gaps and receiverless words remain.
+    pub authored_locals: &'a SaveScriptLocals,
+    pub actors: Vec<OriginalActorCandidate<'a>>,
+    pub codes: Vec<OriginalCodeCandidate<'a>>,
+}
+
+/// Immutable combined script-state admission for the enclosing slot assembler.
+/// This proves only SMOB/SMCO execution and current SVRG ownership consistency.
+/// Shells, other object fields, native services and complete-slot admission remain
+/// the enclosing validator's responsibility. No packed object/code bytes exist here.
+pub struct OriginalExecutionSet {
+    world: u32,
+    content_id: String,
+    authored_locals: Vec<u8>,
+    actors: Vec<OriginalActorExecution>,
+    codes: Vec<(u32, OriginalCodeExecution)>,
+}
+
+impl OriginalExecutionSet {
+    /// Validate a complete scripted population, installed sources and current
+    /// authored pool before returning any staged result. Receiverless authored
+    /// allocations remain in the complete pool; dispatch receivers are not its
+    /// allocation census. No input mutates and no native task executes.
+    pub fn validate(
+        scripts: &cyrus_assets::script::Scripts,
+        pool: &SaveScriptLocals,
+        objects: &[SaveObject],
+        codes: &[SaveCodeOwner],
+        population: OriginalExecutionPopulation<'_>,
+    ) -> Result<Self> {
+        let stage = || -> Result<Self> {
+            ensure!(
+                population.world == scripts.world && population.content_id == scripts.content_id,
+                "native world/content identity mismatch"
+            );
+            ensure!(
+                pool == population.authored_locals,
+                "native/SVRG complete pool values or census differ"
+            );
+            let ranges = super::super::registry::execution_ranges(scripts, pool)?;
+            let mut sources = BTreeMap::<CodeOrigin, Arc<Program>>::new();
+            for definition in scripts.actors.values() {
+                let origin = CodeOrigin(definition.code_origin);
+                if let Some(prior) = sources.insert(origin, Arc::new(definition.program.clone())) {
+                    ensure!(
+                        prior.as_ref() == &definition.program,
+                        "installed source origin has conflicting programs"
+                    );
+                }
+            }
+            let allocations = OriginalCodeAllocation::bind(scripts, codes)?;
+            let mut saved_actors = BTreeMap::new();
+            for object in objects
+                .iter()
+                .filter(|object| object.script_continuation().data != 0)
+            {
+                ensure!(
+                    saved_actors
+                        .insert((object.object_id, object.runtime_identifier()), object)
+                        .is_none(),
+                    "duplicate SMOB actor identity"
+                );
+            }
+            ensure!(
+                population.actors.len() == saved_actors.len(),
+                "native/SMOB scripted population census differs"
+            );
+            ensure!(
+                population.codes.len() == codes.len(),
+                "native/SMCO population census differs"
+            );
+            let check_range =
+                |offset: Option<u32>, origin: CodeOrigin, count: usize| -> Result<()> {
+                    if count != 0 {
+                        let offset = offset.context("authored-local owner range missing")?;
+                        ensure!(
+                            ranges.get(&offset) == Some(&(origin, count)),
+                            "execution source/count differs from authored allocation"
+                        );
+                    }
+                    Ok(())
+                };
+            let mut execution_owners = BTreeSet::new();
+            let mut actors = Vec::new();
+            for candidate in population.actors {
+                let identity = (
+                    candidate.binding.actor.object_id,
+                    candidate.binding.actor.runtime_identifier,
+                );
+                let object = saved_actors
+                    .remove(&identity)
+                    .context("native actor duplicated or absent from SMOB")?;
+                let origin = candidate.binding.actor.origin;
+                let count = sources
+                    .get(&origin)
+                    .context("actor installed source absent")?
+                    .variables
+                    .len();
+                check_range(candidate.binding.local_offset, origin, count)
+                    .with_context(|| format!("SMOB actor {} runtime {}", identity.0, identity.1))?;
+                if count != 0 {
+                    ensure!(
+                        execution_owners.insert(
+                            candidate
+                                .binding
+                                .local_offset
+                                .context("actor range absent")?
+                        ),
+                        "authored allocation has multiple native execution owners"
+                    );
+                }
+                actors.push(candidate.execution.export_actor_execution(
+                    object,
+                    pool,
+                    candidate.binding,
+                    &sources,
+                )?);
+            }
+            ensure!(
+                saved_actors.is_empty(),
+                "SMOB scripted owner missing native execution"
+            );
+            let mut seen = BTreeSet::new();
+            let mut staged_codes = Vec::new();
+            for candidate in population.codes {
+                let id = candidate.binding.owner_id;
+                ensure!(seen.insert(id), "native SMCO owner {id} duplicated");
+                let owner = codes
+                    .iter()
+                    .find(|owner| owner.owner_id == id)
+                    .context("native code owner absent from SMCO")?;
+                let allocation = allocations
+                    .iter()
+                    .find(|allocation| allocation.owner_id == id)
+                    .context("code installed allocation absent")?;
+                ensure!(
+                    allocation.origin == candidate.binding.origin,
+                    "code installed allocation/source mismatch"
+                );
+                ensure!(
+                    owner.script_local_offset() == candidate.local_offset,
+                    "SMCO owner {id}: independent authored range mismatch"
+                );
+                let state = candidate
+                    .execution
+                    .vm
+                    .continuation(candidate.binding.origin, &sources)?;
+                check_range(
+                    candidate.local_offset,
+                    candidate.binding.origin,
+                    state.variables.len(),
+                )
+                .with_context(|| format!("SMCO owner {id}"))?;
+                if !state.variables.is_empty() {
+                    ensure!(
+                        execution_owners
+                            .insert(candidate.local_offset.context("code range absent")?),
+                        "authored allocation has multiple native execution owners"
+                    );
+                }
+                let current = state
+                    .variables
+                    .iter()
+                    .map(|value| {
+                        value
+                            .integer()
+                            .context("SMCO authored reference unsupported")
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let bound = pool.bind_code_owner(owner, current.len())?;
+                ensure!(
+                    bound.as_ref().map_or(&[][..], |bound| bound.words) == current,
+                    "SMCO owner {id}: current SVRG locals disagree with native execution"
+                );
+                staged_codes.push((
+                    id,
+                    candidate.execution.export_code_execution(
+                        owner,
+                        candidate.binding,
+                        &sources,
+                    )?,
+                ));
+            }
+            Ok(Self {
+                world: scripts.world,
+                content_id: scripts.content_id.clone(),
+                authored_locals: pool.encode(),
+                actors,
+                codes: staged_codes,
+            })
+        };
+        stage().with_context(|| {
+            format!(
+                "world {} SMOB/SMCO/SVRG execution population",
+                scripts.world
+            )
+        })
+    }
+
+    /// World identity admitted with this exact installed content.
+    pub fn world(&self) -> u32 {
+        self.world
+    }
+    /// Exact installed script content identity.
+    pub fn content_id(&self) -> &str {
+        &self.content_id
+    }
+    /// Complete current SVRG payload, including receiverless authored allocations.
+    pub fn authored_locals(&self) -> &[u8] {
+        &self.authored_locals
+    }
+    /// Validated scripted actor execution fields; other object fields are unproved.
+    pub fn actors(&self) -> &[OriginalActorExecution] {
+        &self.actors
+    }
+    /// Validated code-owner identities and execution fields, not packed records.
+    pub fn codes(&self) -> &[(u32, OriginalCodeExecution)] {
+        &self.codes
+    }
+}

@@ -100,6 +100,7 @@ fn supplied_original_save_stages_every_semantic_owner_without_execution() -> Res
     stage_shells(&shells, &scripts, &sources, &operands)?;
     let objects = parse_save_objects(section(*b"SMOB")?)?;
     let actors = stage_actors(&objects, &locals, &scripts, &sources, &operands)?;
+    validate_population(&objects, &codes, &locals, &scripts, &sources, &operands)?;
     eprintln!(
         "staged {actors} actors, {} code owners ({} active callback owners) and {} shells",
         codes.len(),
@@ -593,4 +594,315 @@ fn stage_actors(
         "SMOB semantic inverse: {actors} actors, {changed_local_owners} changed local ranges"
     );
     Ok(actors)
+}
+
+fn validate_population(
+    objects: &[SaveObject],
+    codes: &[SaveCodeOwner],
+    locals: &SaveScriptLocals,
+    scripts: &cyrus_assets::script::Scripts,
+    sources: &Sources,
+    operands: &Operands,
+) -> Result<()> {
+    use cyrus_script::script::original_save::{
+        OriginalActorCandidate, OriginalActorExecutionBinding, OriginalCodeCandidate,
+        OriginalExecutionPopulation, OriginalExecutionSet,
+    };
+    let actor_records: Vec<_> = objects
+        .iter()
+        .filter(|object| object.script_continuation().data != 0)
+        .collect();
+    let mut actor_executions = Vec::new();
+    for owner in &actor_records {
+        actor_executions.push(OriginalOwnerContinuation::decode(
+            owner,
+            locals,
+            OriginalActorBinding {
+                object_id: owner.object_id,
+                runtime_identifier: owner.runtime_identifier(),
+                origin: CodeOrigin(owner.script_continuation().data),
+                tasks: tasks(owner.task_slots(), operands)?,
+            },
+            sources,
+        )?);
+    }
+    let mut code_executions = Vec::new();
+    for owner in codes {
+        code_executions.push(OriginalOwnerContinuation::decode_code(
+            owner,
+            locals,
+            OriginalCodeBinding {
+                owner_id: owner.owner_id,
+                origin: CodeOrigin(owner.script_continuation().data),
+                tasks: tasks(owner.task_slots(), operands)?,
+            },
+            sources,
+        )?);
+    }
+    // Change every independently retained pool allocation, including receiverless owners.
+    let words: Vec<_> = locals
+        .bind_offset(0, locals.encode().len() / 4)?
+        .iter()
+        .map(|word| word.wrapping_add(37))
+        .collect();
+    let pool = SaveScriptLocals::from(words.clone());
+    let origins = actor_records
+        .iter()
+        .map(|owner| CodeOrigin(owner.script_continuation().data))
+        .chain(
+            codes
+                .iter()
+                .map(|owner| CodeOrigin(owner.script_continuation().data)),
+        );
+    for (execution, origin) in actor_executions
+        .iter_mut()
+        .chain(&mut code_executions)
+        .zip(origins)
+    {
+        let mut state = execution.vm.continuation(origin, sources)?;
+        for value in &mut state.variables {
+            *value = cyrus_soup::ScriptValue::Integer(value.integer()?.wrapping_add(37));
+        }
+        state.result = state.result.wrapping_add(3);
+        for (index, timer) in state.timers.iter_mut().enumerate() {
+            *timer = timer.wrapping_add(41);
+            execution.invocation_words[index] = [index as u32, 91, u32::MAX, 73];
+        }
+        execution.vm =
+            cyrus_soup::persistence::Snapshot::from_continuation(origin, state, sources)?;
+    }
+    let population = || -> Result<OriginalExecutionPopulation<'_>> {
+        Ok(OriginalExecutionPopulation {
+            world: scripts.world,
+            content_id: &scripts.content_id,
+            authored_locals: &pool,
+            actors: actor_records
+                .iter()
+                .zip(&actor_executions)
+                .map(|(owner, execution)| {
+                    Ok(OriginalActorCandidate {
+                        binding: OriginalActorExecutionBinding {
+                            actor: OriginalActorBinding {
+                                object_id: owner.object_id,
+                                runtime_identifier: owner.runtime_identifier(),
+                                origin: CodeOrigin(owner.script_continuation().data),
+                                tasks: tasks(owner.task_slots(), operands)?,
+                            },
+                            local_offset: owner.script_local_offset(),
+                        },
+                        execution,
+                    })
+                })
+                .collect::<Result<_>>()?,
+            codes: codes
+                .iter()
+                .zip(&code_executions)
+                .map(|(owner, execution)| {
+                    Ok(OriginalCodeCandidate {
+                        binding: OriginalCodeBinding {
+                            owner_id: owner.owner_id,
+                            origin: CodeOrigin(owner.script_continuation().data),
+                            tasks: tasks(owner.task_slots(), operands)?,
+                        },
+                        local_offset: owner.script_local_offset(),
+                        execution,
+                    })
+                })
+                .collect::<Result<_>>()?,
+        })
+    };
+    let before_pool = pool.clone();
+    let before_objects = objects.to_vec();
+    let before_codes = codes.to_vec();
+    let before_vms: Vec<_> = actor_executions
+        .iter()
+        .chain(&code_executions)
+        .map(|execution| serde_json::to_value(&execution.vm))
+        .collect::<std::result::Result<_, _>>()?;
+    let admitted = OriginalExecutionSet::validate(scripts, &pool, objects, codes, population()?)?;
+    ensure!(
+        admitted.world() == scripts.world && admitted.content_id() == scripts.content_id,
+        "admitted identity lost"
+    );
+    ensure!(
+        admitted.authored_locals() == pool.encode()
+            && admitted.actors().len() == actor_executions.len()
+            && admitted.codes().len() == code_executions.len(),
+        "complete population/pool lost"
+    );
+    for (actor, execution) in admitted.actors().iter().zip(&actor_executions) {
+        ensure!(
+            actor.tasks.map(|task| task.variables) == execution.invocation_words,
+            "actor six sets lost"
+        );
+    }
+    for ((_, code), execution) in admitted.codes().iter().zip(&code_executions) {
+        ensure!(
+            code.tasks.map(|task| task.variables) == execution.invocation_words,
+            "code six sets lost"
+        );
+    }
+    let decoded_pool = parse_save_script_locals(admitted.authored_locals())?;
+    let mut reordered = population()?;
+    reordered.actors.reverse();
+    reordered.codes.reverse();
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &decoded_pool, objects, codes, reordered)?
+            .authored_locals()
+            == admitted.authored_locals(),
+        "independent traversal changed pool"
+    );
+    let mut changed_install = scripts.clone();
+    let definition = changed_install
+        .actors
+        .values_mut()
+        .find(|definition| definition.code_origin == actor_records[0].script_continuation().data)
+        .context("fixture actor absent")?;
+    definition.program.variables[0] = definition.program.variables[0].wrapping_add(1);
+    ensure!(
+        OriginalExecutionSet::validate(&changed_install, &pool, objects, codes, population()?)
+            .is_err(),
+        "claimed source identity bypassed exact program check"
+    );
+    let mut duplicated_records = objects.to_vec();
+    duplicated_records.push((*actor_records[0]).clone());
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, &duplicated_records, codes, population()?)
+            .is_err(),
+        "duplicate saved actor accepted"
+    );
+    let mut extra_pool = words.clone();
+    extra_pool.push(9);
+    ensure!(
+        OriginalExecutionSet::validate(
+            scripts,
+            &SaveScriptLocals::from(extra_pool),
+            objects,
+            codes,
+            population()?
+        )
+        .is_err(),
+        "foreign pool tail accepted"
+    );
+    let mut wrong = population()?;
+    wrong.world = wrong.world.wrapping_add(1);
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "foreign world accepted"
+    );
+    let mut wrong = population()?;
+    wrong.content_id = "foreign-content";
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "foreign content accepted"
+    );
+    let mut wrong = population()?;
+    wrong.actors.pop();
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "missing actor accepted"
+    );
+    let mut wrong = population()?;
+    wrong.codes.pop();
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "missing code accepted"
+    );
+    if actor_records.len() > 1 {
+        let mut wrong = population()?;
+        wrong.actors[0].binding.actor.object_id = wrong.actors[1].binding.actor.object_id;
+        wrong.actors[0].binding.actor.runtime_identifier =
+            wrong.actors[1].binding.actor.runtime_identifier;
+        ensure!(
+            OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+            "duplicate native actor accepted"
+        );
+    }
+    if codes.len() > 1 {
+        let mut wrong = population()?;
+        wrong.codes[0].binding.owner_id = wrong.codes[1].binding.owner_id;
+        ensure!(
+            OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+            "duplicate native code accepted"
+        );
+    }
+    let mut wrong = population()?;
+    wrong.codes[0].local_offset = Some(wrong.codes[0].local_offset.unwrap_or(0).wrapping_add(4));
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "redirected code pool accepted"
+    );
+    let mut wrong = population()?;
+    wrong.actors[0].binding.actor.tasks[0] = None;
+    // Use a guaranteed task-presence mismatch even when the first original slot is empty.
+    let current_tasks = actor_executions[0]
+        .vm
+        .continuation(
+            CodeOrigin(actor_records[0].script_continuation().data),
+            sources,
+        )?
+        .tasks;
+    if current_tasks[0].is_none() {
+        wrong.actors[0].binding.actor.tasks[0] = Some(ContinuationTask {
+            token: 999,
+            source: *operands.values().next().context("task source absent")?,
+        });
+    }
+    ensure!(
+        OriginalExecutionSet::validate(scripts, &pool, objects, codes, wrong).is_err(),
+        "cross-record task mismatch accepted"
+    );
+    for owner in [
+        actor_records[0].script_local_offset(),
+        codes[0].script_local_offset(),
+    ] {
+        let offset = owner.context("fixture lacks independently retained local range")?;
+        let mut wrong = words.clone();
+        wrong[offset as usize / 4] = wrong[offset as usize / 4].wrapping_add(1);
+        let inconsistent_pool = SaveScriptLocals::from(wrong);
+        let mut inconsistent_native = population()?;
+        inconsistent_native.authored_locals = &inconsistent_pool;
+        ensure!(
+            OriginalExecutionSet::validate(
+                scripts,
+                &inconsistent_pool,
+                objects,
+                codes,
+                inconsistent_native
+            )
+            .is_err(),
+            "inconsistent cross-record pool accepted"
+        );
+    }
+    let mut short = words.clone();
+    short.pop();
+    ensure!(
+        OriginalExecutionSet::validate(
+            scripts,
+            &SaveScriptLocals::from(short),
+            objects,
+            codes,
+            population()?
+        )
+        .is_err(),
+        "incomplete complete pool accepted"
+    );
+    ensure!(
+        objects == before_objects && codes == before_codes && pool == before_pool,
+        "rejection mutated records or pool"
+    );
+    let after: Vec<_> = actor_executions
+        .iter()
+        .chain(&code_executions)
+        .map(|execution| serde_json::to_value(&execution.vm))
+        .collect::<std::result::Result<_, _>>()?;
+    ensure!(after == before_vms, "rejection mutated native execution");
+    eprintln!(
+        "combined world{} admission: {} actors, {} code owners, {} complete pool words",
+        scripts.world,
+        admitted.actors().len(),
+        admitted.codes().len(),
+        words.len()
+    );
+    Ok(())
 }

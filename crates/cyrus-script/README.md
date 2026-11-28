@@ -420,3 +420,14 @@ and paused slots. Ordinary actors retain Anchor and pause bytes. Object-private
 locals remain unsupported. The output excludes pose, animation, attachments and
 native service ownership; it is neither packed SMOB bytes nor a complete object
 or slot inverse. The enclosing assembler must validate those remaining fields.
+
+`OriginalExecutionSet::validate` combines the complete scripted SMOB/SMCO native
+population with the same current SVRG pool. It derives source programs internally
+from the installed `Scripts`, reuses the authored allocator's complete layout,
+and checks world/content identity, record census, installed code allocations,
+source/range/count ownership and current locals/tasks before returning any result.
+The independent current native pool validates all SVRG values and its complete
+census; range ends do not determine it. Gaps and receiverless words remain. Read-only getters expose
+admitted actor/code execution and the complete SVRG bytes. Shells, other object
+fields and native services still require the enclosing assembler's validation;
+this result neither contains packed SMOB/SMCO bytes nor admits a complete slot.
