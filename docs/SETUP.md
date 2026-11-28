@@ -369,6 +369,16 @@ libtest executables do not cover doctests, lint/browser checks or isolated mod
 manifests; retain those separate gate results. Do not infer whole-workspace
 acceptance from a package-filtered run.
 
+Installed artifact acquisition uses `installed-bundle-runner.py`'s
+`github_api_json` for metadata and `refresh_artifact_url` for signed capability
+renewal. Both retry connection failures, timeouts and transient HTTP service
+errors within three attempts. Permanent API failures and malformed successful
+responses reject. Acquisition drivers retain the immutable artifact/source
+identity and `resume-artifact-digest.py` checkpoint across failure; only the
+complete matching archive digest admits metadata. Resume from that checkpoint
+and reuse the existing range reader's independent retries. A failed renewal
+preserves the previous private capability and does not advance the digest.
+
 Fetch an uploaded standard Linux executable from a specific PR workflow run with
 its full head SHA, without a local build:
 

@@ -100,17 +100,55 @@ class RemoteZip(io.RawIOBase):
         return result
 
 
+def github_artifact_api(path, method='GET'):
+    """Retry transient managed-API failures without changing artifact/checkpoint state."""
+    command = ['gh', 'api', '--method', method, 'repos/michidk/cyrus/' + path]
+    environment = dict(os.environ)
+    if method == 'HEAD': environment['GH_DEBUG'] = 'api'
+    for attempt in range(3):
+        try:
+            result = subprocess.run(command, env=environment, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        except subprocess.TimeoutExpired:
+            transient = True
+        else:
+            if result.returncode == 0: return result
+            message = result.stderr.lower()
+            transient = (any(error in message for error in (
+                'error connecting to api.github.com', 'could not resolve host',
+                'temporary failure in name resolution', 'connection reset',
+                'connection refused', 'tls handshake timeout', 'i/o timeout'))
+                or re.search(r'http(?:/[0-9.]+)?[ :]+(?:408|429|500|502|503|504)\b', message))
+        if not transient or attempt == 2:
+            # Debug output can contain a signed capability; never include it in errors.
+            raise ValueError('managed GitHub artifact API request failed')
+        time.sleep(0.25 * (2 ** attempt))
+
+
+def github_api_json(path):
+    """Read metadata from the same repository through the bounded API boundary."""
+    return json.loads(github_artifact_api(path).stdout)
+
+
 def refresh_artifact_url(artifact, url_file):
     """Renew only the managed GitHub artifact capability, without logging its URL."""
-    result = subprocess.run(['gh', 'api', '--method', 'HEAD',
-                             f'repos/michidk/cyrus/actions/artifacts/{artifact}/zip'],
-                            env=dict(os.environ, GH_DEBUG='api'), text=True,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        result = github_artifact_api(f'actions/artifacts/{artifact}/zip', method='HEAD')
+    except ValueError:
+        raise ValueError('managed GitHub artifact URL renewal failed') from None
     match = re.search(r'(?im)^< location: (https://[^\s]+)', result.stderr)
-    if result.returncode or not match:
+    if not match:
         raise ValueError('managed GitHub artifact URL renewal failed')
     url = match.group(1)
-    url_file.write_text(url); url_file.chmod(0o600)
+    # Publish a complete private capability only after successful API admission.
+    descriptor, temporary = tempfile.mkstemp(prefix='.artifact-url-', dir=url_file.parent)
+    stage = Path(temporary)
+    try:
+        with os.fdopen(descriptor, 'w') as output:
+            output.write(url); output.flush(); os.fsync(output.fileno())
+        stage.replace(url_file)
+    finally:
+        stage.unlink(missing_ok=True)
     return url
 
 

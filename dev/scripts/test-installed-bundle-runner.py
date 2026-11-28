@@ -257,6 +257,59 @@ class Tests(unittest.TestCase):
             with patch.object(m.subprocess,'run',return_value=unittest.mock.Mock(returncode=1,stderr='unavailable')):
                 with self.assertRaisesRegex(ValueError,'renewal failed'):m.refresh_artifact_url(17,path)
 
+    def test_api_metadata_retries_transient_connection_and_service_failures(self):
+        responses=[unittest.mock.Mock(returncode=1,stderr='error connecting to api.github.com'),
+                   unittest.mock.Mock(returncode=1,stderr='gh: unavailable (HTTP 503)'),
+                   unittest.mock.Mock(returncode=0,stdout='{"artifacts": []}',stderr='')]
+        with patch.object(m.subprocess,'run',side_effect=responses) as run, patch.object(m.time,'sleep'):
+            self.assertEqual(m.github_api_json('actions/runs/19/artifacts'),{'artifacts':[]})
+            self.assertEqual(run.call_count,3)
+            self.assertTrue(all(c.args[0][-1]=='repos/michidk/cyrus/actions/runs/19/artifacts' for c in run.call_args_list))
+            self.assertTrue(all(c.kwargs['timeout']==120 for c in run.call_args_list))
+
+    def test_api_retries_are_bounded_and_permanent_or_invalid_responses_reject(self):
+        for failure, attempts in [('error connecting to api.github.com',3),('HTTP 429',3),('HTTP 401',1),('HTTP 404',1)]:
+            with self.subTest(failure=failure), patch.object(m.subprocess,'run',return_value=unittest.mock.Mock(returncode=1,stderr=failure)) as run, patch.object(m.time,'sleep'):
+                with self.assertRaisesRegex(ValueError,'GitHub artifact API'):m.github_api_json('actions/runs/19/artifacts')
+                self.assertEqual(run.call_count,attempts)
+        with patch.object(m.subprocess,'run',side_effect=m.subprocess.TimeoutExpired(['gh'],120)) as run, patch.object(m.time,'sleep'):
+            with self.assertRaises(ValueError):m.github_api_json('actions/runs/19/artifacts')
+            self.assertEqual(run.call_count,3)
+        with patch.object(m.subprocess,'run',return_value=unittest.mock.Mock(returncode=0,stdout='invalid',stderr='')) as run:
+            with self.assertRaises(ValueError):m.github_api_json('actions/runs/19/artifacts')
+            self.assertEqual(run.call_count,1)
+
+    def test_api_loss_during_renewal_preserves_digest_and_resumes_at_saved_offset(self):
+        spec=importlib.util.spec_from_file_location('digest',Path(__file__).with_name('resume-artifact-digest.py'))
+        digest=importlib.util.module_from_spec(spec);spec.loader.exec_module(digest)
+        data=b'abcdefgh';identity=dict(artifact=17,run=19,size=8,sha256=hashlib.sha256(data).hexdigest(),commit='source',tree='tree')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);checkpoint=root/'checkpoint';receipt=root/'receipt';url=root/'url';url.write_text('https://old')
+            first=unittest.mock.MagicMock(status=206,headers={'Content-Range':'bytes 0-7/8'})
+            first.__enter__.return_value=first;first.read.return_value=data
+            expired=m.urllib.error.HTTPError('https://old',403,'expired',None,None)
+            def read(offset,count):
+                remote=m.RemoteZip('https://old',8,lambda:m.refresh_artifact_url(17,url));remote.seek(offset);return remote.read(count)
+            failed=unittest.mock.Mock(returncode=1,stderr='error connecting to api.github.com')
+            with patch.object(m.urllib.request,'urlopen',side_effect=[first,expired]), patch.object(m.subprocess,'run',return_value=failed) as api, patch.object(m.time,'sleep'):
+                with self.assertRaisesRegex(ValueError,'renewal failed'):digest.authenticate(identity,checkpoint,receipt,read,4)
+                self.assertEqual(api.call_count,3)
+            saved=checkpoint.read_bytes();self.assertEqual(json.loads(saved)['offset'],4)
+            self.assertEqual(json.loads(saved)['identity'],identity);self.assertFalse(receipt.exists())
+            self.assertEqual(url.read_text(),'https://old')
+            metadata=unittest.mock.Mock(returncode=0,stdout=json.dumps(identity),stderr='')
+            with patch.object(m.subprocess,'run',side_effect=[failed,metadata]), patch.object(m.time,'sleep'):
+                self.assertEqual(m.github_api_json('actions/artifacts/17'),identity)
+            self.assertEqual(checkpoint.read_bytes(),saved)
+            renewed=unittest.mock.Mock(returncode=0,stderr='< Location: https://renewed\n')
+            last=unittest.mock.MagicMock(status=206,headers={'Content-Range':'bytes 4-7/8'})
+            last.__enter__.return_value=last;last.read.return_value=b'efgh'
+            with patch.object(m.urllib.request,'urlopen',side_effect=[expired,last]) as opened, patch.object(m.subprocess,'run',side_effect=[failed,renewed]), patch.object(m.time,'sleep'):
+                self.assertEqual(digest.authenticate(identity,checkpoint,receipt,read,4),identity['sha256'])
+                self.assertEqual([c.args[0].get_header('Range') for c in opened.call_args_list],['bytes=4-7','bytes=4-7'])
+            self.assertEqual(json.loads(receipt.read_text())['identity'],identity)
+            self.assertEqual(url.stat().st_mode & 0o777,0o600)
+
     def test_game_media_mountpoints_are_empty_placeholders_not_packaged_assets(self):
         with tempfile.TemporaryDirectory() as d:
             source=Path(d);media=source/'game.gog';media.touch()
