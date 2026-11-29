@@ -439,3 +439,9 @@ owners, stale generations, attached ownership and a retained noncanonical stable
 validity byte reject atomically. Model transforms, references, controller fields
 and packed SMOB bytes remain outside this partial inverse; complete export stays
 guarded. The mapping uses preservation's exact current-release semantic types.
+
+`export_original_actor_model_transform` supplies the separately cached embedded
+SMOB model translation and matrix as exact finite float bits. It validates native
+generation and ordinary object/runtime identity and rejects unavailable caches;
+logical angles do not synthesize or refresh the retained matrix. Controller,
+reference and packed-object admission remain separate requirements.

@@ -6,6 +6,61 @@ use rgpre::import::savegame::{
 };
 
 impl ScriptWorld {
+    /// Export the actual cached embedded SMOB model transform without refreshing it.
+    /// The retained ordinary owner must identify this generation's native receiver.
+    /// Missing/nonfinite caches reject; logical angles never synthesize a matrix.
+    /// Spatial history, controllers, references and packed object bytes remain separate.
+    pub fn export_original_actor_model_transform(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<rgpre::import::savegame::SaveActorTransform> {
+        let export = || -> Result<_> {
+            let index = self.resolve(id)?;
+            let actor = &self.actors[index];
+            let runtime = actor
+                .runtime_identifier
+                .context("native runtime identity absent")? as u16;
+            let object_id = match &actor.source {
+                ScriptActorSource::Player => -2,
+                ScriptActorSource::AlternatePlayer => -3,
+                ScriptActorSource::Camera => 2,
+                ScriptActorSource::Map(placement)
+                    if !placement.object_type.has_separate_record() =>
+                {
+                    i32::from(runtime)
+                }
+                _ => anyhow::bail!("native allocation has no ordinary SMOB model owner"),
+            };
+            anyhow::ensure!(
+                expected.object_id == object_id && expected.runtime_identifier == runtime,
+                "model owner/runtime identity mismatch"
+            );
+            let position = actor
+                .model
+                .position
+                .context("cached model translation absent")?;
+            let matrix = actor.model.matrix.context("cached model matrix absent")?;
+            anyhow::ensure!(
+                position
+                    .iter()
+                    .chain(matrix.iter().flatten())
+                    .all(|value| value.is_finite()),
+                "cached model transform is nonfinite"
+            );
+            Ok(rgpre::import::savegame::SaveActorTransform {
+                translation_bits: position.map(f32::to_bits),
+                matrix_bits: matrix.map(|row| row.map(f32::to_bits)),
+            })
+        };
+        export().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB actor {} runtime {} model inverse",
+                self.world, expected.object_id, expected.runtime_identifier
+            )
+        })
+    }
+
     /// Export current local, effective and historical SMOB spatial fields.
     /// Bindings identify independently retained ordinary actors in this generation.
     /// Every owner/history is validated before any output is returned; no family
