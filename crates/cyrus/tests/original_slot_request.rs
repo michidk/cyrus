@@ -70,7 +70,7 @@ fn existing(root: &Path) -> std::path::PathBuf {
     let target = root.join("savegame.007");
     fs::create_dir(&target).unwrap();
     fs::write(target.join("SAVEGAME.SAV"), b"existing slot").unwrap();
-    target
+    target.canonicalize().unwrap()
 }
 
 #[test]
@@ -103,14 +103,17 @@ fn new_export_waits_for_the_matching_save_decision() {
         request.prompt(),
         ExportPrompt::Create {
             slot: 7,
-            path: &root.path().join("SAVEGAME.007")
+            path: &root.path().canonicalize().unwrap().join("SAVEGAME.007")
         }
     );
     assert!(entries(root.path()).is_empty());
     let ExportOutcome::Published(result) = request.respond(ExportDecision::SaveNew).unwrap() else {
         panic!("save cancelled")
     };
-    assert_eq!(result.path, root.path().join("SAVEGAME.007"));
+    assert_eq!(
+        result.path,
+        root.path().canonicalize().unwrap().join("SAVEGAME.007")
+    );
     assert_eq!(
         rgpre::import::savegame::load_save_slot(result.path)
             .unwrap()
