@@ -98,6 +98,21 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
             *state == object.actor_state()?.spatial,
             "retained spatial fields did not roundtrip"
         );
+        let model = world.export_original_actor_model_transform(
+            bindings
+                .iter()
+                .find(|(_, candidate)| candidate.object_id == binding.object_id)
+                .context("model native binding absent")?
+                .0,
+            rgpre::import::savegame::SaveActorBinding {
+                object_id: binding.object_id,
+                runtime_identifier: binding.runtime_identifier,
+            },
+        )?;
+        ensure!(
+            model == object.actor_state()?.model_transform,
+            "cached model bits lost on inverse"
+        );
     }
     let player = world.select_player(false)?;
     let original_position = world.spatial(player)?.local.position;
@@ -105,6 +120,39 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
     world.place_selected_player(changed_position, 731)?;
     world.snapshot_spatial(player)?;
     let changed = world.export_original_actor_spatial(&bindings)?;
+    let native_model = world
+        .model_position(player)?
+        .context("changed player model position absent")?;
+    let player_object = bindings
+        .iter()
+        .find(|(id, _)| *id == player)
+        .context("selected player record absent")?
+        .1;
+    let expected_model_owner = || rgpre::import::savegame::SaveActorBinding {
+        object_id: player_object.object_id,
+        runtime_identifier: player_object.runtime_identifier(),
+    };
+    let changed_model =
+        world.export_original_actor_model_transform(player, expected_model_owner())?;
+    ensure!(
+        changed_model.translation_bits == native_model.map(f32::to_bits)
+            && changed_model != player_object.actor_state()?.model_transform,
+        "changed cached model replaced with original values"
+    );
+    let mut wrong_model_owner = expected_model_owner();
+    wrong_model_owner.object_id = i32::MAX;
+    ensure!(
+        world
+            .export_original_actor_model_transform(player, wrong_model_owner)
+            .is_err(),
+        "foreign cached model owner accepted"
+    );
+    ensure!(
+        world.export_original_actor_model_transform(player, expected_model_owner())?
+            == changed_model,
+        "failed cached model export changed state"
+    );
+
     let player_record = changed
         .iter()
         .find(|(owner, _)| owner.object_id == -2)
