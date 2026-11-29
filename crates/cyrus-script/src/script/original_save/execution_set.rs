@@ -274,6 +274,8 @@ impl OriginalExecutionSet {
                 record.replace_rope_wait(owner, rope_wait)?;
                 let heading_change = world.export_original_actor_heading_change(*id, owner)?;
                 record.replace_heading_change(owner, heading_change)?;
+                let motion = world.export_original_actor_motion(*id, owner)?;
+                record.replace_motion(owner, motion)?;
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier

@@ -968,9 +968,9 @@ dependencies = [
 
 [[package]]
 name = "redguard-preservation"
-version = "0.20.16"
+version = "0.20.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "604df6d7bc37bbf12fcc1b3ee5970b549160618430cc2a83d11df23e819356fb"
+checksum = "abcaf0b7bdead76cef9144a72aaa6a557329b7baeb1a359a1689e180dc03a3a1"
 dependencies = [
  "bitmap2ttf",
  "bytemuck",
