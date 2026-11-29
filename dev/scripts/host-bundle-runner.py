@@ -28,10 +28,10 @@ spec.loader.exec_module(bundle)
 
 
 def fingerprint(directory):
-    """Bind resolved fixture files and detect writes without copying game data."""
+    """Bind resolved fixture files/links and detect writes without copying assets."""
     return [[str(p.relative_to(directory)), str(p.resolve()), p.stat().st_ino,
              p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ctime_ns]
-            for p in ([directory] if directory.is_file() else sorted(directory.rglob('*'))) if p.is_file()]
+            for p in ([directory] if directory.is_file() else sorted(directory.rglob('*'))) if p.is_file() or p.is_symlink()]
 
 
 def loader_identity(paths, environment):
@@ -97,15 +97,33 @@ def execution_directory(root):
         shutil.rmtree(path)
 
 
+def retained_slots(saves):
+    """Admit numbered retained groups without assuming the original slot is zero."""
+    slots = sorted(p for p in saves.iterdir() if p.is_dir()
+                   and re.fullmatch(r'SAVEGAME\.[0-9]{3}', p.name, re.IGNORECASE))
+    if not slots or any(not (slot / 'SAVEGAME.SAV').is_file() for slot in slots):
+        raise ValueError(f'{saves}: retained save group requires numbered slots with SAVEGAME.SAV')
+    return slots
+
+
 def fixture_view(context, install, saves):
     """Overlay authentic saves through links, leaving the installed tree untouched."""
-    if not (install / 'ENGLISH.RTX').is_file() or not (saves / 'SAVEGAME.000').is_dir():
-        raise ValueError('explicit install and authentic save group are required')
+    if not (install / 'ENGLISH.RTX').is_file():
+        raise ValueError(f'{install}: explicit install requires ENGLISH.RTX')
+    retained_slots(saves)
     view = context / 'fixture-install'
     view.mkdir()
     for path in install.iterdir():
         if path.name.upper() != 'SAVEGAME':
-            (view / path.name).symlink_to(path, target_is_directory=path.is_dir())
+            if path.suffix.lower() in {'.exe', '.dll'} and path.is_file():
+                shutil.copy2(path, view / path.name)
+            else:
+                (view / path.name).symlink_to(path, target_is_directory=path.is_dir())
+    # Files discovers disc images and CD-edition media beside the install root.
+    # Preserve that layout in the save overlay using the same canonical plan.
+    for mount in test_bundle.runtime_install_mounts(install, str(context))[1:]:
+        source = Path(mount['source'])
+        Path(mount['destination']).symlink_to(source, target_is_directory=source.is_dir())
     (view / 'SAVEGAME').symlink_to(saves, target_is_directory=True)
     return view
 
@@ -119,6 +137,8 @@ def main():
     parser.add_argument('--tree', required=True)
     parser.add_argument('--package', default='cyrus')
     parser.add_argument('--target')
+    parser.add_argument('--original-save', type=Path,
+                        help='standalone original slot directory; defaults to SAVEGAME.000 in the save group')
     args = parser.parse_args()
     root, install, saves = (p.resolve(strict=True) for p in
                             (args.directory, args.install, args.save_directory))
@@ -135,11 +155,15 @@ def main():
         if subprocess.check_output(['git', 'rev-parse', args.commit + '^{tree}'], text=True).strip() != args.tree:
             raise ValueError('source tree differs')
         bundle.verify_source(source, records)
-        if not (install / 'ENGLISH.RTX').is_file() or not (saves / 'SAVEGAME.000').is_dir():
-            raise ValueError('explicit install and authentic save group are required')
+        if not (install / 'ENGLISH.RTX').is_file():
+            raise ValueError(f'{install}: explicit install requires ENGLISH.RTX')
+        retained_slots(saves)
+        original = (args.original_save or saves / 'SAVEGAME.000').resolve()
+        if not original.is_dir() or not (original / 'SAVEGAME.SAV').is_file():
+            raise ValueError(f'{original}: explicit standalone original slot requires SAVEGAME.SAV')
         # The native Files catalog reads sibling media from the actual install.
         media = test_bundle.runtime_install_mounts(install, str(source))
-        inputs = [install, saves] + [Path(m['source']) for m in media]
+        inputs = [install, saves, original] + [Path(m['source']) for m in media]
         before = [fingerprint(p) for p in inputs]
         results = root / 'host-results'
         results.mkdir(exist_ok=True)
@@ -161,10 +185,11 @@ def main():
                 config, tmp = context / 'config', context / 'tmp'
                 config.mkdir(); tmp.mkdir()
                 view = fixture_view(context, install, saves)
+                overlay_before = fingerprint(view)
                 environment = dict(os.environ, REDGUARD_DIR=str(install),
                                    REDGUARD_ORIGINAL_SAVE_INSTALL=str(view),
                                    REDGUARD_ORIGINAL_SAVE_DIR=str(saves),
-                                   CYRUS_ORIGINAL_SAVE=str(saves / 'SAVEGAME.000'),
+                                   CYRUS_ORIGINAL_SAVE=str(original),
                                    CYRUS_CONFIG_DIR=str(config), TMPDIR=str(tmp), RUST_MIN_STACK='8388608',
                                    LD_LIBRARY_PATH=':'.join(sorted({str((target / e['path']).parent)
                                                                   for e in entries if e['role'] == 'runtime'})))
@@ -196,6 +221,8 @@ def main():
                                                  stderr=subprocess.STDOUT)
                         output.flush(); os.fsync(output.fileno())
                     passed = bundle.check_output(process.returncode, log.read_text())
+                    if overlay_before != fingerprint(view):
+                        raise ValueError('host test changed its install/save overlay')
                     if before != [fingerprint(p) for p in inputs]:
                         raise ValueError('host test changed install/save/media inputs')
                     bundle.verify_source(source, records)

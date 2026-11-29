@@ -93,16 +93,40 @@ class Tests(unittest.TestCase):
             root = Path(directory); install = root / 'install'; install.mkdir()
             (install / 'ENGLISH.RTX').write_bytes(b'synthetic')
             (install / 'SAVEGAME').mkdir()
-            saves = root / 'selected'; (saves / 'SAVEGAME.000').mkdir(parents=True)
+            saves = root / 'selected'; (saves / 'SAVEGAME.000').mkdir(parents=True); (saves / 'SAVEGAME.000/SAVEGAME.SAV').write_bytes(b'synthetic slot marker')
             before = host.fingerprint(install)
             view = host.fixture_view(root, install, saves)
             self.assertEqual((view / 'SAVEGAME').resolve(), saves)
             self.assertEqual((view / 'ENGLISH.RTX').resolve(), install / 'ENGLISH.RTX')
             self.assertEqual(host.fingerprint(install), before)
             self.assertEqual(list((install / 'SAVEGAME').iterdir()), [])
-            (saves / 'SAVEGAME.000').rmdir()
+            (saves / 'SAVEGAME.000/SAVEGAME.SAV').unlink(); (saves / 'SAVEGAME.000').rmdir()
             with self.assertRaises(ValueError):
                 host.fixture_view(root, install, saves)
+
+    def test_fixture_overlay_preserves_sibling_media_and_real_executables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); install = root / 'app/Redguard'; install.mkdir(parents=True)
+            (install / 'ENGLISH.RTX').write_bytes(b'synthetic fixture')
+            (install / 'RGFX.EXE').write_bytes(b'synthetic executable marker')
+            (install / 'library.DLL').write_bytes(b'synthetic library marker')
+            (install.parent / 'game.gog').write_bytes(b'synthetic media marker')
+            (install.parent / 'game.ins').write_bytes(b'synthetic cue marker')
+            (install.parent / 'CDROM').mkdir()
+            saves = root / 'saves'; (saves / 'SAVEGAME.000').mkdir(parents=True); (saves / 'SAVEGAME.000/SAVEGAME.SAV').write_bytes(b'synthetic slot marker')
+            context = root / 'context'; context.mkdir()
+            before = host.fingerprint(install.parent)
+            view = host.fixture_view(context, install, saves)
+            for name in ['game.gog', 'game.ins', 'CDROM']:
+                self.assertEqual((view.parent / name).resolve(), (install.parent / name).resolve())
+            for name in ['RGFX.EXE', 'library.DLL']:
+                self.assertFalse((view / name).is_symlink())
+                self.assertEqual((view / name).read_bytes(), (install / name).read_bytes())
+            self.assertEqual(host.fingerprint(install.parent), before)
+            overlay_before = host.fingerprint(view)
+            (view / 'RGFX.EXE').write_bytes(b'changed executable marker')
+            self.assertNotEqual(host.fingerprint(view), overlay_before)
+            self.assertEqual(host.fingerprint(install.parent), before)
 
     def test_authenticated_host_run_launches_child_and_reuses_completed_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,7 +144,10 @@ class Tests(unittest.TestCase):
             install = Path(os.environ.get('REDGUARD_DIR', str(root / 'install'))).resolve()
             if 'REDGUARD_DIR' not in os.environ:
                 install.mkdir(); (install / 'ENGLISH.RTX').write_bytes(b'synthetic fixture')
-            saves = root / 'saves'; (saves / 'SAVEGAME.000').mkdir(parents=True)
+            saves = root / 'saves'; (saves / 'SAVEGAME.001').mkdir(parents=True)
+            (saves / 'SAVEGAME.001/SAVEGAME.SAV').write_bytes(b'synthetic slot marker')
+            original = root / 'original/SAVEGAME.000'; original.mkdir(parents=True)
+            (original / 'SAVEGAME.SAV').write_bytes(b'synthetic original marker')
             code = root / 'child.c'
             code.write_text(r'''#include <stdio.h>
 #include <stdlib.h>
@@ -166,7 +193,7 @@ int main(int argc, char **argv) {
             (task/'artifact-identity.json').write_text(json.dumps(artifact))
             (task/'artifact-digest.json').write_text(json.dumps(dict(identity=artifact,sha256=artifact['sha256'],bytes=artifact['size'])))
             (task/'download-url.txt').write_text('unused-local-test')
-            arguments=['host-bundle-runner.py',str(task),str(install),str(saves),'--commit',commit,'--tree',tree]
+            arguments=['host-bundle-runner.py',str(task),str(install),str(saves),'--commit',commit,'--tree',tree,'--original-save',str(original)]
             previous = Path.cwd()
             try:
                 os.chdir(repo)
@@ -174,6 +201,10 @@ int main(int argc, char **argv) {
                     host.main()
                     with patch.object(host.bundle,'cache_payload',side_effect=AssertionError('accepted payload redownloaded')):
                         host.main()
+                    (original / 'SAVEGAME.SAV').write_bytes(b'changed original marker')
+                    with patch.object(host.bundle,'cache_payload',side_effect=RuntimeError('changed original binding')):
+                        with self.assertRaisesRegex(RuntimeError, 'changed original binding'):
+                            host.main()
             finally:
                 os.chdir(previous)
             receipts=[p for p in (task/'host-results').glob('*.json')]

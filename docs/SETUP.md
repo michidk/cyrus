@@ -382,8 +382,11 @@ payloads, and binds receipts to hashes of the loaded host libraries. It supplies
 `CYRUS_TEST_CYRUS_BIN` as the authenticated companion path. Process tests must
 support this explicit child path to run after relocation; compiled CI paths are
 not rewritten in executable bytes. Supply the linked install and authentic save
-group explicitly, along with `--commit` and `--tree`. Local source must match
-those exact Git blobs. Tests run with fresh config/TMPDIR directories and a
+group explicitly, along with `--commit` and `--tree`. The save overlay preserves
+sibling disc-media links; EXE/DLL files remain real per-run copies. Groups may
+contain any numbered retained slots. Use `--original-save <slot-directory>` to
+bind the standalone original record separately when the group has no
+`SAVEGAME.000`. Both bindings are validated and recorded. Local source must match those exact Git blobs. Tests run with fresh config/TMPDIR directories and a
 per-executable live lock. Host execution is trusted execution, not a filesystem
 sandbox: install/save/media bindings are checked before and after each test, and
 any changed input or missing-required-input skip rejects acceptance. Host results
