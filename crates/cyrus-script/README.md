@@ -455,7 +455,8 @@ retained SMOB record census and order and generation-bound native actor IDs.
 The receiver script-control byte is captured from typed native state and replaced
 without normalizing masks. The independent rope-grab cooldown is captured from
 the same generation-bound receiver and replaced without advancing its countdown
-or changing its last-rope reference. Other controller, reference, conditional-tail and opaque
+or changing its last-rope reference. The signed heading-change word is captured
+without recomputing logical angles or refreshing the model. Other controller, reference, conditional-tail and opaque
 bytes are preserved, not certified. The model cache is independent of logical
 pose and is never derived from current angles during export.
 
@@ -466,7 +467,7 @@ Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
 writer and admitted actor continuation/task replacement require exact published
-preservation 0.20.15, including upstream
+preservation 0.20.16, including upstream
 [3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
 Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
 source/task and authored-local compatibility are validated before packed output.
@@ -483,3 +484,9 @@ capture. `SaveObject::replace_rope_wait` validates identity and framing, then
 changes only the cooldown byte. It does not admit rope references or other
 controller fields. The packed writer is published upstream in
 [e1f7e36](https://github.com/michidk/redguard-preservation/commit/e1f7e36278929f61e4483d03ca0812c50ca1b84c).
+
+The signed heading-change inverse binds the same generation and ordinary
+object/runtime identity. `SaveObject::replace_heading_change` validates framing
+and preserves the complete signed word without angle wrapping or model refresh.
+Its atomic packed writer is published upstream in
+[16551aa](https://github.com/michidk/redguard-preservation/commit/16551aab891289a3496b98451e7d27ffde59b4d2).
