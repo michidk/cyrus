@@ -106,18 +106,17 @@ class Tests(unittest.TestCase):
 
     def test_authenticated_host_run_launches_child_and_reuses_completed_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory); repo = root / 'repo'; repo.mkdir()
+            root = Path(directory); repo = Path(__file__).resolve().parents[2]
             def git(*args):
                 return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
-            git('init', '-q')
-            package = Path('crates/cyrus'); (repo / package).mkdir(parents=True)
-            (repo / package / 'Cargo.toml').write_text('[package]\nname="cyrus"\nversion="0.0.0"\n')
-            git('add', '.')
-            git('commit', '-q', '-m', 'test(dev): create source-bound host fixture', '-m',
-                'Co-authored-by: Claude <noreply@anthropic.com>\nCo-authored-by: Codex <codex@openai.com>')
             commit, tree = git('rev-parse', 'HEAD'), git('rev-parse', 'HEAD^{tree}')
-            task = root / 'task'; source = task / 'source'; (source / package).mkdir(parents=True)
-            (source / package / 'Cargo.toml').write_bytes((repo / package / 'Cargo.toml').read_bytes())
+            task = root / 'task'; source = task / 'source'; source.mkdir(parents=True)
+            # Use existing immutable source without creating a synthetic Git commit.
+            # Hosted readers need no author configuration or checkout mutation.
+            with subprocess.Popen(['git', '-C', str(repo), 'archive', commit], stdout=subprocess.PIPE) as packed:
+                subprocess.run(['tar', '-x', '-C', str(source)], stdin=packed.stdout, check=True)
+                packed.stdout.close()
+                self.assertEqual(packed.wait(), 0)
             install = Path(os.environ.get('REDGUARD_DIR', str(root / 'install'))).resolve()
             if 'REDGUARD_DIR' not in os.environ:
                 install.mkdir(); (install / 'ENGLISH.RTX').write_bytes(b'synthetic fixture')

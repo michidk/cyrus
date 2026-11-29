@@ -61,6 +61,7 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('name: installed-consumers-linux', workflow)
         test_job = workflow.split('  test:\n', 1)[1].split('  lints:', 1)[0]
         self.assertIn('runs-on: ubuntu-22.04', test_job)
+        self.assertIn('shared-key: test-ubuntu22-glibc235', test_job)
         self.assertIn('uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1', test_job)
         self.assertIn("python-version: '3.12'", test_job)
         self.assertEqual(test_job.count('--glibc-max 2.36'), 2)
