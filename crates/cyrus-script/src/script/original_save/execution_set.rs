@@ -239,7 +239,7 @@ impl OriginalExecutionSet {
     /// The execution set supplies the intended immutable script snapshot; callers
     /// must join all other current components in the enclosing off-live snapshot.
     ///
-    /// Controller/reference/conditional-tail bytes remain unchanged, not certified.
+    /// Other controller/reference/conditional-tail bytes remain unchanged, not certified.
     /// Admitted current SMOB execution is replaced together with spatial/model
     /// state. SMCO execution has its separate supported inverse.
     /// Every check completes on private copies before any bytes are returned.
@@ -267,7 +267,9 @@ impl OriginalExecutionSet {
                 bindings.iter().zip(spatial).zip(&self.admitted_objects)
             {
                 let model = world.export_original_actor_model_transform(*id, owner)?;
+                let script_control = world.export_original_actor_script_control(*id, owner)?;
                 let mut record = admitted.clone();
+                record.replace_script_control(owner, script_control.bits())?;
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier
