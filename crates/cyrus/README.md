@@ -72,6 +72,25 @@ world1/world20 tests reconstruct native readback from authentic packed screen
 words and verify lossless screen repacking and world admission. Those tests do
 not establish original Load continuation or native/original pixel parity.
 
+`original_slot::production::NativeSlotProducer` binds its complete file/world
+layout and independently admitted world documents to one immutable
+`RuntimeSessionSnapshot`. Its mandatory `NativeSlotValidator` receives that exact
+snapshot for every record and the final cross-file/journal check. Current images
+are installed before admission, then complete private documents are frozen.
+Assembly rejects missing, duplicate, foreign or stale-capture proofs. An externally
+assembled proposal must also match every admitted document exactly; its journal
+still needs native validation. All records are revalidated before the immutable
+`CompleteSlot` reaches `ExportRequest`. No destination is read or written during
+this production step.
+
+The producer supplies the snapshot/proposal binding, not the remaining inverse
+semantics. There is no default native residual validator. Packed execution proofs
+still do not certify remaining controllers, references, native services or journal
+state, and no production menu export is enabled by this API. Installed tests use
+an explicitly fixture-only witness to check changed native compass state against
+re-encoded SVG2 and exact active/retained documents; they do not establish original
+Load or changed-state continuation for unsupported fields.
+
 `original_slot::request::ExportRequest` is the application caller for a supplied
 complete-payload producer. `prepare` runs that producer once before reading the
 destination, then exposes a `Create` or `Replace` prompt without filesystem writes

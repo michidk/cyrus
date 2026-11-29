@@ -109,21 +109,7 @@ impl WorldFiles {
                 .chain(slot.maps.iter().map(|(name, game)| (name.as_str(), game)))
                 .map(|(name, game)| (name.to_owned(), game.metadata.world_id))
                 .collect::<BTreeMap<_, _>>();
-            for (file, world) in &self.files {
-                let supplied = actual.get(file).with_context(|| {
-                    format!("{file} world {world}: required native snapshot missing")
-                })?;
-                ensure!(
-                    supplied == world,
-                    "{file} world {world}: snapshot metadata identifies world {supplied}"
-                );
-            }
-            for (file, world) in &actual {
-                ensure!(
-                    self.files.contains_key(file),
-                    "{file} world {world}: snapshot has no native retained owner"
-                );
-            }
+            self.validate_files(&actual)?;
             assemble_with_images(slot, images, remaining)
         })()
         .with_context(|| {
@@ -132,5 +118,23 @@ impl WorldFiles {
                 self.current
             )
         })
+    }
+    pub(super) fn validate_files(&self, actual: &BTreeMap<String, u32>) -> Result<()> {
+        for (file, world) in &self.files {
+            let supplied = actual.get(file).with_context(|| {
+                format!("{file} world {world}: required native snapshot missing")
+            })?;
+            ensure!(
+                supplied == world,
+                "{file} world {world}: snapshot metadata identifies world {supplied}"
+            );
+        }
+        for (file, world) in actual {
+            ensure!(
+                self.files.contains_key(file),
+                "{file} world {world}: snapshot has no native retained owner"
+            );
+        }
+        Ok(())
     }
 }

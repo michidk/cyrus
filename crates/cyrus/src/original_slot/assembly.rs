@@ -68,55 +68,8 @@ pub fn assemble_with_images(
 ) -> Result<CompleteSlot> {
     let world = slot.game.metadata.world_id;
     (|| {
-        ensure!(
-            world == images.world,
-            "captured image world {} differs from current world {world}",
-            images.world
-        );
         let layout = remaining.layout().context("complete session census")?;
-        let main = layout
-            .files
-            .get("SAVEGAME.SAV")
-            .context("complete census missing SAVEGAME.SAV")?;
-        for name in [*b"THMB", *b"SCR3"] {
-            ensure!(
-                main.records
-                    .iter()
-                    .filter(|record| **record == name)
-                    .count()
-                    == 1,
-                "{}: complete census must require exactly one saved image",
-                String::from_utf8_lossy(&name)
-            );
-        }
-        let mut supplied = BTreeMap::new();
-        for record in std::mem::take(&mut slot.game.sections) {
-            let name = record.name;
-            ensure!(
-                main.records.contains(&name),
-                "{}: record outside complete census",
-                String::from_utf8_lossy(&name)
-            );
-            ensure!(
-                supplied.insert(name, record).is_none(),
-                "{}: duplicate supplied record",
-                String::from_utf8_lossy(&name)
-            );
-        }
-        let mut replacements =
-            BTreeMap::from([(*b"SCR3", images.screen), (*b"THMB", images.thumbnail)]);
-        for name in &main.records {
-            let record = replacements
-                .remove(name)
-                .or_else(|| supplied.remove(name))
-                .with_context(|| {
-                    format!(
-                        "{}: required record missing; no inverse state synthesized",
-                        String::from_utf8_lossy(name)
-                    )
-                })?;
-            slot.game.sections.push(record);
-        }
+        slot.game = assemble_current_images(slot.game, images, &layout)?;
         for (file, game) in &slot.maps {
             for kind in [SaveImageKind::Screen, SaveImageKind::Thumbnail] {
                 game.image(kind).with_context(|| {
@@ -127,6 +80,64 @@ pub fn assemble_with_images(
         CompleteSlot::validate(&slot, &ImageValidator { layout, remaining })
     })()
     .with_context(|| format!("SAVEGAME.SAV world {world}: saved-image assembly"))
+}
+
+/// Install only the independently decoded current-world image pair in census order.
+pub(super) fn assemble_current_images(
+    mut game: SaveGame,
+    images: SavedImages,
+    layout: &SlotLayout,
+) -> Result<SaveGame> {
+    let world = game.metadata.world_id;
+    ensure!(
+        world == images.world,
+        "captured image world {} differs from current world {world}",
+        images.world
+    );
+    let main = layout
+        .files
+        .get("SAVEGAME.SAV")
+        .context("complete census missing SAVEGAME.SAV")?;
+    for name in [*b"THMB", *b"SCR3"] {
+        ensure!(
+            main.records
+                .iter()
+                .filter(|record| **record == name)
+                .count()
+                == 1,
+            "{}: complete census must require exactly one saved image",
+            String::from_utf8_lossy(&name)
+        );
+    }
+    let mut supplied = BTreeMap::new();
+    for record in std::mem::take(&mut game.sections) {
+        let name = record.name;
+        ensure!(
+            main.records.contains(&name),
+            "{}: record outside complete census",
+            String::from_utf8_lossy(&name)
+        );
+        ensure!(
+            supplied.insert(name, record).is_none(),
+            "{}: duplicate supplied record",
+            String::from_utf8_lossy(&name)
+        );
+    }
+    let mut replacements =
+        BTreeMap::from([(*b"SCR3", images.screen), (*b"THMB", images.thumbnail)]);
+    for name in &main.records {
+        let record = replacements
+            .remove(name)
+            .or_else(|| supplied.remove(name))
+            .with_context(|| {
+                format!(
+                    "{}: required record missing; no inverse state synthesized",
+                    String::from_utf8_lossy(name)
+                )
+            })?;
+        game.sections.push(record);
+    }
+    Ok(game)
 }
 
 struct ImageValidator<'a, V> {
