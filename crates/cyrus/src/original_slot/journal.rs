@@ -1,32 +1,32 @@
-//! Current native journal tag inversion composed with mandatory residual semantics.
+//! Current native journal text and tag inversion composed with mandatory residual semantics.
 use super::{SlotLayout, production::NativeSlotValidator};
 use anyhow::{Context, Result, ensure};
 use cyrus_assets::hud::HudAsset;
-use cyrus_script::script::OriginalJournalTags;
+use cyrus_script::script::OriginalJournal;
 use cyrus_session::RuntimeSessionSnapshot;
 use rgpre::import::savegame::{
     SaveGame, SaveSection, SaveSessionGlobals, SaveSlot, encode_savegame_file, parse_savegame_file,
 };
 
-/// The current session-wide AddLog history from one immutable native capture.
+/// The current session-wide journal text and AddLog history from one immutable native capture.
 ///
-/// Only journal tags are proved here. Every record and the final slot still
-/// reaches `remaining`, including other SVG2 fields and LOGBOOK text. No default
+/// Current journal text and tags are proved here. Every record and the final slot
+/// still reaches `remaining`, including all other SVG2 fields and native services. No default
 /// residual, opaque-byte fallback, storage write or replacement consent is supplied.
 pub struct NativeJournalValidator<'a, V> {
     snapshot: &'a RuntimeSessionSnapshot,
-    tags: OriginalJournalTags,
+    journal: OriginalJournal,
     remaining: &'a V,
 }
 
 impl<'a, V: NativeSlotValidator> NativeJournalValidator<'a, V> {
-    /// Validate the installed RTX owner and capture current tags without I/O.
+    /// Validate the installed RTX owner and capture current text/tags without I/O.
     pub fn new(
         snapshot: &'a RuntimeSessionSnapshot,
         hud: &HudAsset,
         remaining: &'a V,
     ) -> Result<Self> {
-        let tags = snapshot.original_journal_tags(hud).with_context(|| {
+        let journal = snapshot.original_journal(hud).with_context(|| {
             format!(
                 "SAVEGAME.SAV world {} SVG2 journal capture",
                 snapshot.current_world()
@@ -34,7 +34,7 @@ impl<'a, V: NativeSlotValidator> NativeJournalValidator<'a, V> {
         })?;
         Ok(Self {
             snapshot,
-            tags,
+            journal,
             remaining,
         })
     }
@@ -58,12 +58,27 @@ impl<'a, V: NativeSlotValidator> NativeJournalValidator<'a, V> {
             );
             let index = svg2_index(game)?;
             let mut globals = SaveSessionGlobals::parse(&game.sections[index].data)?;
-            globals.journal_tags = *self.tags.as_words();
+            globals.journal_tags = *self.journal.tags().as_words();
             let encoded = globals.encode();
             game.sections[index].data = encoded;
             Ok(())
         })()
         .with_context(|| format!("SAVEGAME.SAV world {world} SVG2 journal replacement"))
+    }
+
+    /// Exact optional current LOGBOOK.TXT payload for complete-slot assembly.
+    pub fn logbook(&self) -> Option<Vec<u8>> {
+        self.journal.logbook().map(<[u8]>::to_vec)
+    }
+
+    /// Replace the two supported journal owners together after validating the
+    /// current document. Any rejection leaves the entire slot unchanged.
+    pub fn replace_slot(&self, slot: &mut SaveSlot) -> Result<()> {
+        let mut game = slot.game.clone();
+        self.replace_current(&mut game)?;
+        slot.game = game;
+        slot.logbook = self.logbook();
+        Ok(())
     }
 
     fn capture(&self, snapshot: &RuntimeSessionSnapshot) -> Result<()> {
@@ -83,7 +98,7 @@ impl<'a, V: NativeSlotValidator> NativeJournalValidator<'a, V> {
         let globals = SaveSessionGlobals::parse(&record.data)
             .with_context(|| format!("SAVEGAME.SAV world {world} SVG2 journal framing"))?;
         ensure!(
-            globals.journal_tags == *self.tags.as_words(),
+            globals.journal_tags == *self.journal.tags().as_words(),
             "SAVEGAME.SAV world {world} SVG2 journal: tags differ from current native history"
         );
         Ok(())
@@ -109,6 +124,10 @@ impl<V: NativeSlotValidator> NativeSlotValidator for NativeJournalValidator<'_, 
                     == 1,
             "SAVEGAME.SAV world {world} SVG2 journal: exact current record required"
         );
+        ensure!(
+            layout.logbook == self.journal.logbook().is_some(),
+            "LOGBOOK.TXT world {world}: native text presence differs from layout"
+        );
         Ok(layout)
     }
 
@@ -133,6 +152,10 @@ impl<V: NativeSlotValidator> NativeSlotValidator for NativeJournalValidator<'_, 
         let index = svg2_index(&slot.game)
             .with_context(|| format!("SAVEGAME.SAV world {world} SVG2 journal admission"))?;
         self.record(world, &slot.game.sections[index])?;
+        ensure!(
+            slot.logbook.as_deref() == self.journal.logbook(),
+            "LOGBOOK.TXT world {world}: payload differs from current native text"
+        );
         self.remaining.validate_slot(snapshot, slot)
     }
 }
