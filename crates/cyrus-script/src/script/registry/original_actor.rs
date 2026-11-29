@@ -6,7 +6,33 @@ use rgpre::import::savegame::{
 };
 
 impl ScriptWorld {
-    /// Capture the receiver-owned script-control byte with its complete mask.
+    fn original_actor_controller(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<&ActorControlState> {
+        let index = self.resolve(id)?;
+        let actor = &self.actors[index];
+        let runtime = actor
+            .runtime_identifier
+            .context("native runtime identity absent")? as u16;
+        let object_id = match &actor.source {
+            ScriptActorSource::Player => -2,
+            ScriptActorSource::AlternatePlayer => -3,
+            ScriptActorSource::Camera => 2,
+            ScriptActorSource::Map(placement) if !placement.object_type.has_separate_record() => {
+                i32::from(runtime)
+            }
+            _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
+        };
+        anyhow::ensure!(
+            expected.object_id == object_id && expected.runtime_identifier == runtime,
+            "controller owner/runtime identity mismatch"
+        );
+        actor.control.as_ref().context("native controller absent")
+    }
+
+    /// Capture the receiver script-control byte without normalizing its complete mask.
     /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
     /// identities and missing native controllers. No script or update executes.
     /// This admits no other controller field or complete original slot.
@@ -15,42 +41,17 @@ impl ScriptWorld {
         id: ScriptActorId,
         expected: SaveActorBinding,
     ) -> Result<ScriptControl> {
-        let export = || -> Result<_> {
-            let index = self.resolve(id)?;
-            let actor = &self.actors[index];
-            let runtime = actor
-                .runtime_identifier
-                .context("native runtime identity absent")? as u16;
-            let object_id = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(runtime)
-                }
-                _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
-            };
-            anyhow::ensure!(
-                expected.object_id == object_id && expected.runtime_identifier == runtime,
-                "script-control owner/runtime identity mismatch"
-            );
-            Ok(actor
-                .control
-                .as_ref()
-                .context("native controller absent")?
-                .script_control)
-        };
-        export().with_context(|| {
-            format!(
-                "world {} SAVEGAME.SAV SMOB actor {} runtime {} script-control inverse",
-                self.world, expected.object_id, expected.runtime_identifier
-            )
-        })
+        self.original_actor_controller(id, expected)
+            .map(|control| control.script_control)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} script-control inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
     }
 
-    /// Capture the receiver-owned rope-grab cooldown without advancing it.
+    /// Capture the unsigned receiver rope-grab cooldown without advancing it.
     /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
     /// identities and missing native controllers. No script or update executes.
     /// This admits no other controller field or complete original slot.
@@ -59,42 +60,17 @@ impl ScriptWorld {
         id: ScriptActorId,
         expected: SaveActorBinding,
     ) -> Result<u8> {
-        let export = || -> Result<_> {
-            let index = self.resolve(id)?;
-            let actor = &self.actors[index];
-            let runtime = actor
-                .runtime_identifier
-                .context("native runtime identity absent")? as u16;
-            let object_id = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(runtime)
-                }
-                _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
-            };
-            anyhow::ensure!(
-                expected.object_id == object_id && expected.runtime_identifier == runtime,
-                "rope-wait owner/runtime identity mismatch"
-            );
-            Ok(actor
-                .control
-                .as_ref()
-                .context("native controller absent")?
-                .rope_wait)
-        };
-        export().with_context(|| {
-            format!(
-                "world {} SAVEGAME.SAV SMOB actor {} runtime {} rope-wait inverse",
-                self.world, expected.object_id, expected.runtime_identifier
-            )
-        })
+        self.original_actor_controller(id, expected)
+            .map(|control| control.rope_wait)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} rope-wait inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
     }
 
-    /// Capture the receiver-owned signed heading-change word without refreshing the model.
+    /// Capture the signed receiver heading-change word without refreshing the model.
     /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
     /// identities and missing native controllers. No script or update executes.
     /// This admits no other controller field or complete original slot.
@@ -103,39 +79,34 @@ impl ScriptWorld {
         id: ScriptActorId,
         expected: SaveActorBinding,
     ) -> Result<i16> {
-        let export = || -> Result<_> {
-            let index = self.resolve(id)?;
-            let actor = &self.actors[index];
-            let runtime = actor
-                .runtime_identifier
-                .context("native runtime identity absent")? as u16;
-            let object_id = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(runtime)
-                }
-                _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
-            };
-            anyhow::ensure!(
-                expected.object_id == object_id && expected.runtime_identifier == runtime,
-                "heading-change owner/runtime identity mismatch"
-            );
-            Ok(actor
-                .control
-                .as_ref()
-                .context("native controller absent")?
-                .yangle_change)
-        };
-        export().with_context(|| {
-            format!(
-                "world {} SAVEGAME.SAV SMOB actor {} runtime {} heading-change inverse",
-                self.world, expected.object_id, expected.runtime_identifier
-            )
-        })
+        self.original_actor_controller(id, expected)
+            .map(|control| control.yangle_change)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} heading-change inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
+    }
+
+    /// Capture the three retained signed motion words without moving the actor.
+    /// Their roles depend on motion state; no unit conversion or pose derivation occurs.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_motion(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<[i32; 3]> {
+        self.original_actor_controller(id, expected)
+            .map(|control| control.motion_vector)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} motion inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
     }
 
     /// Export the actual cached embedded SMOB model transform without refreshing it.

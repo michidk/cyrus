@@ -456,8 +456,9 @@ The receiver script-control byte is captured from typed native state and replace
 without normalizing masks. The independent rope-grab cooldown is captured from
 the same generation-bound receiver and replaced without advancing its countdown
 or changing its last-rope reference. The signed heading-change word is captured
-without recomputing logical angles or refreshing the model. Other controller, reference, conditional-tail and opaque
-bytes are preserved, not certified. The model cache is independent of logical
+without recomputing logical angles or refreshing the model. Retained motion words
+are captured independently of pose and replaced without executing movement.
+Other controller, reference, conditional-tail and opaque bytes are preserved, not certified. The model cache is independent of logical
 pose and is never derived from current angles during export.
 
 Admitted current SMOB continuation and task fields are replaced together with
@@ -467,7 +468,7 @@ Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
 writer and admitted actor continuation/task replacement require exact published
-preservation 0.20.16, including upstream
+preservation 0.20.17, including upstream
 [3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
 Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
 source/task and authored-local compatibility are validated before packed output.
@@ -490,3 +491,10 @@ object/runtime identity. `SaveObject::replace_heading_change` validates framing
 and preserves the complete signed word without angle wrapping or model refresh.
 Its atomic packed writer is published upstream in
 [16551aa](https://github.com/michidk/redguard-preservation/commit/16551aab891289a3496b98451e7d27ffde59b4d2).
+
+The retained motion inverse binds the same generation and ordinary object/runtime
+identity. `SaveObject::replace_motion` validates packed framing before replacing
+all signed bits of `move.vx/vy/vz`. These words have motion-dependent roles and
+are never derived from current pose or converted to uniform velocity units. Its
+atomic packed writer is published upstream in
+[54a629b](https://github.com/michidk/redguard-preservation/commit/54a629bb22931978416b2741353e719ae323ccc3).
