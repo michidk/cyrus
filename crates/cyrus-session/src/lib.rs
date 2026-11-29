@@ -614,6 +614,19 @@ impl RuntimeSessionSnapshot {
         self.logical.original_journal_tags(hud)
     }
 
+    /// Capture current original text and tags together, with validated storage provenance.
+    pub fn original_journal(
+        &self,
+        hud: &HudAsset,
+    ) -> Result<cyrus_script::script::OriginalJournal> {
+        ensure!(
+            self.version == 1,
+            "SVG2 journal: unsupported runtime snapshot version {}",
+            self.version
+        );
+        self.logical.original_journal(hud)
+    }
+
     /// Installed world preparation hints; validation happens in plan/finish.
     pub fn world_ids(&self) -> impl ExactSizeIterator<Item = u32> + '_ {
         self.logical.world_ids()

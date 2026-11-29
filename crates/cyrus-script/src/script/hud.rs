@@ -37,6 +37,16 @@ impl ScriptHudSnapshot {
         );
         self.journal.original_tags(hud)
     }
+
+    /// Capture current original text and tags together, with validated storage provenance.
+    pub fn original_journal(&self, hud: &HudAsset) -> Result<super::OriginalJournal> {
+        anyhow::ensure!(
+            self.version == 2,
+            "SVG2 journal: unsupported HUD snapshot version {}",
+            self.version
+        );
+        self.journal.original_journal(hud)
+    }
 }
 
 /// Result of the current item-use gates, before consuming the held-use latch.
