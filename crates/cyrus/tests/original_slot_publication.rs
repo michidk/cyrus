@@ -93,7 +93,10 @@ fn complete_slot_is_published_as_one_reloadable_directory() {
     let original = slot();
     let payload = CompleteSlot::validate(&original, &Synthetic).unwrap();
     let result = publish(root.path(), 7, &payload, Replacement::Forbid).unwrap();
-    assert_eq!(result.path, root.path().join("SAVEGAME.007"));
+    assert_eq!(
+        result.path,
+        root.path().canonicalize().unwrap().join("SAVEGAME.007")
+    );
     assert!(result.cleanup_error.is_none());
     assert_eq!(
         rgpre::import::savegame::load_save_slot(&result.path).unwrap(),
@@ -207,7 +210,7 @@ fn replacing_an_existing_slot_requires_explicit_confirmation() {
     );
     assert_eq!(names(root.path()), ["savegame.007"]);
     let result = publish(root.path(), 7, &payload, confirmation(root.path(), 7)).unwrap();
-    assert_eq!(result.path, existing);
+    assert_eq!(result.path, existing.canonicalize().unwrap());
     assert_eq!(
         rgpre::import::savegame::load_save_slot(&result.path).unwrap(),
         slot()
@@ -227,7 +230,7 @@ fn stale_and_wrong_slot_confirmations_reject_without_staging() {
     fs::create_dir(&existing).unwrap();
     fs::write(existing.join("SAVEGAME.SAV"), b"confirmed bytes").unwrap();
     let token = ExistingSlot::inspect(root.path(), 7).unwrap();
-    assert_eq!(token.path(), existing);
+    assert_eq!(token.path(), existing.canonicalize().unwrap());
     let payload = CompleteSlot::validate(&slot(), &Synthetic).unwrap();
     fs::write(existing.join("SAVEGAME.SAV"), b"intervening save").unwrap();
     let error = publish(
