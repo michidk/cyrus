@@ -453,7 +453,9 @@ execution with current native spatial histories and actual cached model bits,
 using preservation's `SaveObject::replace_spatial_model`. It requires the exact
 retained SMOB record census and order and generation-bound native actor IDs.
 The receiver script-control byte is captured from typed native state and replaced
-without normalizing masks. Other controller, reference, conditional-tail and opaque
+without normalizing masks. The independent rope-grab cooldown is captured from
+the same generation-bound receiver and replaced without advancing its countdown
+or changing its last-rope reference. Other controller, reference, conditional-tail and opaque
 bytes are preserved, not certified. The model cache is independent of logical
 pose and is never derived from current angles during export.
 
@@ -464,7 +466,7 @@ Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
 writer and admitted actor continuation/task replacement require exact published
-preservation 0.20.14, including upstream
+preservation 0.20.15, including upstream
 [3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
 Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
 source/task and authored-local compatibility are validated before packed output.
@@ -475,3 +477,9 @@ and framing before replacing the byte; it admits no other controller field.
 
 The script-control packed replacement is published upstream in
 [b61f04e](https://github.com/michidk/redguard-preservation/commit/b61f04ea84e367700196860bc1eb1929c7b0b7c3).
+
+The rope-wait inverse binds generation and ordinary object/runtime identity before
+capture. `SaveObject::replace_rope_wait` validates identity and framing, then
+changes only the cooldown byte. It does not admit rope references or other
+controller fields. The packed writer is published upstream in
+[e1f7e36](https://github.com/michidk/redguard-preservation/commit/e1f7e36278929f61e4483d03ca0812c50ca1b84c).
