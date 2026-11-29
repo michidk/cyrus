@@ -361,7 +361,19 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
             .is_ok(),
         "current changed model failed packed export"
     );
-    for rejected in [&wrong[..], &duplicate[..], &[(stale, bindings[0].1)][..]] {
+    let mut stale_bindings = bindings.clone();
+    stale_bindings[0].0 = stale;
+    let stale_error = format!(
+        "{:#}",
+        execution
+            .encode_actor_spatial_models(&world, &stale_bindings)
+            .unwrap_err()
+    );
+    ensure!(
+        stale_error.contains("generation"),
+        "stale identity rejected at wrong boundary: {stale_error}"
+    );
+    for rejected in [&wrong[..], &duplicate[..]] {
         ensure!(
             execution
                 .encode_actor_spatial_models(&world, rejected)
