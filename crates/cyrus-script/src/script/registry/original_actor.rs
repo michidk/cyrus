@@ -6,6 +6,50 @@ use rgpre::import::savegame::{
 };
 
 impl ScriptWorld {
+    /// Capture the receiver-owned script-control byte with its complete mask.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_script_control(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<ScriptControl> {
+        let export = || -> Result<_> {
+            let index = self.resolve(id)?;
+            let actor = &self.actors[index];
+            let runtime = actor
+                .runtime_identifier
+                .context("native runtime identity absent")? as u16;
+            let object_id = match &actor.source {
+                ScriptActorSource::Player => -2,
+                ScriptActorSource::AlternatePlayer => -3,
+                ScriptActorSource::Camera => 2,
+                ScriptActorSource::Map(placement)
+                    if !placement.object_type.has_separate_record() =>
+                {
+                    i32::from(runtime)
+                }
+                _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
+            };
+            anyhow::ensure!(
+                expected.object_id == object_id && expected.runtime_identifier == runtime,
+                "script-control owner/runtime identity mismatch"
+            );
+            Ok(actor
+                .control
+                .as_ref()
+                .context("native controller absent")?
+                .script_control)
+        };
+        export().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB actor {} runtime {} script-control inverse",
+                self.world, expected.object_id, expected.runtime_identifier
+            )
+        })
+    }
+
     /// Export the actual cached embedded SMOB model transform without refreshing it.
     /// The retained ordinary owner must identify this generation's native receiver.
     /// Missing/nonfinite caches reject; logical angles never synthesize a matrix.
