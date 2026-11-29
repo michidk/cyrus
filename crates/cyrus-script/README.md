@@ -456,11 +456,14 @@ Controller, reference, conditional-tail and opaque bytes are preserved, not
 certified. The model cache is independent of logical pose and is never derived
 from current angles during export.
 
-Changed SMOB continuation or task fields reject until their packed inverse is
-supported. `encode_code_owners` separately writes admitted SMCO execution and
+Admitted current SMOB continuation and task fields are replaced together with
+spatial/model state through `SaveObject::replace_execution`. `encode_code_owners` separately writes admitted SMCO execution and
 all six invocation-word sets using the stable preservation replacement API.
 Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
-writer requires exact published preservation 0.20.12, including upstream
-[d87bdfb](https://github.com/michidk/redguard-preservation/commit/d87bdfb036b46243b7b0c51833748dfc19db8a10).
+writer and admitted actor continuation/task replacement require exact published
+preservation 0.20.13, including upstream
+[3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
+Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
+source/task and authored-local compatibility are validated before packed output.

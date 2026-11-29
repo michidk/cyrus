@@ -263,18 +263,48 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
             .data,
     )?;
     let execution = packed_execution::admit(&scripts, &objects, &codes, &locals)?;
-    let unsupported =
+    let changed_execution =
         packed_execution::admit_with_change(&scripts, &objects, &codes, &locals, true)?;
-    let error = format!(
-        "{:#}",
-        unsupported
-            .encode_actor_spatial_models(&world, &bindings)
-            .unwrap_err()
-    );
+    let execution_bytes = changed_execution.encode_actor_spatial_models(&world, &bindings)?;
+    let execution_records = parse_save_objects(&execution_bytes)?;
+    let imported_execution =
+        packed_execution::admit(&scripts, &execution_records, &codes, &locals)?;
     ensure!(
-        error.contains("changed execution") && error.contains("SMOB"),
-        "{error}"
+        imported_execution.actors().len() == changed_execution.actors().len(),
+        "packed execution import census differs"
     );
+    for (actual, expected) in imported_execution
+        .actors()
+        .iter()
+        .zip(changed_execution.actors())
+    {
+        ensure!(
+            actual.object_id == expected.object_id
+                && actual.runtime_identifier == expected.runtime_identifier
+                && actual.local_offset == expected.local_offset
+                && actual.continuation == expected.continuation
+                && actual.tasks == expected.tasks,
+            "changed packed continuation/task decode/import lost state"
+        );
+    }
+    for (record, original) in execution_records.iter().zip(&objects) {
+        let owner = rgpre::import::savegame::SaveActorBinding {
+            object_id: original.object_id,
+            runtime_identifier: original.runtime_identifier(),
+        };
+        let mut restored = record.clone();
+        restored.replace_execution(owner, original.script_continuation(), original.task_slots())?;
+        let original_state = original.actor_state()?;
+        restored.replace_spatial_model(
+            owner,
+            original_state.spatial,
+            original_state.model_transform,
+        )?;
+        ensure!(
+            &restored == original,
+            "execution replacement changed unrelated record bytes"
+        );
+    }
     let before_records = objects.clone();
     let bytes = execution.encode_actor_spatial_models(&world, &bindings)?;
     let packed = parse_save_objects(&bytes)?;

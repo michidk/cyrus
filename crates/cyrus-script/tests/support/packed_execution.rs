@@ -88,6 +88,14 @@ pub fn admit_with_change(
         let origin = CodeOrigin(scripted[0].script_continuation().data);
         let mut state = actor.vm.continuation(origin, &sources)?;
         state.result = state.result.wrapping_add(1);
+        state.saved_result = state.saved_result.wrapping_add(7);
+        state.anchor = state.anchor.wrapping_add(1);
+        for index in 0..6 {
+            state.pause[index] = state.pause[index].wrapping_add(1);
+            state.status[index] = state.status[index].wrapping_add(3);
+            state.timers[index] = state.timers[index].wrapping_add(19);
+            actor.invocation_words[index][3] ^= (1u32 << 31) | index as u32;
+        }
         actor.vm = cyrus_soup::persistence::Snapshot::from_continuation(origin, state, &sources)?;
     }
     let owners = codes
