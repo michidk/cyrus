@@ -240,8 +240,8 @@ impl OriginalExecutionSet {
     /// must join all other current components in the enclosing off-live snapshot.
     ///
     /// Controller/reference/conditional-tail bytes remain unchanged, not certified.
-    /// Changed SMOB execution is rejected because the stable preservation API does
-    /// not yet encode it. SMCO execution has its separate supported inverse.
+    /// Admitted current SMOB execution is replaced together with spatial/model
+    /// state. SMCO execution has its separate supported inverse.
     /// Every check completes on private copies before any bytes are returned.
     pub fn encode_actor_spatial_models(
         &self,
@@ -261,23 +261,6 @@ impl OriginalExecutionSet {
                         .all(|((_, actual), admitted)| *actual == admitted),
                 "SMOB records or census changed since execution admission"
             );
-            for execution in &self.actors {
-                let record = self
-                    .admitted_objects
-                    .iter()
-                    .find(|o| {
-                        o.object_id == execution.object_id
-                            && o.runtime_identifier() == execution.runtime_identifier
-                    })
-                    .context("admitted scripted owner absent")?;
-                ensure!(
-                    record.script_continuation() == execution.continuation
-                        && record.task_slots() == execution.tasks,
-                    "SMOB actor {} runtime {}: changed execution requires unsupported packed task/continuation inverse",
-                    execution.object_id,
-                    execution.runtime_identifier
-                );
-            }
             let spatial = world.export_original_actor_spatial(bindings)?;
             let mut staged = Vec::with_capacity(bindings.len());
             for (((id, object), (owner, spatial)), admitted) in
@@ -285,6 +268,12 @@ impl OriginalExecutionSet {
             {
                 let model = world.export_original_actor_model_transform(*id, owner)?;
                 let mut record = admitted.clone();
+                if let Some(execution) = self.actors.iter().find(|execution| {
+                    execution.object_id == owner.object_id
+                        && execution.runtime_identifier == owner.runtime_identifier
+                }) {
+                    record.replace_execution(owner, execution.continuation, execution.tasks)?;
+                }
                 record
                     .replace_spatial_model(owner, spatial, model)
                     .with_context(|| {
