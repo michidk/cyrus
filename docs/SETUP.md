@@ -3648,3 +3648,13 @@ Pass `--test-threads 1` to run every test in each harness serially when concurre
 asset-heavy tests exhaust their individual loading deadlines. The default retains
 libtest concurrency. The worker count must be positive and is part of the receipt
 binding, so changing it requires a new run. This option never filters tests.
+
+CI's `Original slot filesystem (macOS)` job executes the production staging,
+atomic publication and player-consent tests on a native macOS runner. It runs the
+`original_slot::tests` library group and the `original_slot_publication` and
+`original_slot_request` integration targets against the admitted source commit.
+The `slot-filesystem-macos` artifact preserves test output, macOS/compiler identity
+and commit/tree/run provenance, including failed test output. These tests use
+synthetic public records in temporary directories; they establish the filesystem
+contract without requiring or shipping game data. They do not establish complete
+native export, original-game Load or retained-world continuation acceptance.
