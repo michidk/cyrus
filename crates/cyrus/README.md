@@ -461,3 +461,14 @@ Colliding retained map filenames remain unsupported; world IDs are never rebound
 by map stem. This validation supplements saved images and the mandatory remaining
 record/journal inverse validator. It supplies no missing records and does not
 make complete native export available by itself.
+
+`original_slot::execution::ExecutionRecords::validate` binds proposed SMOB,
+SMCO and SVRG to installed scripts and an independently retained native execution
+population using `OriginalExecutionSet`. Packed continuation/task fields must
+already equal admitted current execution. The immutable proof rejects later
+record changes. `ExecutionValidator` requires one proof per world in the complete
+file census and composes with the residual inverse validator. Every record still
+reaches that validator, including the unproved packed object/code fields, shells,
+native services and journal references. Use it with `WorldFiles::assemble` and
+`ExportRequest`; it grants no replacement consent and cannot enable partial
+export. Native config saves remain available.
