@@ -134,9 +134,6 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
     world.place_selected_player(changed_position, 731)?;
     world.snapshot_spatial(player)?;
     let changed = world.export_original_actor_spatial(&bindings)?;
-    let native_model = world
-        .model_position(player)?
-        .context("changed player model position absent")?;
     let player_object = bindings
         .iter()
         .find(|(id, _)| *id == player)
@@ -146,8 +143,37 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
         object_id: player_object.object_id,
         runtime_identifier: player_object.runtime_identifier(),
     };
+    ensure!(
+        world.export_original_actor_model_transform(player, expected_model_owner())?
+            == player_object.actor_state()?.model_transform,
+        "logical placement refreshed the independently retained model cache"
+    );
+    let files = cyrus_assets::native::Files::open(&install)?;
+    let key = format!("{}.scripts", entry.index);
+    let prepared = cyrus_assets::game::prepare(&files, &key)?;
+    let animations: cyrus_assets::animation::Animations =
+        serde_json::from_slice(&prepared[&format!("{}.animations", entry.index)])?;
+    // Saved exclusion can suppress model publication. Preserve the retained cache
+    // above; exercise changed publication on a fresh native owner
+    // from the same installed scripts, without changing the saved exclusion flag.
+    let mut model_world = ScriptWorld::prepare(&scripts, 103)?;
+    model_world.prepare_spatial()?;
+    let model_player = model_world.select_player(false)?;
+    let saved_spatial = player_object.actor_state()?.spatial;
+    model_world.initialize_player_spatial(
+        model_player,
+        saved_spatial.initial_position_q8,
+        saved_spatial.initial_angles.map(|v| (v & 2047) as u16),
+    )?;
+    model_world.place_selected_player(changed_position, 731)?;
+    model_world.prepare_player_model_resources(model_player, &animations)?;
+    model_world.initialize_player_animation(model_player, &animations, 0, &mut |_| Ok(()))?;
+    model_world.refresh_model_presentations(&animations, &[model_player])?;
+    let native_model = model_world
+        .model_position(model_player)?
+        .context("changed player model position absent")?;
     let changed_model =
-        world.export_original_actor_model_transform(player, expected_model_owner())?;
+        model_world.export_original_actor_model_transform(model_player, expected_model_owner())?;
     ensure!(
         changed_model.translation_bits == native_model.map(f32::to_bits)
             && changed_model != player_object.actor_state()?.model_transform,
@@ -156,13 +182,13 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
     let mut wrong_model_owner = expected_model_owner();
     wrong_model_owner.object_id = i32::MAX;
     ensure!(
-        world
-            .export_original_actor_model_transform(player, wrong_model_owner)
+        model_world
+            .export_original_actor_model_transform(model_player, wrong_model_owner)
             .is_err(),
         "foreign cached model owner accepted"
     );
     ensure!(
-        world.export_original_actor_model_transform(player, expected_model_owner())?
+        model_world.export_original_actor_model_transform(model_player, expected_model_owner())?
             == changed_model,
         "failed cached model export changed state"
     );
