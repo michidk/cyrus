@@ -7,6 +7,7 @@ use cyrus::original_slot::{
 };
 use cyrus_assets::script::*;
 use cyrus_script::script::original_save::OriginalExecutionPopulation;
+use cyrus_soup::program::Definition;
 use rgpre::import::savegame::*;
 use std::collections::BTreeMap;
 
