@@ -54,6 +54,41 @@ class BundleTests(unittest.TestCase):
                                 'profile': {'test': True}, 'executable': str(path),
                                 'filenames': [str(path)]})
 
+    def test_glibc_ceiling_checks_companions_before_publication(self):
+        with patch.object(bundle, 'elf_requirements', return_value=dict(needed=[], versions=['GLIBC_2.43'])):
+            with self.assertRaisesRegex(ValueError, 'GLIBC_2.43'):
+                bundle.collect(self.messages, self.metadata, self.output, self.identity, glibc_max='2.36')
+        self.assertFalse(self.output.exists())
+        def requirements(path):
+            return dict(needed=[], versions=['GLIBC_2.37' if path.name == 'cyrus' else 'GLIBC_2.35'])
+        with patch.object(bundle, 'elf_requirements', side_effect=requirements):
+            with self.assertRaisesRegex(ValueError, 'GLIBC_2.37'):
+                bundle.collect(self.messages, self.metadata, self.output, self.identity, glibc_max='2.36')
+        self.assertFalse(self.output.exists())
+        with patch.object(bundle, 'elf_requirements', return_value=dict(needed=[], versions=['GLIBC_2.35'])):
+            manifest = bundle.collect(self.messages, self.metadata, self.output, self.identity, glibc_max='2.36')
+        self.assertEqual(manifest['glibc_max'], '2.36')
+
+    def test_host_compatibility_rejects_newer_and_unknown_abis(self):
+        manifest = self.export()
+        manifest['glibc_max'] = '2.36'
+        for entry in manifest['files']:
+            entry['elf'] = dict(needed=['libc.so.6'], versions=['GLIBC_2.35'])
+        bundle.admit_host_abi(manifest, 'Linux', 'x86_64', ('glibc', '2.36'))
+        for versions in [['GLIBC_2.43'], ['GLIBC_PRIVATE']]:
+            manifest['files'][-1]['elf']['versions'] = versions
+            with self.assertRaises(ValueError):
+                bundle.admit_host_abi(manifest, 'Linux', 'x86_64', ('glibc', '2.36'))
+        manifest['files'][-1]['elf']['versions'] = ['GLIBC_2.35']
+        for system, machine, libc in [('Linux', 'aarch64', ('glibc', '2.36')),
+                                      ('Linux', 'x86_64', ('musl', '1.2')),
+                                      ('Linux', 'x86_64', ('glibc', '2.34'))]:
+            with self.assertRaises(ValueError):
+                bundle.admit_host_abi(manifest, system, machine, libc)
+        del manifest['glibc_max']
+        with self.assertRaises(ValueError):
+            bundle.admit_host_abi(manifest, 'Linux', 'x86_64', ('glibc', '2.36'))
+
     def test_selected_bundle_roundtrip_retains_identity_and_runtime_companions(self):
         self.add_other_test()
         library = self.target / 'libfixture.so'

@@ -59,6 +59,11 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('--file manifest.json', workflow)
         self.assertIn('name: workspace-tests-linux', workflow)
         self.assertIn('name: installed-consumers-linux', workflow)
+        test_job = workflow.split('  test:\n', 1)[1].split('  lints:', 1)[0]
+        self.assertIn('runs-on: ubuntu-22.04', test_job)
+        self.assertIn('uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1', test_job)
+        self.assertIn("python-version: '3.12'", test_job)
+        self.assertEqual(test_job.count('--glibc-max 2.36'), 2)
         for selector in ('cyrus', 'cyrus-script:original_save', 'cyrus-script:original_export',
                          'cyrus-script:original_inventory_export', 'cyrus-script:original_owner_installed',
                          'cyrus-script:script_animation_host', 'cyrus-soup:persistence'):

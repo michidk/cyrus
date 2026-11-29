@@ -54,7 +54,40 @@ def elf_requirements(path):
                 versions=sorted(set(re.findall(r'Name: (\S+)', versions))))
 
 
-def collect(messages, metadata, destination, identity, *, selectors=()):
+def glibc_version(value):
+    """Parse a public glibc ABI version, rejecting private/unknown requirements."""
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', value):
+        raise ValueError(f'unsupported glibc ABI version: {value}')
+    words = tuple(int(word) for word in value.split('.'))
+    return words + (0,) * (3 - len(words))
+
+
+def require_glibc(entry, ceiling):
+    if entry.get('elf') is None:
+        raise ValueError(f'{entry["path"]}: host baseline requires ELF metadata')
+    for version in entry['elf']['versions']:
+        if version.startswith('GLIBC_') and glibc_version(version[6:]) > glibc_version(ceiling):
+            raise ValueError(f'{entry["path"]}: {version} exceeds glibc {ceiling}')
+
+
+def admit_host_abi(manifest, system, machine, libc):
+    """Admit declared baseline for every test, child executable and runtime library.
+
+    Payload hashes/provenance must be admitted separately. Actual host loader and
+    child execution checks remain mandatory; a version ceiling is not a receipt.
+    """
+    identity = manifest['identity']
+    ceiling = manifest.get('glibc_max')
+    if (system != 'Linux' or identity['system'] != system or identity['machine'] != machine
+            or libc[0] != 'glibc' or ceiling is None):
+        raise ValueError('bundle lacks a matching explicit Linux/glibc host baseline')
+    if glibc_version(ceiling) > glibc_version(libc[1]):
+        raise ValueError('bundle glibc baseline exceeds host')
+    for entry in manifest['files']:
+        require_glibc(entry, ceiling)
+
+
+def collect(messages, metadata, destination, identity, *, selectors=(), glibc_max=None):
     """Require complete successful no-run output, then publish a bundle atomically."""
     destination = Path(destination)
     if destination.exists():
@@ -131,9 +164,13 @@ def collect(messages, metadata, destination, identity, *, selectors=()):
             record['sha256'], record['size'] = copy_payload(target_root / relative, stage / record['payload'])
             record['elf'] = elf_requirements(target_root / relative)
             record['mode'] = (target_root / relative).stat().st_mode & 0o777
+            if glibc_max is not None:
+                require_glibc(record, glibc_max)
         manifest = dict(version=1, identity=identity, scope=SCOPE,
                         workspace_root=metadata['workspace_root'], target_directory=str(target_root),
                         files=list(files.values()))
+        if glibc_max is not None:
+            manifest['glibc_max'] = glibc_max
         if selection:
             manifest['selection'] = selection
         (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
@@ -278,6 +315,7 @@ def main():
     export.add_argument('metadata', type=Path)
     export.add_argument('destination', type=Path)
     export.add_argument('commit')
+    export.add_argument('--glibc-max', help='reject every ELF payload requiring a newer glibc ABI')
     export.add_argument('--select', action='append', default=[],
                         help='export a package or package:target after full build admission; repeatable')
     admission = commands.add_parser('admit')
@@ -316,7 +354,7 @@ def main():
                         rustc=subprocess.check_output(['rustc', '-vV'], text=True))
         messages = [json.loads(line) for line in args.messages.read_text().splitlines()]
         collect(messages, json.loads(args.metadata.read_text()), args.destination, identity,
-                selectors=args.select)
+                selectors=args.select, glibc_max=args.glibc_max)
     else:
         manifest = admit(args.directory, args.commit, args.tree, platform.system(), platform.machine())
         if args.extract:

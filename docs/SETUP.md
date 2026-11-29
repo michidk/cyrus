@@ -369,6 +369,28 @@ libtest executables do not cover doctests, lint/browser checks or isolated mod
 manifests; retain those separate gate results. Do not infer whole-workspace
 acceptance from a package-filtered run.
 
+The CI test/export job uses the explicit `ubuntu-22.04` baseline. Both bundle
+exports enforce `--glibc-max 2.36` across test executables, native child
+companions and runtime libraries before publishing the manifest. The recorded
+runner image, actual libc and Rust toolchain remain part of source provenance;
+a matching version ceiling alone does not establish host acceptance.
+
+`dev/scripts/host-bundle-runner.py` is the Docker-independent consumer for these
+baseline-declared bundles. It requires the same complete archive digest and
+source provenance as the container consumer, checks the real host loader for all
+payloads, and binds receipts to hashes of the loaded host libraries. It supplies
+`CYRUS_TEST_CYRUS_BIN` as the authenticated companion path. Process tests must
+support this explicit child path to run after relocation; compiled CI paths are
+not rewritten in executable bytes. Supply the linked install and authentic save
+group explicitly, along with `--commit` and `--tree`. Local source must match
+those exact Git blobs. Tests run with fresh config/TMPDIR directories and a
+per-executable live lock. Host execution is trusted execution, not a filesystem
+sandbox: install/save/media bindings are checked before and after each test, and
+any changed input or missing-required-input skip rejects acceptance. Host results
+live in `host-results/`, carry a distinct runtime identity, and never replace
+container receipts. Completed host results are reused only after their logs,
+source/input bindings and current host library hashes are re-admitted.
+
 CI also exports `installed-consumers-linux`, containing the cyrus package tests,
 original save/export and inventory/owner/snapshot consumer tests, and interpreter
 persistence tests. This smaller archive uses the same complete successful workspace
