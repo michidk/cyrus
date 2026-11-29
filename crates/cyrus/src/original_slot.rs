@@ -1,6 +1,7 @@
 //! Complete original-slot validation and atomic native filesystem publication.
 pub mod assembly;
 pub mod capture;
+pub mod execution;
 pub mod request;
 pub mod worlds;
 
