@@ -447,3 +447,5 @@ logical angles do not synthesize or refresh the retained matrix. Controller,
 reference and packed-object admission remain separate requirements.
 
 `JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
+
+`JournalSnapshot::original_journal` validates current original-document and successful script/manual-write provenance against native entries, installed RTX identity and current tags. It preserves missing/empty text and imported bytes, emits the original style/comma/CRLF writer framing, and rejects unsupported encoding, size, stale history or unproven legacy text without storage I/O. Native preference saves remain supported; their nonempty legacy text requires independent provenance before original export.

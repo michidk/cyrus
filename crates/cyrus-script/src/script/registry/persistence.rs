@@ -1478,6 +1478,19 @@ impl LogicalSessionSnapshot {
         self.hud.original_journal_tags(hud)
     }
 
+    /// Capture current original text and tags together, with validated storage provenance.
+    pub fn original_journal(
+        &self,
+        hud: &cyrus_assets::hud::HudAsset,
+    ) -> Result<super::super::OriginalJournal> {
+        ensure!(
+            self.version == 1,
+            "SVG2 journal: unsupported logical snapshot version {}",
+            self.version
+        );
+        self.hud.original_journal(hud)
+    }
+
     /// Destination actor-light inputs for hidden material preparation. These were
     /// captured from saved model owners, never from the currently displayed world.
     /// Older snapshots with eligible static actors require a new save.
