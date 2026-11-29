@@ -63,7 +63,7 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('runs-on: ubuntu-22.04', test_job)
         self.assertIn('shared-key: test-ubuntu22-glibc235', test_job)
         self.assertIn('uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0', test_job)
-        self.assertIn("python-version: '3.12'", test_job)
+        self.assertIn("python-version: '3.15'", test_job)
         self.assertEqual(test_job.count('--glibc-max 2.36'), 2)
         for selector in ('cyrus', 'cyrus-script:original_save', 'cyrus-script:original_export',
                          'cyrus-script:original_inventory_export', 'cyrus-script:original_owner_installed',
