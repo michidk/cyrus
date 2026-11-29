@@ -262,9 +262,25 @@ impl OriginalExecutionSet {
                 "SMOB records or census changed since execution admission"
             );
             let spatial = world.export_original_actor_spatial(bindings)?;
+            let supports = world.export_original_actor_supports(bindings)?;
+            let initialized: Vec<_> = self
+                .admitted_objects
+                .iter()
+                .map(|object| rgpre::import::savegame::SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                })
+                .collect();
+            let owners = rgpre::import::savegame::SaveActorOwners::bind(
+                &self.admitted_objects,
+                &initialized,
+            )?;
             let mut staged = Vec::with_capacity(bindings.len());
-            for (((id, object), (owner, spatial)), admitted) in
-                bindings.iter().zip(spatial).zip(&self.admitted_objects)
+            for ((((id, object), (owner, spatial)), admitted), support) in bindings
+                .iter()
+                .zip(spatial)
+                .zip(&self.admitted_objects)
+                .zip(supports)
             {
                 let model = world.export_original_actor_model_transform(*id, owner)?;
                 let script_control = world.export_original_actor_script_control(*id, owner)?;
@@ -276,6 +292,7 @@ impl OriginalExecutionSet {
                 record.replace_heading_change(owner, heading_change)?;
                 let motion = world.export_original_actor_motion(*id, owner)?;
                 record.replace_motion(owner, motion)?;
+                record.replace_support(owner, support, &owners)?;
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier

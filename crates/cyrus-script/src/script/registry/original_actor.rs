@@ -109,6 +109,64 @@ impl ScriptWorld {
             })
     }
 
+    /// Capture current supporting actors as saved SMOB identities.
+    /// The complete retained population binds ordinary saved/runtime owners to
+    /// this generation. Foreign, duplicate or stale references reject before output.
+    /// Static placement support has no actor identity; other references remain separate.
+    pub fn export_original_actor_supports(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<i32>>> {
+        let capture = || -> Result<_> {
+            let mut native = std::collections::BTreeMap::new();
+            let mut initialized = Vec::with_capacity(bindings.len());
+            let mut objects = Vec::with_capacity(bindings.len());
+            for &(id, object) in bindings {
+                let owner = SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                };
+                self.original_actor_controller(id, owner)?;
+                anyhow::ensure!(
+                    native.insert(self.resolve(id)?, owner.object_id).is_none(),
+                    "duplicate native support owner"
+                );
+                initialized.push(owner);
+                objects.push(object.clone());
+            }
+            SaveActorOwners::bind(&objects, &initialized)?;
+            bindings
+                .iter()
+                .map(|(id, object)| {
+                    let support = self.model_support(*id)?;
+                    anyhow::ensure!(
+                        support.actor.is_none() || support.static_placement.is_none(),
+                        "SMOB actor {}: ambiguous actor/static support",
+                        object.object_id
+                    );
+                    support
+                        .actor
+                        .map(|target| {
+                            let index = self.resolve(target)?;
+                            native.get(&index).copied().with_context(|| {
+                                format!(
+                                    "SMOB actor {}: supporting actor has no retained saved owner",
+                                    object.object_id
+                                )
+                            })
+                        })
+                        .transpose()
+                })
+                .collect()
+        };
+        capture().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB support-reference inverse",
+                self.world
+            )
+        })
+    }
+
     /// Export the actual cached embedded SMOB model transform without refreshing it.
     /// The retained ordinary owner must identify this generation's native receiver.
     /// Missing/nonfinite caches reject; logical angles never synthesize a matrix.

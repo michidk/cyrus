@@ -468,7 +468,7 @@ Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
 writer and admitted actor continuation/task replacement require exact published
-preservation 0.20.17, including upstream
+preservation 0.20.18, including upstream
 [3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
 Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
 source/task and authored-local compatibility are validated before packed output.
@@ -498,3 +498,16 @@ all signed bits of `move.vx/vy/vz`. These words have motion-dependent roles and
 are never derived from current pose or converted to uniform velocity units. Its
 atomic packed writer is published upstream in
 [54a629b](https://github.com/michidk/redguard-preservation/commit/54a629bb22931978416b2741353e719ae323ccc3).
+
+The supporting-actor inverse captures current `ModelSupportOwners::actor` through
+`ScriptWorld::export_original_actor_supports`. It resolves generation-bound native
+IDs against the retained ordinary saved/runtime census, including special player
+identities. `OriginalExecutionSet::encode_actor_spatial_models` writes the resulting
+saved identities through preservation's atomic `SaveObject::replace_support`.
+A null actor reference stays distinct from runtime identity zero. Missing, foreign,
+duplicate or stale ownership and ambiguous actor/static support reject before
+packed output. Other references, native services and complete-slot admission
+remain separate requirements.
+
+The support replacement requires exact stable preservation 0.20.18, published
+from upstream [d491cb2](https://github.com/michidk/redguard-preservation/commit/d491cb20e753d1864845cbedaeb1323459de3c3c).
