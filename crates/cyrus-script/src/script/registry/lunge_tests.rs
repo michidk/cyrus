@@ -454,7 +454,22 @@ fn refused_continuation_preserves_classification_and_late_spatial_failure_retain
 fn original_model_inverse_rejects_incomplete_or_nonfinite_cache_without_mutation() {
     use rgpre::import::savegame::SaveActorBinding;
 
-    let mut world = ScriptWorld::prepare(&cache(), 401).unwrap();
+    let mut scripts = cache();
+    scripts
+        .actors
+        .get_mut("LOGIC")
+        .unwrap()
+        .program
+        .steps
+        .insert(
+            0,
+            Step {
+                next: 0,
+                operation: Operation::End { target: 0 },
+            },
+        );
+    scripts.content_id = scripts.content_identity().unwrap();
+    let mut world = ScriptWorld::prepare(&scripts, 401).unwrap();
     let id = world.id(0).unwrap();
     let runtime_identifier = world.actors[id.index].runtime_identifier.unwrap() as u16;
     let owner = || SaveActorBinding {
