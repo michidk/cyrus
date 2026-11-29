@@ -46,8 +46,10 @@ fn run_new_game(skip_movies: bool) {
     ));
     std::fs::create_dir_all(&config).unwrap();
     let log = std::fs::File::create(config.join("process.log")).unwrap();
+    let binary = std::env::var_os("CYRUS_TEST_CYRUS_BIN")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_cyrus").into());
     let mut game = Game(
-        Command::new(env!("CARGO_BIN_EXE_cyrus"))
+        Command::new(binary)
             .args(["--headless", "--new-game", "--volume", "0"])
             .args(if skip_movies {
                 vec!["--replay-step-micros", "16667"]
