@@ -75,7 +75,7 @@ jobs:
     needs: source
     name: Test Suite
     # glibc 2.35 is below the Debian 12 installed-acceptance host baseline.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - name: Checkout sources
