@@ -599,6 +599,21 @@ impl RuntimeSessionSnapshot {
         })
     }
 
+    /// Capture the session-wide current journal tag table from this exact checkpoint.
+    /// This validates the installed RTX owner without decoding private fields in a host.
+    /// Remaining journal text, HUD and native services still require independent inverses.
+    pub fn original_journal_tags(
+        &self,
+        hud: &HudAsset,
+    ) -> Result<cyrus_script::script::OriginalJournalTags> {
+        ensure!(
+            self.version == 1,
+            "SVG2 journal: unsupported runtime snapshot version {}",
+            self.version
+        );
+        self.logical.original_journal_tags(hud)
+    }
+
     /// Installed world preparation hints; validation happens in plan/finish.
     pub fn world_ids(&self) -> impl ExactSizeIterator<Item = u32> + '_ {
         self.logical.world_ids()

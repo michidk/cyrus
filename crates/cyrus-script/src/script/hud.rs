@@ -27,6 +27,18 @@ pub struct ScriptHudSnapshot {
     health_feedback_ticks: u32,
 }
 
+impl ScriptHudSnapshot {
+    /// Capture only the journal tag inverse; every other HUD field remains separate.
+    pub fn original_journal_tags(&self, hud: &HudAsset) -> Result<super::OriginalJournalTags> {
+        anyhow::ensure!(
+            self.version == 2,
+            "SVG2 journal: unsupported HUD snapshot version {}",
+            self.version
+        );
+        self.journal.original_tags(hud)
+    }
+}
+
 /// Result of the current item-use gates, before consuming the held-use latch.
 #[derive(Clone, Copy)]
 pub enum CompassUse {

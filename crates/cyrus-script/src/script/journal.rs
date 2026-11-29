@@ -17,6 +17,49 @@ pub struct JournalSnapshot {
     notification: bool,
 }
 
+/// Current AddLog duplicate history in original SVG2 table order.
+/// Zero fills unused slots; signed native tags retain their complete word bits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OriginalJournalTags([u32; 400]);
+
+impl OriginalJournalTags {
+    /// Original little-endian word values; encoding belongs to preservation.
+    pub fn as_words(&self) -> &[u32; 400] {
+        &self.0
+    }
+}
+
+impl JournalSnapshot {
+    /// Validate the installed owner and capture current duplicate history without I/O.
+    /// Follows preservation's SAVEGAME engine globals and HUD AddLog contracts.
+    /// Text and notification are not encoded or consumed by this projection.
+    pub fn original_tags(&self, hud: &HudAsset) -> Result<OriginalJournalTags> {
+        anyhow::ensure!(
+            self.version == 1,
+            "SVG2 journal: unsupported snapshot version {}",
+            self.version
+        );
+        anyhow::ensure!(
+            self.labels == hud.labels,
+            "SVG2 journal: installed RTX definitions differ"
+        );
+        anyhow::ensure!(
+            self.seen.len() <= 400,
+            "SVG2 journal: duplicate tag table exceeds 400 slots"
+        );
+        let mut unique = std::collections::BTreeSet::new();
+        let mut words = [0; 400];
+        for (slot, tag) in self.seen.iter().enumerate() {
+            anyhow::ensure!(
+                *tag != 0 && unique.insert(*tag),
+                "SVG2 journal: invalid duplicate tag at slot {slot}"
+            );
+            words[slot] = *tag as u32;
+        }
+        Ok(OriginalJournalTags(words))
+    }
+}
+
 /// Accepted text, duplicate history and pending icon request for one session.
 /// Rules follow preservation's `docs/engine/hud.md#script-logbook-entries`.
 /// Storage is attached by the host and is never part of a snapshot.

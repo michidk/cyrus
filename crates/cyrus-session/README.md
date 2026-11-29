@@ -92,3 +92,5 @@ just verify session
 
 The integration tests in [tests/runtime_session.rs](tests/runtime_session.rs)
 build synthetic worlds and do not need an install.
+
+`RuntimeSessionSnapshot::original_journal_tags` projects the current session-wide journal history through typed logical/HUD owners after version and installed RTX validation. Hosts do not decode private snapshot JSON to construct this inverse; journal text and other services remain separate requirements.

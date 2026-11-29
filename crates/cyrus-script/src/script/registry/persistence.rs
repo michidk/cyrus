@@ -1465,6 +1465,19 @@ pub struct LogicalSessionRestoreInputs<'a> {
     pub bios_tick: u32,
 }
 impl LogicalSessionSnapshot {
+    /// Read the current session-wide journal owner without restoring any actors.
+    pub fn original_journal_tags(
+        &self,
+        hud: &cyrus_assets::hud::HudAsset,
+    ) -> Result<super::super::OriginalJournalTags> {
+        ensure!(
+            self.version == 1,
+            "SVG2 journal: unsupported logical snapshot version {}",
+            self.version
+        );
+        self.hud.original_journal_tags(hud)
+    }
+
     /// Destination actor-light inputs for hidden material preparation. These were
     /// captured from saved model owners, never from the currently displayed world.
     /// Older snapshots with eligible static actors require a new save.

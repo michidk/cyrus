@@ -511,3 +511,4 @@ remain separate requirements.
 
 The support replacement requires exact stable preservation 0.20.18, published
 from upstream [d491cb2](https://github.com/michidk/redguard-preservation/commit/d491cb20e753d1864845cbedaeb1323459de3c3c).
+`JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
