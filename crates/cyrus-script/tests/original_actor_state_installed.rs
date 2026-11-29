@@ -86,6 +86,20 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
         world.export_original_actor_spatial(&bindings).is_err(),
         "fresh missing histories were synthesized"
     );
+    for (id, object) in &bindings {
+        ensure!(
+            world
+                .export_original_actor_model_transform(
+                    *id,
+                    rgpre::import::savegame::SaveActorBinding {
+                        object_id: object.object_id,
+                        runtime_identifier: object.runtime_identifier(),
+                    },
+                )
+                .is_err(),
+            "fresh missing model cache was synthesized"
+        );
+    }
     world.restore_original_actor_states(&bindings)?;
     let exported = world.export_original_actor_spatial(&bindings)?;
     for ((binding, state), (_, object)) in exported.iter().zip(&bindings) {

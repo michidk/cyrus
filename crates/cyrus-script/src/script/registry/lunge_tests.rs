@@ -448,3 +448,59 @@ fn refused_continuation_preserves_classification_and_late_spatial_failure_retain
     assert_eq!(failed.actors()[0].control_state().unwrap().move_counter, 16);
     assert_eq!(failed.flags(), [12]);
 }
+
+#[cfg(feature = "original-save-import")]
+#[test]
+fn original_model_inverse_rejects_incomplete_or_nonfinite_cache_without_mutation() {
+    use rgpre::import::savegame::SaveActorBinding;
+
+    let mut world = ScriptWorld::prepare(&cache(), 401).unwrap();
+    let id = world.id(0).unwrap();
+    let runtime_identifier = world.actors[id.index].runtime_identifier.unwrap() as u16;
+    let owner = || SaveActorBinding {
+        object_id: i32::from(runtime_identifier),
+        runtime_identifier,
+    };
+    let matrix = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let position = [1.25, -2.5, 3.75];
+    for (translation, rotation, reason) in [
+        (None, Some(matrix), "translation absent"),
+        (Some(position), None, "matrix absent"),
+        (Some([f32::NAN, 2.0, 3.0]), Some(matrix), "nonfinite"),
+        (
+            Some(position),
+            Some([[f32::INFINITY, 0.0, 0.0], matrix[1], matrix[2]]),
+            "nonfinite",
+        ),
+    ] {
+        world.actors[id.index].model.position = translation;
+        world.actors[id.index].model.matrix = rotation;
+        let before_translation = translation.map(|v| v.map(f32::to_bits));
+        let before_rotation = rotation.map(|v| v.map(|row| row.map(f32::to_bits)));
+        let error = world
+            .export_original_actor_model_transform(id, owner())
+            .unwrap_err();
+        let message = format!("{error:#}");
+        assert!(message.contains(reason), "{message}");
+        assert!(message.contains("world 7 SAVEGAME.SAV SMOB actor"));
+        let model = &world.actors[id.index].model;
+        assert_eq!(
+            model.position.map(|v| v.map(f32::to_bits)),
+            before_translation
+        );
+        assert_eq!(
+            model.matrix.map(|v| v.map(|row| row.map(f32::to_bits))),
+            before_rotation
+        );
+    }
+    world.actors[id.index].model.position = Some(position);
+    world.actors[id.index].model.matrix = Some(matrix);
+    let exported = world
+        .export_original_actor_model_transform(id, owner())
+        .unwrap();
+    assert_eq!(exported.translation_bits, position.map(f32::to_bits));
+    assert_eq!(
+        exported.matrix_bits,
+        matrix.map(|row| row.map(f32::to_bits))
+    );
+}
