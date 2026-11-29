@@ -445,3 +445,22 @@ SMOB model translation and matrix as exact finite float bits. It validates nativ
 generation and ordinary object/runtime identity and rejects unavailable caches;
 logical angles do not synthesize or refresh the retained matrix. Controller,
 reference and packed-object admission remain separate requirements.
+
+### Packed partial actor and execution inverses
+
+`OriginalExecutionSet::encode_actor_spatial_models` combines admitted script
+execution with current native spatial histories and actual cached model bits,
+using preservation's `SaveObject::replace_spatial_model`. It requires the exact
+retained SMOB record census and order and generation-bound native actor IDs.
+Controller, reference, conditional-tail and opaque bytes are preserved, not
+certified. The model cache is independent of logical pose and is never derived
+from current angles during export.
+
+Changed SMOB continuation or task fields reject until their packed inverse is
+supported. `encode_code_owners` separately writes admitted SMCO execution and
+all six invocation-word sets using the stable preservation replacement API.
+Neither method writes files, admits unsupported native services, nor certifies
+a complete original slot. The enclosing assembler must validate every remaining
+record and current component before atomic publication. The packed spatial/model
+writer requires exact published preservation 0.20.12, including upstream
+[d87bdfb](https://github.com/michidk/redguard-preservation/commit/d87bdfb036b46243b7b0c51833748dfc19db8a10).
