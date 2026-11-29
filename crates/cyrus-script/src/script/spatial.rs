@@ -67,6 +67,9 @@ pub struct ActorSpatial {
     pub(super) linked_position: Option<[i32; 3]>,
     /// The record's owner and the offset in the owner's frame, set by `Offset`.
     pub(super) link: Option<PositionLink>,
+    /// Detached allocation retains its offset independently of an active owner.
+    #[serde(default)]
+    pub(super) detached_link_offset: Option<[i32; 3]>,
     /// The record's cached position, retained when it no longer names an owner.
     pub(super) link_cache: [i32; 3],
     /// The cached position before the latest refresh.
@@ -219,6 +222,7 @@ impl SpatialWorld {
                 parent,
                 linked_position: None,
                 link: None,
+                detached_link_offset: None,
                 link_cache: [0; 3],
                 link_previous: [0; 3],
                 no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -333,6 +337,7 @@ impl SpatialWorld {
             parent: None,
             linked_position: None,
             link: None,
+            detached_link_offset: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -400,6 +405,7 @@ impl SpatialWorld {
             parent: None,
             linked_position: None,
             link: None,
+            detached_link_offset: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -614,12 +620,15 @@ impl ActorSpatial {
     /// until the next refresh.
     pub(super) fn link_to(&mut self, owner: usize, offset: [i32; 3]) {
         self.link = Some(PositionLink { owner, offset });
+        self.detached_link_offset = None;
         self.linked_position = Some(self.link_cache);
     }
 
     /// `UnOffset`: the record keeps its cache but names no owner.
     pub(super) fn unlink(&mut self) {
-        self.link = None;
+        if let Some(link) = self.link.take() {
+            self.detached_link_offset = Some(link.offset);
+        }
         self.linked_position = None;
     }
 
@@ -1169,6 +1178,8 @@ struct SavedSpatialActor {
     #[serde(default)]
     link: Option<PositionLink>,
     #[serde(default)]
+    detached_link_offset: Option<[i32; 3]>,
+    #[serde(default)]
     link_cache: [i32; 3],
     #[serde(default)]
     link_previous: [i32; 3],
@@ -1191,6 +1202,7 @@ impl From<&ActorSpatial> for SavedSpatialActor {
             parent: actor.parent,
             linked_position: actor.linked_position,
             link: actor.link,
+            detached_link_offset: actor.detached_link_offset,
             link_cache: actor.link_cache,
             link_previous: actor.link_previous,
             no_slave_rotation: actor.no_slave_rotation,
@@ -1270,6 +1282,10 @@ impl SpatialWorld {
                 saved.locations.len() == locations.len() && saved.locations[1..] == locations[1..],
                 "actor {index}: saved authored locations differ"
             );
+            ensure!(
+                saved.link.is_none() || saved.detached_link_offset.is_none(),
+                "actor {index}: ambiguous active/detached position-link allocation"
+            );
             restored.push(Some(ActorSpatial {
                 local: saved
                     .local
@@ -1291,6 +1307,7 @@ impl SpatialWorld {
                 parent: saved.parent,
                 linked_position: saved.linked_position,
                 link: saved.link,
+                detached_link_offset: saved.detached_link_offset,
                 link_cache: saved.link_cache,
                 link_previous: saved.link_previous,
                 no_slave_rotation: saved.no_slave_rotation,
@@ -1404,6 +1421,7 @@ impl ActorSpatial {
             owner,
             offset: saved.offset_q8,
         });
+        self.detached_link_offset = owner.is_none().then_some(saved.offset_q8);
         self.link_cache = saved.position_q8;
         self.link_previous = saved.previous_position_q8;
         self.linked_position = owner.map(|_| saved.position_q8);
@@ -1445,6 +1463,7 @@ impl ActorSpatial {
             parent: None,
             linked_position: None,
             link: None,
+            detached_link_offset: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: attributes[Attribute::NoSlaveRot] != 0,
@@ -1494,6 +1513,7 @@ mod tests {
             parent: None,
             linked_position: None,
             link: None,
+            detached_link_offset: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: false,
@@ -1805,6 +1825,30 @@ mod tests {
         let moved = receiver([3, 4, 0], table);
         assert_eq!(moved.location_distance_from_local(1).unwrap(), 0);
         assert_eq!(moved.location_distance_from_local(0).unwrap(), 5);
+    }
+
+    #[test]
+    fn detached_position_link_retains_allocation_offset_and_cache_history() {
+        let mut actor = receiver([0; 3], vec![[0; 3]]);
+        actor.link_to(1, [17, -29, 41]);
+        actor.set_link_cache([2, 3, 5]);
+        actor.set_link_cache([7, 11, 13]);
+        actor.unlink();
+        assert!(actor.link.is_none());
+        assert!(actor.linked_position().is_none());
+        assert_eq!(actor.detached_link_offset, Some([17, -29, 41]));
+        assert_eq!(actor.link_cache, [7, 11, 13]);
+        assert_eq!(actor.link_previous, [2, 3, 5]);
+        let saved: SavedSpatialActor = (&actor).into();
+        let decoded: SavedSpatialActor =
+            serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap();
+        assert_eq!(decoded.detached_link_offset, Some([17, -29, 41]));
+        actor.unlink();
+        assert_eq!(actor.detached_link_offset, Some([17, -29, 41]));
+        actor.link_to(2, [-1, -2, -3]);
+        assert_eq!(actor.detached_link_offset, None);
+        actor.unlink();
+        assert_eq!(actor.detached_link_offset, Some([-1, -2, -3]));
     }
 
     #[test]

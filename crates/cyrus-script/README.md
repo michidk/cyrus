@@ -468,7 +468,7 @@ Neither method writes files, admits unsupported native services, nor certifies
 a complete original slot. The enclosing assembler must validate every remaining
 record and current component before atomic publication. The packed spatial/model
 writer and admitted actor continuation/task replacement require exact published
-preservation 0.20.18, including upstream
+preservation 0.20.19, including upstream
 [3318b88](https://github.com/michidk/redguard-preservation/commit/3318b888155aeab0194c00df6fbfbdb1db1d11a8).
 Ordinary actor Anchor, pause, result, timer and all invocation words are retained;
 source/task and authored-local compatibility are validated before packed output.
@@ -512,3 +512,14 @@ remain separate requirements.
 The support replacement requires exact stable preservation 0.20.18, published
 from upstream [d491cb2](https://github.com/michidk/redguard-preservation/commit/d491cb20e753d1864845cbedaeb1323459de3c3c).
 `JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
+
+The position-link owner inverse captures generation-bound native actors against
+retained saved/runtime identities. It changes only an existing allocation's owner
+word; its offset, current and previous caches and all remaining bytes must match
+the retained record. Dynamic allocation changes and changed unencoded link state
+reject. Native detachment retains allocation and offset independently of the
+active owner, including across native snapshots. Parent/family, rope and other
+residual guards remain separate requirements.
+
+Position-link owner replacement requires exact stable preservation 0.20.19,
+published from upstream [80fc86e](https://github.com/michidk/redguard-preservation/commit/80fc86e233a63afe1f8d9227c6232c803ff84332).

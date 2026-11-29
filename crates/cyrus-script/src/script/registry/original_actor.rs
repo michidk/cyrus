@@ -167,6 +167,69 @@ impl ScriptWorld {
         })
     }
 
+    /// Capture only position-link owners against the retained saved population.
+    /// All receiver and target handles bind to this generation. The retained link
+    /// allocation, offset and caches must be exact: this inverse neither invents
+    /// storage nor silently exports stale unencoded link state.
+    pub fn export_original_position_link_owners(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<i32>>> {
+        let capture = || -> Result<_> {
+            let mut native = std::collections::BTreeMap::new();
+            let mut initialized = Vec::with_capacity(bindings.len());
+            let mut objects = Vec::with_capacity(bindings.len());
+            for &(id, object) in bindings {
+                let owner = SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                };
+                self.original_actor_controller(id, owner)?;
+                anyhow::ensure!(
+                    native.insert(self.resolve(id)?, owner.object_id).is_none(),
+                    "duplicate native position-link owner"
+                );
+                initialized.push(owner);
+                objects.push(object.clone());
+            }
+            SaveActorOwners::bind(&objects, &initialized)?;
+            bindings.iter().map(|(id, object)| {
+                let spatial = self.spatial(*id)?;
+                anyhow::ensure!(spatial.link.is_none() || spatial.detached_link_offset.is_none(),
+                    "SMOB actor {}: ambiguous active/detached link allocation", object.object_id);
+                let offset = spatial.link.map(|link| link.offset).or(spatial.detached_link_offset);
+                let retained = object.position_link()?;
+                match (retained, offset) {
+                    (None, None) => {
+                        anyhow::ensure!(spatial.linked_position().is_none(), "SMOB actor {}: link cache without allocation", object.object_id);
+                        Ok(None)
+                    }
+                    (Some(retained), Some(offset)) => {
+                        anyhow::ensure!(retained.offset_q8 == offset
+                            && retained.position_q8 == spatial.link_cache
+                            && retained.previous_position_q8 == spatial.link_previous,
+                            "SMOB actor {}: changed position-link offset/cache unsupported", object.object_id);
+                        anyhow::ensure!(spatial.linked_position() == spatial.link.map(|_| spatial.link_cache),
+                            "SMOB actor {}: contradictory position-link effective cache", object.object_id);
+                        spatial.link.map(|link| {
+                            let target = self.id(link.owner)?;
+                            let index = self.resolve(target)?;
+                            native.get(&index).copied().with_context(|| format!(
+                                "SMOB actor {}: position-link target has no retained saved owner", object.object_id))
+                        }).transpose()
+                    }
+                    _ => anyhow::bail!("SMOB actor {}: changed position-link allocation unsupported", object.object_id),
+                }
+            }).collect()
+        };
+        capture().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB position-link owner inverse",
+                self.world
+            )
+        })
+    }
+
     /// Export the actual cached embedded SMOB model transform without refreshing it.
     /// The retained ordinary owner must identify this generation's native receiver.
     /// Missing/nonfinite caches reject; logical angles never synthesize a matrix.
@@ -231,6 +294,7 @@ impl ScriptWorld {
         &self,
         bindings: &[(ScriptActorId, &SaveObject)],
     ) -> Result<Vec<(SaveActorBinding, SaveActorSpatial)>> {
+        self.export_original_position_link_owners(bindings)?;
         let mut seen = BTreeSet::new();
         let mut saved_owners = BTreeSet::new();
         let mut output = Vec::with_capacity(bindings.len());
@@ -270,9 +334,7 @@ impl ScriptWorld {
                 );
                 let spatial = self.spatial(id)?;
                 anyhow::ensure!(
-                    spatial.parent.is_none()
-                        && spatial.link.is_none()
-                        && spatial.linked_position().is_none(),
+                    spatial.parent.is_none(),
                     "attached spatial ownership unsupported"
                 );
                 let control = actor.control.as_ref().context("native controller absent")?;
