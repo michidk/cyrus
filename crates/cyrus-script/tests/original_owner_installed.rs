@@ -742,15 +742,76 @@ fn validate_population(
             "code six sets lost"
         );
     }
+    let packed = admitted.encode_code_owners(codes)?;
+    let packed_records = parse_save_code_owners(&packed)?;
+    ensure!(packed_records.len() == codes.len(), "packed census changed");
+    ensure!(
+        packed != encode_save_code_owners(codes),
+        "changed execution not encoded"
+    );
+    for ((record, original), expected) in packed_records.iter().zip(codes).zip(&code_executions) {
+        let binding = OriginalCodeBinding {
+            owner_id: original.owner_id,
+            origin: CodeOrigin(original.script_continuation().data),
+            tasks: tasks(original.task_slots(), operands)?,
+        };
+        ensure!(
+            record.owner_id == original.owner_id
+                && record.script_local_offset() == original.script_local_offset(),
+            "packed ownership changed"
+        );
+        let imported = OriginalOwnerContinuation::decode_code(record, &pool, binding, sources)?;
+        ensure!(
+            serde_json::to_value(&imported.vm)? == serde_json::to_value(&expected.vm)?
+                && imported.invocation_words == expected.invocation_words,
+            "changed packed SMCO import lost continuation/task state"
+        );
+        // Restoring the original execution must restore every retained byte,
+        // including fields opaque to Cyrus, not merely semantic readback.
+        let mut restored = record.clone();
+        restored.replace_execution(original.script_continuation(), original.task_slots())?;
+        ensure!(
+            &restored == original,
+            "packed replacement altered unrelated fields"
+        );
+    }
+    let mut stale = codes.to_vec();
+    stale[0].owner_id = stale[0].owner_id.wrapping_add(1);
+    let stale_before = stale.clone();
+    ensure!(
+        admitted.encode_code_owners(&stale).is_err() && stale == stale_before,
+        "stale owner accepted or mutated"
+    );
+    let mut stale = codes.to_vec();
+    let mut changed = stale[0].script_continuation();
+    changed.result = changed.result.wrapping_add(1);
+    let tasks = stale[0].task_slots();
+    stale[0].replace_execution(changed, tasks)?;
+    let stale_before = stale.clone();
+    ensure!(
+        admitted.encode_code_owners(&stale).is_err() && stale == stale_before,
+        "post-admission record mutation accepted or mutated"
+    );
+    ensure!(
+        admitted.encode_code_owners(&codes[1..]).is_err(),
+        "missing packed owner accepted"
+    );
+    let mut extra = codes.to_vec();
+    extra.push(codes[0].clone());
+    ensure!(
+        admitted.encode_code_owners(&extra).is_err(),
+        "duplicate packed owner accepted"
+    );
     let decoded_pool = parse_save_script_locals(admitted.authored_locals())?;
     let mut reordered = population()?;
     reordered.actors.reverse();
     reordered.codes.reverse();
+    let reordered_set =
+        OriginalExecutionSet::validate(scripts, &decoded_pool, objects, codes, reordered)?;
     ensure!(
-        OriginalExecutionSet::validate(scripts, &decoded_pool, objects, codes, reordered)?
-            .authored_locals()
-            == admitted.authored_locals(),
-        "independent traversal changed pool"
+        reordered_set.authored_locals() == admitted.authored_locals()
+            && reordered_set.encode_code_owners(codes)? == packed,
+        "independent traversal changed pool or packed owner identity/order"
     );
     let mut changed_install = scripts.clone();
     let definition = changed_install
