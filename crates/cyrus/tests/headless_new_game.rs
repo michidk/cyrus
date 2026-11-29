@@ -47,29 +47,32 @@ fn run_new_game(skip_movies: bool) {
     std::fs::create_dir_all(&config).unwrap();
     let log = std::fs::File::create(config.join("process.log")).unwrap();
     let mut game = Game(
-        Command::new(env!("CARGO_BIN_EXE_cyrus"))
-            .args(["--headless", "--new-game", "--volume", "0"])
-            .args(if skip_movies {
-                vec!["--replay-step-micros", "16667"]
-            } else {
-                vec![]
-            })
-            .args(if skip_movies {
-                vec!["--skip-movies"]
-            } else {
-                vec![]
-            })
-            .arg("--control")
-            .arg(addr.to_string())
-            .arg("--install")
-            .arg(&install.root)
-            .env("CYRUS_CONFIG_DIR", &config)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .stdout(Stdio::from(log.try_clone().unwrap()))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .unwrap(),
+        Command::new(
+            std::env::var_os("CYRUS_TEST_CYRUS_BIN")
+                .unwrap_or_else(|| env!("CARGO_BIN_EXE_cyrus").into()),
+        )
+        .args(["--headless", "--new-game", "--volume", "0"])
+        .args(if skip_movies {
+            vec!["--replay-step-micros", "16667"]
+        } else {
+            vec![]
+        })
+        .args(if skip_movies {
+            vec!["--skip-movies"]
+        } else {
+            vec![]
+        })
+        .arg("--control")
+        .arg(addr.to_string())
+        .arg("--install")
+        .arg(&install.root)
+        .env("CYRUS_CONFIG_DIR", &config)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(240);
     let stream = loop {
