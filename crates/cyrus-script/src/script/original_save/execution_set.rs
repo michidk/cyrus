@@ -270,6 +270,8 @@ impl OriginalExecutionSet {
                 let script_control = world.export_original_actor_script_control(*id, owner)?;
                 let mut record = admitted.clone();
                 record.replace_script_control(owner, script_control.bits())?;
+                let rope_wait = world.export_original_actor_rope_wait(*id, owner)?;
+                record.replace_rope_wait(owner, rope_wait)?;
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier
