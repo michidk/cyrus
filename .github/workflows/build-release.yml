@@ -46,7 +46,8 @@ jobs:
           fi
           df -h /
       - name: Install Bevy's Linux libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+        # The script tests the lint stage runs need the same Python packages as CI.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev python3-pil python3-numpy python3-scipy python3-blake3
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
