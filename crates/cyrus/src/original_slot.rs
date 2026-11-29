@@ -2,6 +2,7 @@
 pub mod assembly;
 pub mod capture;
 pub mod execution;
+pub mod production;
 pub mod request;
 pub mod worlds;
 
