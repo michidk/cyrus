@@ -71,6 +71,55 @@ jobs:
       - name: Check native packaging with the system shell
         run: dev/scripts/gates.sh packaging-macos
 
+  slot-filesystem-macos:
+    needs: source
+    name: Original slot filesystem (macOS)
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      RUST_MIN_STACK: 8388608
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - name: Verify immutable checkout
+        env:
+          EXPECTED_COMMIT: ${{ needs.source.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+      - name: Install toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: slot-filesystem-macos
+          cache-workspace-crates: true
+      - name: Execute staging, atomic publication and player consent contracts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/slot-filesystem"
+          {
+            sw_vers
+            uname -m
+            rustc -Vv
+            cargo test --locked -p cyrus --lib original_slot::tests -- --nocapture
+            cargo test --locked -p cyrus --test original_slot_publication --test original_slot_request -- --nocapture
+          } 2>&1 | tee "$RUNNER_TEMP/slot-filesystem/tests.log"
+      - name: Bind filesystem results to immutable source
+        if: always()
+        env:
+          EXPECTED_COMMIT: ${{ needs.source.outputs.commit }}
+        run: |
+          python3 dev/scripts/artifact_provenance.py \
+            "$RUNNER_TEMP/slot-filesystem" "$EXPECTED_COMMIT" --file tests.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: slot-filesystem-macos
+          path: ${{ runner.temp }}/slot-filesystem/
+          if-no-files-found: error
+          retention-days: 7
+
   test:
     needs: source
     name: Test Suite
