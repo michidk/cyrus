@@ -309,6 +309,7 @@ module where it is defined and regenerate.
 - `src/script/inventory.rs` — Session item ownership and selection from installed inventory definitions.
 - `src/script/inventory/original_export.rs` — Lossless inverse mapping of retained inventory state to original SVIT records.
 - `src/script/journal.rs` — Accepted journal text and AddLog duplicate history, independent of presentation.
+- `src/script/journal/text.rs` — Original journal storage from accepted native writes and imported documents.
 - `src/script/jump_motion.rs` — The code shared by an actor's queued-motion (`jump_flag`) and falling (`fall_flag`) bytes.
 - `src/script/lineup.rs` — The pickup and plain player-alignment movers, as decision logic over a port.
 - `src/script/living_state.rs` — The actor's living-state byte (`extra_flag`): its current special action. Names follow
@@ -606,7 +607,7 @@ module where it is defined and regenerate.
 - `src/original_slot/assembly.rs` — Saved-image assembly composed with mandatory complete-session inverse validation.
 - `src/original_slot/capture.rs` — World-bound native encoded-colour readback for original saved-image assembly.
 - `src/original_slot/execution.rs` — Current script execution proofs composed with mandatory residual slot validation.
-- `src/original_slot/journal.rs` — Current native journal tag inversion composed with mandatory residual semantics.
+- `src/original_slot/journal.rs` — Current native journal text and tag inversion composed with mandatory residual semantics.
 - `src/original_slot/production.rs` — Native-snapshot-bound world admission and complete original-slot production.
 - `src/original_slot/request.rs` — Application decisions for a completely validated original-slot export.
 - `src/original_slot/worlds.rs` — Native current/retained-world authority for complete original-slot assembly.

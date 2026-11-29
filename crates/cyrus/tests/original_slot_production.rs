@@ -128,10 +128,24 @@ impl NativeSlotValidator for Witness<'_> {
     }
     fn validate_slot(&self, native: &RuntimeSessionSnapshot, proposed: &SaveSlot) -> Result<()> {
         self.check(native)?;
+        let mut remaining = proposed.clone();
+        // NativeJournalValidator owns text admission; this witness cannot mask it.
+        remaining.logbook = self.proposed.logbook.clone();
         ensure!(
-            *proposed == self.proposed,
-            "cross-file or journal native fixture mismatch"
+            remaining == self.proposed,
+            "cross-file native fixture mismatch"
         );
+        Ok(())
+    }
+}
+
+// Actual journal writes succeed in this isolated native owner; install files are untouched.
+struct JournalWrites;
+impl PreferenceStore for JournalWrites {
+    fn load(&self, _: PreferenceKey) -> Result<Option<String>> {
+        Ok(None)
+    }
+    fn save(&self, _: PreferenceKey, _: &str) -> Result<()> {
         Ok(())
     }
 }
@@ -220,7 +234,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         // It retains the tag without writing text, exactly as the service contract requires.
         let mut journal = Journal::from_snapshot(
             &hud,
-            &preferences,
+            &Preferences::new(JournalWrites),
             serde_json::from_value(native["logical"]["hud"]["journal"].clone())?,
         )?;
         let before = journal.snapshot()?.original_tags(&hud)?;
@@ -233,11 +247,30 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
             })
             .context("no unused journal tag")?;
         journal.add_log(tag)?;
+        let label = hud
+            .labels
+            .iter()
+            .find(|(label, text)| {
+                label.starts_with('$')
+                    && label.len() == 4
+                    && !text.is_empty()
+                    && text.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
+                    && !before
+                        .as_words()
+                        .contains(&u32::from_le_bytes(label.as_bytes().try_into().unwrap()))
+            })
+            .context("required unused installed journal label absent")?
+            .0;
+        journal.add_log(i32::from_le_bytes(label.as_bytes().try_into()?))?;
+        journal.append_manual("NATIVE JOURNAL\rCONTINUED\x0bTEXT")?;
         native["logical"]["hud"]["journal"] = serde_json::to_value(journal.snapshot()?)?;
         let snapshot: RuntimeSessionSnapshot = serde_json::from_value(native)?;
         let snapshot = &snapshot;
         retained += slot.maps.len();
+        let captured = snapshot.original_journal(&hud)?;
         let mut proposed = slot.clone();
+        proposed.logbook = captured.logbook().map(<[u8]>::to_vec);
+        assert_ne!(proposed.logbook, slot.logbook);
         // Change a typed, fully re-encoded record. The witness independently
         // admits these exact fixture values; no live globals inverse is claimed.
         let record = proposed
@@ -262,6 +295,25 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
             reject: false,
         };
         let journal_validator = NativeJournalValidator::new(snapshot, &hud, &witness)?;
+        let mut replaced = slot.clone();
+        journal_validator.replace_slot(&mut replaced)?;
+        assert_eq!(replaced.logbook, proposed.logbook);
+        assert_eq!(replaced.maps, slot.maps);
+        for mutation in [
+            None,
+            Some(b"9,STALE\r\n".to_vec()),
+            Some(b"7,BAD\0ENCODING".to_vec()),
+        ] {
+            let mut invalid = proposed.clone();
+            invalid.logbook = mutation;
+            witness.validate_slot(snapshot, &invalid)?;
+            assert!(journal_validator.validate_slot(snapshot, &invalid).is_err());
+        }
+        let mut invalid = slot.clone();
+        invalid.game.metadata.world_id = 999;
+        let unchanged = invalid.clone();
+        assert!(journal_validator.replace_slot(&mut invalid).is_err());
+        assert_eq!(invalid, unchanged);
         let mut patched = slot.game.clone();
         journal_validator.replace_current(&mut patched)?;
         let original_svg = slot
@@ -361,7 +413,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         producer.validate_proposal(proposed.clone(), proofs()?)?;
         let root = tempfile::tempdir()?;
         let ExportOutcome::Published(result) = ExportRequest::prepare(root.path(), 7, || {
-            producer.assemble(proofs()?, proposed.logbook.clone())
+            producer.assemble(proofs()?, journal_validator.logbook())
         })?
         .respond(ExportDecision::SaveNew)?
         else {
@@ -401,10 +453,35 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
             imported.snapshot_journal()?.original_tags(&hud)?,
             captured_tags
         );
+        assert_eq!(
+            imported
+                .snapshot_journal()?
+                .original_journal(&hud)?
+                .logbook(),
+            captured.logbook()
+        );
         assert_eq!(restored_slot.maps, slot.maps);
         assert_ne!(proposed.game, slot.game);
         assert_eq!(proposed.maps, slot.maps);
         let absent = root.path().join("absent");
+        for mutation in 0..3 {
+            let mut value = serde_json::to_value(snapshot)?;
+            let journal = &mut value["logical"]["hud"]["journal"];
+            match mutation {
+                0 => journal["entries"][0] = serde_json::json!("STALE CURRENT TEXT"),
+                1 => journal["original"] = serde_json::Value::Null,
+                _ => journal["seen"] = serde_json::json!([]),
+            }
+            let invalid: RuntimeSessionSnapshot = serde_json::from_value(value)?;
+            let error = ExportRequest::prepare(&absent, 7, || {
+                NativeJournalValidator::new(&invalid, &hud, &witness)?;
+                anyhow::bail!("unexpected native journal admission")
+            })
+            .err()
+            .context("unsupported journal unexpectedly admitted")?;
+            assert!(format!("{error:#}").contains("LOGBOOK.TXT"));
+            assert!(!absent.exists());
+        }
         for mutation in 0..6 {
             let mut bad = proposed.clone();
             match mutation {
@@ -521,7 +598,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         assert!(NativeSlotProducer::new(snapshot, &worlds, &extra).is_err());
         assert_eq!(load_save_slot(root.path().join("SAVEGAME.007"))?, proposed);
         eprintln!(
-            "native slot producer world {id}: changed SVG2 compass/journal tags, {} retained documents and rejection controls admitted",
+            "native slot producer world {id}: changed SVG2 compass/journal tags and LOGBOOK text, {} retained documents and rejection controls admitted",
             slot.maps.len()
         );
     }
