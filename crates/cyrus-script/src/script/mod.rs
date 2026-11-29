@@ -115,7 +115,7 @@ mod journal;
 pub mod original_save;
 pub use hud::{CompassUse, ScriptHud, ScriptHudSnapshot};
 pub use inventory::{Inventory, InventorySnapshot, InventoryView};
-pub use journal::{Journal, JournalSnapshot};
+pub use journal::{Journal, JournalSnapshot, OriginalJournalTags};
 pub mod locomotion;
 pub use locomotion::{MotionDirection, StepDirection};
 mod maintenance;

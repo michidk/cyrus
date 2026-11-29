@@ -445,3 +445,5 @@ SMOB model translation and matrix as exact finite float bits. It validates nativ
 generation and ordinary object/runtime identity and rejects unavailable caches;
 logical angles do not synthesize or refresh the retained matrix. Controller,
 reference and packed-object admission remain separate requirements.
+
+`JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.

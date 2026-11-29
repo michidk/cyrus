@@ -491,3 +491,5 @@ reaches that validator, including the unproved packed object/code fields, shells
 native services and journal references. Use it with `WorldFiles::assemble` and
 `ExportRequest`; it grants no replacement consent and cannot enable partial
 export. Native config saves remain available.
+
+`original_slot::journal::NativeJournalValidator` binds the current SVG2 journal tag table to the exact borrowed runtime snapshot. `replace_current` decodes a unique SVG2 record before replacing only its tag table; malformed, missing, duplicate or foreign-world inputs leave the supplied document unchanged. Record and final-slot checks reject stale tags, while every record and LOGBOOK still reaches the mandatory residual validator. Use this adapter with `NativeSlotProducer`; it supplies no remaining SVG2, text, actor or native-service inverse and does not enable partial export.

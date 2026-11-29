@@ -8,6 +8,7 @@ use bevy::{
 use cyrus::original_slot::{
     FileLayout, SlotLayout,
     assembly::SavedImages,
+    journal::NativeJournalValidator,
     production::{NativeSlotProducer, NativeSlotValidator},
     request::{ExportDecision, ExportOutcome, ExportRequest},
 };
@@ -102,8 +103,25 @@ impl NativeSlotValidator for Witness<'_> {
                 .get(file)
                 .context("foreign fixture file")?
         };
+        let matches = if file == "SAVEGAME.SAV" && record.name == *b"SVG2" {
+            // The independent journal adapter owns tag comparison. This fixture
+            // witness admits only the other SVG2 fields, so it cannot mask that guard.
+            let expected = SaveSessionGlobals::parse(
+                &game
+                    .sections
+                    .iter()
+                    .find(|r| r.name == *b"SVG2")
+                    .context("fixture SVG2 absent")?
+                    .data,
+            )?;
+            let mut remaining = SaveSessionGlobals::parse(&record.data)?;
+            remaining.journal_tags = expected.journal_tags;
+            remaining == expected
+        } else {
+            game.sections.contains(record)
+        };
         ensure!(
-            game.metadata.world_id == world && game.sections.contains(record),
+            game.metadata.world_id == world && matches,
             "unsupported changed native fixture record"
         );
         Ok(())
@@ -198,6 +216,24 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         native_hud.compass_input(false, CompassUse::Blocked);
         let compass = native_hud.compass_input(true, CompassUse::Accepted);
         native["logical"]["hud"] = serde_json::to_value(native_hud.snapshot()?)?;
+        // Exercise the actual native AddLog owner with an unknown installed label.
+        // It retains the tag without writing text, exactly as the service contract requires.
+        let mut journal = Journal::from_snapshot(
+            &hud,
+            &preferences,
+            serde_json::from_value(native["logical"]["hud"]["journal"].clone())?,
+        )?;
+        let before = journal.snapshot()?.original_tags(&hud)?;
+        let tag = (1..i32::MAX)
+            .find(|tag| {
+                !before.as_words().contains(&(*tag as u32))
+                    && std::str::from_utf8(&tag.to_le_bytes())
+                        .ok()
+                        .is_none_or(|label| !hud.labels.contains_key(label))
+            })
+            .context("no unused journal tag")?;
+        journal.add_log(tag)?;
+        native["logical"]["hud"]["journal"] = serde_json::to_value(journal.snapshot()?)?;
         let snapshot: RuntimeSessionSnapshot = serde_json::from_value(native)?;
         let snapshot = &snapshot;
         retained += slot.maps.len();
@@ -212,6 +248,12 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
             .context("SVG2 absent")?;
         let mut globals = SaveSessionGlobals::parse(&record.data)?;
         globals.compass_display = i32::from(compass);
+        let captured_tags = snapshot.original_journal_tags(&hud)?;
+        ensure!(
+            captured_tags != before,
+            "required changed native tag history absent"
+        );
+        globals.journal_tags = *captured_tags.as_words();
         record.data = globals.encode();
         let witness = Witness {
             snapshot,
@@ -219,7 +261,87 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
             proposed: proposed.clone(),
             reject: false,
         };
-        let producer = NativeSlotProducer::new(snapshot, &worlds, &witness)?;
+        let journal_validator = NativeJournalValidator::new(snapshot, &hud, &witness)?;
+        let mut patched = slot.game.clone();
+        journal_validator.replace_current(&mut patched)?;
+        let original_svg = slot
+            .game
+            .sections
+            .iter()
+            .find(|r| r.name == *b"SVG2")
+            .unwrap();
+        let patched_svg = patched
+            .sections
+            .iter()
+            .find(|r| r.name == *b"SVG2")
+            .unwrap();
+        let mut expected_svg = SaveSessionGlobals::parse(&original_svg.data)?;
+        expected_svg.journal_tags = *captured_tags.as_words();
+        assert_eq!(patched_svg.data, expected_svg.encode());
+        let mut stale_journal = proposed
+            .game
+            .sections
+            .iter()
+            .find(|r| r.name == *b"SVG2")
+            .unwrap()
+            .clone();
+        let mut stale_globals = SaveSessionGlobals::parse(&stale_journal.data)?;
+        stale_globals.journal_tags = *before.as_words();
+        stale_journal.data = stale_globals.encode();
+        witness.validate_record(snapshot, "SAVEGAME.SAV", id, &stale_journal)?;
+        assert!(
+            journal_validator
+                .validate_record(snapshot, "SAVEGAME.SAV", id, &stale_journal)
+                .is_err()
+        );
+        let mut stale_slot = proposed.clone();
+        *stale_slot
+            .game
+            .sections
+            .iter_mut()
+            .find(|r| r.name == *b"SVG2")
+            .unwrap() = stale_journal;
+        assert!(
+            journal_validator
+                .validate_slot(snapshot, &stale_slot)
+                .is_err()
+        );
+        for (original, patched) in slot.game.sections.iter().zip(&patched.sections) {
+            if original.name != *b"SVG2" {
+                assert_eq!(original, patched);
+            }
+        }
+        // Every failed operation must leave the supplied in-memory document intact.
+        for mutation in 0..4 {
+            let mut invalid = slot.game.clone();
+            match mutation {
+                0 => invalid.metadata.world_id = 999,
+                1 => invalid.sections.retain(|r| r.name != *b"SVG2"),
+                2 => invalid.sections.push(original_svg.clone()),
+                _ => invalid
+                    .sections
+                    .iter_mut()
+                    .find(|r| r.name == *b"SVG2")
+                    .unwrap()
+                    .data
+                    .push(0),
+            }
+            let before = invalid.clone();
+            assert!(journal_validator.replace_current(&mut invalid).is_err());
+            assert_eq!(invalid, before);
+        }
+        // Feed the real journal inverse output, with the independently admitted
+        // compass update, into production rather than manufacturing table bytes.
+        let encoded = patched
+            .sections
+            .iter_mut()
+            .find(|r| r.name == *b"SVG2")
+            .unwrap();
+        let mut globals = SaveSessionGlobals::parse(&encoded.data)?;
+        globals.compass_display = i32::from(compass);
+        encoded.data = globals.encode();
+        assert_eq!(patched, proposed.game);
+        let producer = NativeSlotProducer::new(snapshot, &worlds, &journal_validator)?;
         eprintln!(
             "native slot producer world {id}: native capture and {} retained documents prepared",
             slot.maps.len()
@@ -229,7 +351,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
                 .chain(proposed.maps.iter().map(|(f, g)| (f.as_str(), g)))
                 .map(|(f, g)| {
                     if f == "SAVEGAME.SAV" {
-                        producer.admit_current(g.clone(), SavedImages::decode(g)?)
+                        producer.admit_current(patched.clone(), SavedImages::decode(g)?)
                     } else {
                         producer.admit_world(f, g.clone())
                     }
@@ -245,7 +367,41 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         else {
             anyhow::bail!("unexpected cancellation")
         };
-        assert_eq!(load_save_slot(result.path)?, proposed);
+        let restored_slot = load_save_slot(result.path)?;
+        assert_eq!(restored_slot, proposed);
+        let record = |name| {
+            restored_slot
+                .game
+                .sections
+                .iter()
+                .find(|r| r.name == name)
+                .context("restored record absent")
+        };
+        let inventory = parse_save_inventory(
+            &record(*b"SVIT")?.data,
+            hud.inventory
+                .len()
+                .checked_sub(1)
+                .context("installed inventory empty")?,
+        )?;
+        let globals = SaveSessionGlobals::parse(&record(*b"SVG2")?.data)?;
+        let imported = ScriptHud::from_original_load(
+            &native_hud,
+            &hud,
+            &preferences,
+            &inventory,
+            &globals,
+            restored_slot
+                .logbook
+                .as_deref()
+                .map(std::str::from_utf8)
+                .transpose()?,
+        )?;
+        assert_eq!(
+            imported.snapshot_journal()?.original_tags(&hud)?,
+            captured_tags
+        );
+        assert_eq!(restored_slot.maps, slot.maps);
         assert_ne!(proposed.game, slot.game);
         assert_eq!(proposed.maps, slot.maps);
         let absent = root.path().join("absent");
@@ -308,6 +464,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         let mut stale = serde_json::to_value(snapshot)?;
         stale["logical"]["random"] = serde_json::json!(123456);
         let stale: RuntimeSessionSnapshot = serde_json::from_value(stale)?;
+        assert!(journal_validator.layout(&stale).is_err());
         let stale_witness = Witness {
             snapshot: &stale,
             compass,
@@ -364,7 +521,7 @@ fn authentic_active_and_retained_payloads_require_one_native_capture_and_exact_p
         assert!(NativeSlotProducer::new(snapshot, &worlds, &extra).is_err());
         assert_eq!(load_save_slot(root.path().join("SAVEGAME.007"))?, proposed);
         eprintln!(
-            "native slot producer world {id}: changed SVG2, {} retained documents and rejection controls admitted",
+            "native slot producer world {id}: changed SVG2 compass/journal tags, {} retained documents and rejection controls admitted",
             slot.maps.len()
         );
     }
