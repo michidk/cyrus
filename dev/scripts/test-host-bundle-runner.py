@@ -80,12 +80,15 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'loader rejection'):
                 host.loader_identity([Path('/executable')], {})
 
-    def test_fixture_fingerprint_covers_files_and_detects_same_size_write(self):
+    def test_fixture_fingerprint_covers_files_and_detects_same_size_metadata_change(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); path = root / 'fixture'; path.write_bytes(b'first')
             before = host.fingerprint(root)
             self.assertTrue(host.fingerprint(path))
+            prior = path.stat()
             path.write_bytes(b'other')
+            # Immediate writes can share one filesystem timestamp tick.
+            os.utime(path, ns=(prior.st_atime_ns, prior.st_mtime_ns + 1_000_000_000))
             self.assertNotEqual(host.fingerprint(root), before)
 
     def test_fixture_view_resolves_selected_saves_without_writing_install(self):
