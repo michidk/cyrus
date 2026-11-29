@@ -464,7 +464,7 @@ fn original_model_inverse_rejects_incomplete_or_nonfinite_cache_without_mutation
         .insert(
             0,
             Step {
-                next: 0,
+                next: 1,
                 operation: Operation::End { target: 0 },
             },
         );
