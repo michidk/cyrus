@@ -383,7 +383,10 @@ payloads, and binds receipts to hashes of the loaded host libraries. It supplies
 support this explicit child path to run after relocation; compiled CI paths are
 not rewritten in executable bytes. Supply the linked install and authentic save
 group explicitly, along with `--commit` and `--tree`. The save overlay preserves
-sibling disc-media links; EXE/DLL files remain real per-run copies. Groups may
+sibling disc-media links; EXE/DLL files remain real per-run copies. Save groups
+are copied unchanged into disposable real directories because native discovery
+checks directory entries without following links. The retained originals and
+the copied view are checked for mutation after execution. Groups may
 contain any numbered retained slots. Use `--original-save <slot-directory>` to
 bind the standalone original record separately when the group has no
 `SAVEGAME.000`. Both bindings are validated and recorded. Local source must match those exact Git blobs. Tests run with fresh config/TMPDIR directories and a

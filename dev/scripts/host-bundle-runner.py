@@ -124,7 +124,9 @@ def fixture_view(context, install, saves):
     for mount in test_bundle.runtime_install_mounts(install, str(context))[1:]:
         source = Path(mount['source'])
         Path(mount['destination']).symlink_to(source, target_is_directory=source.is_dir())
-    (view / 'SAVEGAME').symlink_to(saves, target_is_directory=True)
+    # Native slot discovery inspects directory entries without following links.
+    # Keep the authentic records unchanged in a disposable real-directory view.
+    shutil.copytree(saves, view / 'SAVEGAME')
     return view
 
 
