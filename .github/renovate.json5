@@ -5,6 +5,15 @@
   ],
   "packageRules": [
     {
+      "description": "The installed-test bundle producer needs the Ubuntu 22.04 glibc baseline; changing it requires matching host/runtime acceptance.",
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-runners"],
+      "matchPackageNames": ["ubuntu"],
+      "matchFileNames": [".github/workflows/ci.yml"],
+      "matchCurrentValue": "22.04",
+      "enabled": false
+    },
+    {
       "description": "The vendored CPAL provides browser scheduling fixes and Linux mixer diagnostics; upgrades require porting those patches.",
       "matchPackageNames": [
         "cpal"

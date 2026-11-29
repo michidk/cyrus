@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise immutable candidate admission and the shared CI job contract."""
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,20 @@ WORKFLOW = Path(__file__).parents[2] / '.github/workflows/ci.yml'
 
 
 class CandidateTests(unittest.TestCase):
+    def test_renovate_preserves_only_the_installed_bundle_runner_baseline(self):
+        configuration = json.loads((WORKFLOW.parents[1] / 'renovate.json5').read_text())
+        rules = [rule for rule in configuration['packageRules']
+                 if rule.get('matchDatasources') == ['github-runners']]
+        self.assertEqual(len(rules), 1)
+        rule = rules[0]
+        self.assertEqual(rule['matchManagers'], ['github-actions'])
+        self.assertEqual(rule['matchPackageNames'], ['ubuntu'])
+        self.assertEqual(rule['matchFileNames'], ['.github/workflows/ci.yml'])
+        self.assertEqual(rule['matchCurrentValue'], '22.04')
+        self.assertFalse(rule['enabled'])
+        self.assertIn('runs-on: ubuntu-' + rule['matchCurrentValue'],
+                      WORKFLOW.read_text().split('  test:\n', 1)[1].split('  lints:', 1)[0])
+
     def admission(self, event, candidate, event_commit='a' * 40):
         workflow = WORKFLOW.read_text()
         source = workflow.split('  source:\n', 1)[1].split('\n  packaging-macos:', 1)[0]

@@ -374,6 +374,10 @@ exports enforce `--glibc-max 2.36` across test executables, native child
 companions and runtime libraries before publishing the manifest. The recorded
 runner image, actual libc and Rust toolchain remain part of source provenance;
 a matching version ceiling alone does not establish host acceptance.
+Renovate leaves this baseline unchanged. Its runner rule applies only to
+Ubuntu 22.04 in this CI workflow; other runner and container updates remain
+eligible. Change the producer baseline together with its cache key and
+compatible host/runtime acceptance, rather than as an automatic runner update.
 
 `dev/scripts/host-bundle-runner.py` is the Docker-independent consumer for these
 baseline-declared bundles. It requires the same complete archive digest and
