@@ -1,6 +1,9 @@
 //! Public owner staging and exact compact allocation binding against supplied saves.
 //! This does not establish complete native-service or session restoration.
 #![cfg(feature = "original-save-import")]
+// Keep both packed inverses in the selected installed-consumer executable.
+#[path = "original_actor_state_installed.rs"]
+mod packed_actor_state;
 use anyhow::{Context, Result, ensure};
 use cyrus_script::script::original_save::{
     OriginalActorBinding, OriginalCodeAllocation, OriginalCodeBinding, OriginalOwnerContinuation,
