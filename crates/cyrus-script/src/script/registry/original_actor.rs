@@ -6,6 +6,108 @@ use rgpre::import::savegame::{
 };
 
 impl ScriptWorld {
+    /// Export current local, effective and historical SMOB spatial fields.
+    /// Bindings identify independently retained ordinary actors in this generation.
+    /// Every owner/history is validated before any output is returned; no family
+    /// refresh, controller update or callback runs. This excludes model matrices,
+    /// references, controller fields and packed object bytes, so it cannot admit a slot.
+    pub fn export_original_actor_spatial(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<(SaveActorBinding, SaveActorSpatial)>> {
+        let mut seen = BTreeSet::new();
+        let mut saved_owners = BTreeSet::new();
+        let mut output = Vec::with_capacity(bindings.len());
+        for &(id, object) in bindings {
+            let mut prepare = || -> Result<_> {
+                let index = self.resolve(id)?;
+                anyhow::ensure!(seen.insert(index), "duplicate native spatial owner");
+                let actor = &self.actors[index];
+                let runtime_identifier = actor
+                    .runtime_identifier
+                    .context("native runtime identity absent")?
+                    as u16;
+                let object_id = match &actor.source {
+                    ScriptActorSource::Player => -2,
+                    ScriptActorSource::AlternatePlayer => -3,
+                    ScriptActorSource::Camera => 2,
+                    ScriptActorSource::Map(placement)
+                        if !placement.object_type.has_separate_record() =>
+                    {
+                        i32::from(runtime_identifier)
+                    }
+                    _ => anyhow::bail!("native allocation has no ordinary SMOB owner"),
+                };
+                anyhow::ensure!(
+                    object.object_id == object_id
+                        && object.runtime_identifier() == runtime_identifier,
+                    "retained object/runtime identity mismatch"
+                );
+                anyhow::ensure!(
+                    saved_owners.insert(object_id),
+                    "duplicate saved spatial owner"
+                );
+                let retained = object.actor_state()?;
+                anyhow::ensure!(
+                    retained.spatial.stable_validity <= 1,
+                    "noncanonical retained stable-validity byte is not preserved by native boolean state"
+                );
+                let spatial = self.spatial(id)?;
+                anyhow::ensure!(
+                    spatial.parent.is_none()
+                        && spatial.link.is_none()
+                        && spatial.linked_position().is_none(),
+                    "attached spatial ownership unsupported"
+                );
+                let control = actor.control.as_ref().context("native controller absent")?;
+                let effective = spatial
+                    .effective
+                    .context("effective spatial history absent")?;
+                let stable = control.stable_local_position;
+                Ok((
+                    SaveActorBinding {
+                        object_id,
+                        runtime_identifier,
+                    },
+                    SaveActorSpatial {
+                        position_q8: spatial.local.position,
+                        attached_position_q8: effective.position,
+                        previous_attached_position_q8: spatial
+                            .previous_effective_position
+                            .context("previous effective position absent")?,
+                        initial_position_q8: *spatial
+                            .locations
+                            .first()
+                            .context("home position absent")?,
+                        previous_position_q8: spatial.previous_local_position,
+                        water_rollback_position_q8: spatial
+                            .water_rollback_position
+                            .context("water rollback history absent")?,
+                        stable_validity: u8::from(control.stable_position_valid),
+                        stored_stable_position_q8: stable,
+                        stable_position_q8: control.stable_position_valid.then_some(stable),
+                        angles: spatial.local.angles,
+                        attached_angles: effective.angles,
+                        previous_attached_angles: spatial
+                            .previous_effective_angles
+                            .context("previous effective angles absent")?,
+                        initial_angles: spatial.initial_angles,
+                        previous_angles: spatial.angle_history,
+                    },
+                ))
+            };
+            output.push(prepare().with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} spatial inverse",
+                    self.world,
+                    object.object_id,
+                    object.runtime_identifier()
+                )
+            })?);
+        }
+        Ok(output)
+    }
+
     /// Rebuild ordinary cells after actor restoration, in serialized SMOB order.
     ///
     /// Bindings must retain file order and include every ordinary cell owner.

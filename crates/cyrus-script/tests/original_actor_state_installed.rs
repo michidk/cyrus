@@ -82,6 +82,77 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
         }
         bindings.push((id, object));
     }
+    ensure!(
+        world.export_original_actor_spatial(&bindings).is_err(),
+        "fresh missing histories were synthesized"
+    );
+    world.restore_original_actor_states(&bindings)?;
+    let exported = world.export_original_actor_spatial(&bindings)?;
+    for ((binding, state), (_, object)) in exported.iter().zip(&bindings) {
+        ensure!(
+            binding.object_id == object.object_id
+                && binding.runtime_identifier == object.runtime_identifier(),
+            "spatial identity lost"
+        );
+        ensure!(
+            *state == object.actor_state()?.spatial,
+            "retained spatial fields did not roundtrip"
+        );
+    }
+    let player = world.select_player(false)?;
+    let original_position = world.spatial(player)?.local.position;
+    let changed_position = original_position.map(|word| word.wrapping_add(123));
+    world.place_selected_player(changed_position, 731)?;
+    world.snapshot_spatial(player)?;
+    let changed = world.export_original_actor_spatial(&bindings)?;
+    let player_record = changed
+        .iter()
+        .find(|(owner, _)| owner.object_id == -2)
+        .context("player spatial inverse absent")?
+        .1;
+    ensure!(
+        player_record.position_q8 == changed_position
+            && player_record.previous_position_q8 == changed_position
+            && player_record.angles[1] == 731
+            && player_record.stable_validity == 0
+            && player_record.stable_position_q8.is_none(),
+        "current changed spatial fields replaced with initial values"
+    );
+    let before: Vec<_> = bindings
+        .iter()
+        .map(|(id, _)| serde_json::to_value(world.spatial(*id)?).map_err(anyhow::Error::from))
+        .collect::<Result<_>>()?;
+    let mut duplicate = bindings.clone();
+    duplicate.push(bindings[0]);
+    ensure!(
+        world.export_original_actor_spatial(&duplicate).is_err(),
+        "duplicate native owner accepted"
+    );
+    let mut wrong_owner = bindings[0].1.clone();
+    wrong_owner.object_id = i32::MAX;
+    let mut wrong = bindings.clone();
+    wrong[0] = (bindings[0].0, &wrong_owner);
+    ensure!(
+        world.export_original_actor_spatial(&wrong).is_err(),
+        "foreign object identity accepted"
+    );
+    let other_generation = ScriptWorld::prepare(&scripts, 102)?;
+    let stale = other_generation.id(bindings[0].0.index)?;
+    ensure!(
+        world
+            .export_original_actor_spatial(&[(stale, bindings[0].1)])
+            .is_err(),
+        "stale generation admitted"
+    );
+    let after: Vec<_> = bindings
+        .iter()
+        .map(|(id, _)| serde_json::to_value(world.spatial(*id)?).map_err(anyhow::Error::from))
+        .collect::<Result<_>>()?;
+    ensure!(
+        before == after,
+        "failed spatial export mutated native histories"
+    );
+    // Existing restoration checks below use the authentic original state again.
     world.restore_original_actor_states(&bindings)?;
     for (id, object) in bindings {
         let saved = object.actor_state()?;

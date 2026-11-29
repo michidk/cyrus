@@ -431,3 +431,11 @@ census; range ends do not determine it. Gaps and receiverless words remain. Read
 admitted actor/code execution and the complete SVRG bytes. Shells, other object
 fields and native services still require the enclosing assembler's validation;
 this result neither contains packed SMOB/SMCO bytes nor admits a complete slot.
+
+`ScriptWorld::export_original_actor_spatial` exports current SMOB local/effective
+positions, angles, home, previous/water rollback and stable-position histories
+against retained ordinary object/runtime identities. Missing histories, duplicate
+owners, stale generations, attached ownership and a retained noncanonical stable
+validity byte reject atomically. Model transforms, references, controller fields
+and packed SMOB bytes remain outside this partial inverse; complete export stays
+guarded. The mapping uses preservation's exact current-release semantic types.
