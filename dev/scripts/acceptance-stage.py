@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Retain source-bound successful command receipts across runtime resets."""
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
 import errno
 import fcntl
 import hashlib
@@ -84,12 +85,14 @@ def restore_outputs(directory, outputs, record):
     return True
 
 
-def run(directory, command, inputs, environment, outputs=(), *, retain_outputs=False):
+def run(directory, command, inputs, environment, outputs=(), *, retain_outputs=False, producer=None):
     """Reuse only successful, unchanged commands with intact logs and artifacts.
 
     Callers must include the command's complete source/configuration inputs and
     relevant toolchain environment. Interrupted attempts restart from their setup;
     a process PID or partial log never establishes completion.
+    A trusted in-process producer may replace subprocess execution; its code must
+    be included in inputs and its operation identified by command.
     """
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / 'stage.lock').open('w') as lock:
@@ -114,8 +117,13 @@ def run(directory, command, inputs, environment, outputs=(), *, retain_outputs=F
                     return 0
         record = dict(status='running', identity=identity)
         save(receipt, record)
-        with log.open('wb') as stream:
-            result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
+        with log.open('w') as stream:
+            if producer is None:
+                result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
+            else:
+                with redirect_stdout(stream), redirect_stderr(stream):
+                    producer()
+                result = subprocess.CompletedProcess(command, 0)
             stream.flush()
             os.fsync(stream.fileno())
         unchanged = all(path.is_file() and digest(path) == identity['inputs'][str(path)]

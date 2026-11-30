@@ -412,9 +412,27 @@ Acceptance of a selected archive covers only its exported harnesses. Whole-archi
 digest, exact source provenance, loader compatibility and installed-input checks
 remain mandatory for either artifact.
 
-If a host replacement repeatedly interrupts raw payload extraction, retain the
-complete archive digest receipt and acquire that member with durable compressed
-checkpoints before resuming the same runner:
+The host and container installed-bundle runners automatically use compressed
+member checkpoints and retained-output stages for every executable, companion and
+runtime library they need. `payload-stages/` beside `raw-cache/` holds source-bound
+production receipts and retained files. Missing raw-cache outputs are restored
+without downloading or rebuilding. Existing raw-cache payloads are rehashed and
+adopted without another download. These production receipts never replace
+installed-test receipts: source, host ABI/loaded libraries, explicit install/save
+bindings, and zero required-input skips are still admitted by the runner.
+Keep the task directory on persistent host storage; an ephemeral target directory
+may contain disposable hardlinks, but must not contain the only retained bundle.
+
+Interrupted compressed acquisition resumes from its verified prefix on the next
+identical runner invocation. Completed outputs are retained using
+`acceptance-stage.py` with output retention enabled. Source, producer runtime,
+toolchain, entry hashes and the acquisition scripts bind each production stage.
+The public recovery controls are `python3 dev/scripts/test-bundle-payload-stage.py`
+and `python3 dev/scripts/test-host-bundle-runner.py`; the latter executes a real
+host child against `REDGUARD_DIR` when supplied.
+
+For standalone acquisition before invoking a runner, the same compressed-member
+helper remains available:
 
 ```sh
 python3 dev/scripts/resume-bundle-payload.py /absolute/host/bundle \

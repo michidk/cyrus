@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise baseline loader admission and direct child execution without Docker."""
+import builtins
 import importlib.util
 import os
 import hashlib
@@ -10,6 +11,7 @@ import zipfile
 import sys
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -204,21 +206,45 @@ int main(int argc, char **argv) {
             previous = Path.cwd()
             try:
                 os.chdir(repo)
-                with patch.object(sys,'argv',arguments), patch.object(host.bundle,'RemoteZip',side_effect=lambda *args: io.BytesIO(archive.read_bytes())):
+                def isolated_open(path, *args, **kwargs):
+                    if str(path) == '/tmp/cyrus-live.lock':
+                        path = root / 'synthetic-test.lock'
+                    return builtins.open(path, *args, **kwargs)
+                with patch.object(sys,'argv',arguments), \
+                     patch.object(host, 'open', side_effect=isolated_open, create=True), \
+                     patch.object(host.bundle,'RemoteZip',side_effect=lambda *args: io.BytesIO(archive.read_bytes())):
                     host.main()
                     with patch.object(host.bundle,'cache_payload',side_effect=AssertionError('accepted payload redownloaded')):
                         host.main()
+                    # A target/cache reset must preserve the source-bound payload
+                    # stage. A changed fixture requires real child execution again,
+                    # never reuse of the previous installed-test receipt.
+                    shutil.rmtree(task / 'raw-cache')
                     (original / 'SAVEGAME.SAV').write_bytes(b'changed original marker')
+                    import bundle_payload_stage
+                    with patch.object(bundle_payload_stage.resume, 'resume_member',
+                                      side_effect=AssertionError('completed producer rerun')):
+                        host.main()
+                    self.assertEqual(len(list((task / 'host-results').glob('*.json'))), 2)
+                    with patch.object(sys, 'argv', arguments + ['--tree', '0' * 40]):
+                        with self.assertRaisesRegex(ValueError, 'provenance'):
+                            host.main()
+                    with patch.object(host.platform, 'libc_ver', return_value=('glibc', '2.1')):
+                        with self.assertRaises(ValueError):
+                            host.main()
+                    self.assertEqual(len(list((task / 'host-results').glob('*.json'))), 2)
+                    (original / 'SAVEGAME.SAV').write_bytes(b'another original marker')
                     with patch.object(host.bundle,'cache_payload',side_effect=RuntimeError('changed original binding')):
                         with self.assertRaisesRegex(RuntimeError, 'changed original binding'):
                             host.main()
             finally:
                 os.chdir(previous)
             receipts=[p for p in (task/'host-results').glob('*.json')]
-            self.assertEqual(len(receipts),1)
+            self.assertEqual(len(receipts),2)
             record=json.loads(receipts[0].read_text())
             self.assertEqual(record['passed'],1)
             self.assertTrue(record['binding']['image'].startswith('host:sha256:'))
+            self.assertIn('bundle_payload_stage.py', record['binding']['runner'])
 
     def test_real_host_child_reads_bound_fixture_without_changing_it(self):
         with tempfile.TemporaryDirectory() as directory:

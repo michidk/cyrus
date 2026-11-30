@@ -173,7 +173,9 @@ def main():
             entries, projection = bundle.projection(manifest, test)
             fixed = dict(artifact=expected, manifest=manifest_hash, projection=projection,
                          runner={p.name: bundle.sha(p) for p in
-                                 [Path(__file__), Path(bundle.__file__), Path(test_bundle.__file__)]},
+                                 [Path(__file__), Path(bundle.__file__), Path(test_bundle.__file__)]
+                                 + [Path(__file__).with_name(name) for name in
+                                    ('bundle_payload_stage.py', 'acceptance-stage.py', 'resume-bundle-payload.py')]},
                          test=test, inputs=before, arguments=['--nocapture'])
             if retained_host(results, manifest, test, fixed):
                 print('retained host', test['target'], flush=True)
@@ -183,7 +185,8 @@ def main():
                 for entry in entries:
                     path = target / entry['path']
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    os.link(bundle.cache_payload(archive, entry, root / 'raw-cache'), path)
+                    os.link(bundle.cache_payload(archive, entry, root / 'raw-cache', identity=dict(
+                        artifact=expected, manifest=manifest_hash, producer=manifest['identity'])), path)
                 config, tmp = context / 'config', context / 'tmp'
                 config.mkdir(); tmp.mkdir()
                 view = fixture_view(context, install, saves)

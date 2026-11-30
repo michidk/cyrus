@@ -237,7 +237,10 @@ def projection(manifest, test):
     return selected, hashlib.sha256(encoded(selected)).hexdigest()
 
 
-def cache_payload(archive, entry, cache):
+def cache_payload(archive, entry, cache, *, identity=None):
+    if identity is not None:
+        import bundle_payload_stage
+        return bundle_payload_stage.acquire(archive, entry, cache, identity)
     key = entry['sha256']; raw = cache / key; receipt = cache / (key + '.json')
     if raw.is_file() and receipt.is_file():
         saved = json.loads(receipt.read_text()); stat = raw.stat()
@@ -398,6 +401,10 @@ def main():
     args = parser.parse_args(); root = args.directory.resolve()
     arguments = libtest_arguments(args.test_threads)
     runner_hash = sha(Path(__file__))
+    runner_identity = {path.name: sha(path) for path in
+                       [Path(__file__), Path(test_bundle.__file__)]
+                       + [Path(__file__).with_name(name) for name in
+                          ('bundle_payload_stage.py', 'acceptance-stage.py', 'resume-bundle-payload.py')]}
     expected = dict(json.loads((root / 'artifact-identity.json').read_text()), commit=args.commit, tree=args.tree)
     digest = json.loads((root / 'artifact-digest.json').read_text())
     image = runtime_image(root, args.image)
@@ -441,6 +448,7 @@ def main():
             fixture = default_fixture if selected_saves == saves else hashlib.sha256(encoded(
                 dict(group=fixture_hash(selected_saves), original_slot=default_fixture))).hexdigest()
             binding = dict(artifact=expected, manifest=manifest_hash, projection=projection_hash,
+                           runner=runner_identity,
                            image=image, test=test, install=str(install), install_identity=install_identity, fixture=fixture,
                            arguments=arguments, package_cwd=str(paths[test['package']]),
                            original_save_install=dict(root='/fixture-install', install=str(install), saves=str(selected_saves)))
@@ -456,7 +464,9 @@ def main():
             fresh.mkdir()
             try:
                 for entry in entries:
-                    cached = cache_payload(archive, entry, cache); destination = fresh / safe(entry['path'])
+                    cached = cache_payload(archive, entry, cache, identity=dict(
+                        artifact=expected, manifest=manifest_hash, producer=manifest['identity']))
+                    destination = fresh / safe(entry['path'])
                     destination.parent.mkdir(parents=True, exist_ok=True); os.link(cached, destination)
                 runs = root / 'runs'; runs.mkdir(exist_ok=True)
                 context = Path(tempfile.mkdtemp(prefix=test['sha256'][:12] + '-', dir=runs))
