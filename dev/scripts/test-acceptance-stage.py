@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Completion receipts survive resets without accepting interrupted work."""
+import errno
 import importlib.util
 import json
 import os
@@ -90,6 +91,90 @@ class AcceptanceStage(unittest.TestCase):
             stage.subprocess.run(command, check=True)
         self.assertEqual(self.receipt()['status'], 'accepted')
         self.assertEqual(self.count.read_text(), '1')
+
+    def test_retained_output_restores_after_target_loss_without_reexecuting(self):
+        self.assertEqual(stage.run(self.directory, self.command, [self.source],
+                                  ['CYRUS_STAGE_TEST'], [self.artifact], retain_outputs=True), 0)
+        self.artifact.unlink()
+        self.assertEqual(stage.run(self.directory, self.command, [self.source],
+                                  ['CYRUS_STAGE_TEST'], [self.artifact], retain_outputs=True), 0)
+        self.assertEqual(self.count.read_text(), '1')
+        self.assertEqual(self.artifact.read_text(), 'complete')
+
+    def test_public_retention_restores_executable_across_filesystems(self):
+        payload = '#!/bin/sh\nprintf restored\n'
+        command = self.command[:]
+        command[2] += f'; Path({str(self.artifact)!r}).write_text({payload!r}); Path({str(self.artifact)!r}).chmod(0o755)'
+        cli = [sys.executable, str(Path(stage.__file__)), str(self.directory),
+               '--input', str(self.source), '--output', str(self.artifact),
+               '--retain-outputs', '--command', *command]
+        stage.subprocess.run(cli, check=True)
+        self.artifact.unlink()
+        # Exercise the persistent-volume/ephemeral-target copy path on demand.
+        real_link = stage.os.link
+        def link(source, destination):
+            if Path(destination).name == 'payload':
+                raise OSError(errno.EXDEV, 'cross-device link')
+            return real_link(source, destination)
+        with patch.object(stage.os, 'link', side_effect=link):
+            self.assertEqual(stage.run(self.directory, command, [self.source], [],
+                                      [self.artifact], retain_outputs=True), 0)
+        self.assertEqual(self.count.read_text(), '1')
+        self.artifact.unlink()
+        stage.subprocess.run(cli, check=True)
+        self.assertEqual(self.count.read_text(), '1')
+        self.assertEqual(stage.subprocess.check_output([str(self.artifact)], text=True), 'restored')
+        self.assertEqual(self.artifact.stat().st_mode & 0o777, 0o755)
+
+    def test_missing_output_with_changed_source_or_corrupt_retention_reexecutes(self):
+        def run():
+            return stage.run(self.directory, self.command, [self.source], [],
+                             [self.artifact], retain_outputs=True)
+        run()
+        self.artifact.unlink()
+        self.source.write_text('changed source')
+        run()
+        self.assertEqual(self.count.read_text(), '2')
+        backup = next((self.directory / 'retained-outputs').iterdir())
+        backup.write_text('damaged')
+        self.artifact.unlink()
+        run()
+        self.assertEqual(self.count.read_text(), '3')
+        self.assertEqual(self.artifact.read_text(), 'complete')
+
+    def test_failed_retention_never_publishes_accepted_receipt_or_partial_payload(self):
+        def broken_copy(source, destination):
+            Path(destination).write_bytes(b'partial')
+            raise OSError('interrupted copy')
+        with patch.object(stage.os, 'link', side_effect=OSError(errno.EXDEV, 'cross-device')), \
+             patch.object(stage.shutil, 'copy2', side_effect=broken_copy):
+            with self.assertRaisesRegex(OSError, 'interrupted copy'):
+                stage.run(self.directory, self.command, [self.source], [],
+                          [self.artifact], retain_outputs=True)
+        self.assertEqual(self.receipt()['status'], 'running')
+        self.assertEqual(list((self.directory / 'retained-outputs').iterdir()), [])
+        self.assertEqual(self.artifact.read_text(), 'complete')
+
+    def test_source_change_during_retention_or_restore_cannot_pass(self):
+        real_publish = stage.publish_output
+        def publish(source, destination, checksum, mode, **kwargs):
+            real_publish(source, destination, checksum, mode, **kwargs)
+            self.source.write_text('changed during publication')
+        with patch.object(stage, 'publish_output', side_effect=publish):
+            self.assertNotEqual(stage.run(self.directory, self.command, [self.source], [],
+                                          [self.artifact], retain_outputs=True), 0)
+        self.assertEqual(self.receipt()['status'], 'rejected')
+        self.assertEqual(stage.run(self.directory, self.command, [self.source], [],
+                                   [self.artifact], retain_outputs=True), 0)
+        self.artifact.unlink()
+        self.source.write_text('source before restore')
+        # Bind a fresh accepted result, then change the source while restoring it.
+        stage.run(self.directory, self.command, [self.source], [], [self.artifact], retain_outputs=True)
+        self.artifact.unlink()
+        with patch.object(stage, 'publish_output', side_effect=publish):
+            self.assertNotEqual(stage.run(self.directory, self.command, [self.source], [],
+                                          [self.artifact], retain_outputs=True), 0)
+        self.assertNotEqual(self.receipt()['status'], 'accepted')
 
     def test_interrupted_child_leaves_running_receipt_for_retry(self):
         with patch.object(stage.subprocess, 'run', side_effect=OSError('reset')):

@@ -3582,6 +3582,24 @@ evidence of success. Keep these directories under ignored local state and includ
 toolchain configuration among the inputs. Run its controls with
 `python3 dev/scripts/test-acceptance-stage.py`.
 
+Add `--retain-outputs` to preserve explicitly declared generated files beside
+the stage receipt. This addresses a completed build whose files disappear with
+an ephemeral target directory. Missing outputs can then be restored without
+rerunning the command, but only with the same command, declared inputs and
+environment, an intact success log, and verified retained file hashes and modes.
+Existing changed outputs are not overwritten by restoration; they require the
+command to run again. Default receipt behavior is unchanged without this option.
+
+Retention uses hardlinks on the same filesystem and private streaming copies
+across filesystems. Each file is verified and published atomically before the
+success receipt. A failed or interrupted retention cannot publish completion.
+Choose only the executable/component outputs needed for the task, not whole
+profiles, dependencies, install trees or archives. Keep the stage directory on
+persistent host storage outside the install. Retained bytes are checked again
+before restoring, including executable permissions. Restoration transports a
+completed output; it does not authenticate hosted artifacts, transfer installed
+test acceptance to another runtime, or replace source/ABI/fixture admission.
+
 ### Recovering native compilation after a reset
 
 For a full native acceptance build, set `CYRUS_NATIVE_CHECKPOINT_DIR` to an ignored
