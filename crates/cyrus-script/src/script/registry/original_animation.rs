@@ -3,6 +3,87 @@ use super::*;
 use rgpre::import::savegame::{SaveModelAllocation, SaveObject};
 
 impl ScriptWorld {
+    /// Encode only current pending playback requests for generation-bound owners.
+    /// Each receiver must match its saved ordinary allocation and installed group
+    /// table. All framing, owners and native requests validate before any bytes
+    /// return. Other playback, pose and sound state remains unadmitted; this is
+    /// not complete SMOB or slot acceptance. No animation or sound executes.
+    pub fn encode_original_animation_requests(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<u8>> {
+        use rgpre::import::savegame::{SaveActorBinding, encode_save_objects};
+        let encode = || -> Result<Vec<u8>> {
+            let mut receivers = BTreeSet::new();
+            let mut owners = BTreeSet::new();
+            let mut staged = Vec::with_capacity(bindings.len());
+            for &(id, object) in bindings {
+                let capture = || -> Result<SaveObject> {
+                    let index = self.resolve(id)?;
+                    let actor = &self.actors[index];
+                    let runtime = actor
+                        .runtime_identifier
+                        .context("native runtime identity absent")?
+                        as u16;
+                    let object_id = match actor.source {
+                        ScriptActorSource::Player => -2,
+                        ScriptActorSource::AlternatePlayer => -3,
+                        ScriptActorSource::Map(ref placement)
+                            if !placement.object_type.has_separate_record() =>
+                        {
+                            i32::from(runtime)
+                        }
+                        _ => anyhow::bail!("native allocation has no ordinary playback owner"),
+                    };
+                    anyhow::ensure!(
+                        object.object_id == object_id && object.runtime_identifier() == runtime,
+                        "saved/native playback owner identity mismatch"
+                    );
+                    if let Some(error) = actor.failure() {
+                        anyhow::bail!("{error}");
+                    }
+                    let playback = &actor
+                        .animation
+                        .as_ref()
+                        .context("native playback absent")?
+                        .playback;
+                    let request = playback.export_original_request()?;
+                    let mut staged = object.clone();
+                    staged.replace_animation_request(
+                        SaveActorBinding {
+                            object_id,
+                            runtime_identifier: runtime,
+                        },
+                        request,
+                    )?;
+                    Ok(staged)
+                };
+                anyhow::ensure!(
+                    receivers.insert(id.index),
+                    "duplicate native playback receiver"
+                );
+                anyhow::ensure!(
+                    owners.insert(object.object_id),
+                    "duplicate saved playback owner"
+                );
+                staged.push(capture().with_context(|| {
+                    format!(
+                        "SMOB actor {} runtime {} animation request",
+                        object.object_id,
+                        object.runtime_identifier()
+                    )
+                })?);
+            }
+            Ok(encode_save_objects(&staged)?)
+        };
+        encode().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB animation request inverse",
+                self.world
+            )
+        })
+    }
+
     /// Restore a set of animation owners together without executing any commands.
     /// The host must reconstruct allocations from the matching installed world
     /// with preservation's `SaveModelAllocations::from_world`. Both pose pairs

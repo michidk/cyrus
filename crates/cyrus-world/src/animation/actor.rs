@@ -71,6 +71,7 @@ pub struct ActorAnimation {
     /// The record's pending-speed byte: the last request's modifier plus the speed byte of the group
     /// it selected (`anim.next_speed`). It outlives the pending request it came from.
     next_speed: u8,
+    next_speed_known: bool,
     frame_progress: u8,
     reverse: bool,
     failure: Option<String>,
@@ -94,6 +95,7 @@ pub struct ActorAnimationCheckpoint {
     current: Option<(AnimationGroup, FrameSequence)>,
     pending: Option<(AnimationGroup, u8)>,
     next_speed: u8,
+    next_speed_known: bool,
     frame_progress: u8,
     reverse: bool,
 }
@@ -112,6 +114,8 @@ pub struct ActorAnimationSnapshot {
     /// Absent in saves written before the byte was kept: derived from the pending request.
     #[serde(default)]
     next_speed: Option<u8>,
+    #[serde(default)]
+    next_speed_known: Option<bool>,
     frame_progress: u8,
     reverse: bool,
     failure: Option<String>,
@@ -208,6 +212,7 @@ impl ActorAnimation {
         self.current = current.map(|(group, sequence, _)| (group, sequence));
         self.pending = pending;
         self.next_speed = saved.next_speed;
+        self.next_speed_known = true;
         self.frame_progress = saved.real_frame;
         self.reverse = saved.rewind_flag == 1;
         self.last_rotation = saved.last_rotation;
@@ -220,7 +225,7 @@ impl ActorAnimation {
     /// This does not advance commands or dispatch sounds, and is distinct from collision rollback.
     pub fn snapshot(&self) -> ActorAnimationSnapshot {
         ActorAnimationSnapshot {
-            version: 3,
+            version: 4,
             context: self.context.clone(),
             groups: (*self.groups).clone(),
             default: self.default,
@@ -229,7 +234,8 @@ impl ActorAnimation {
                 .as_ref()
                 .map(|(group, sequence)| (*group, sequence.snapshot())),
             pending: self.pending,
-            next_speed: Some(self.next_speed),
+            next_speed: self.next_speed_known.then_some(self.next_speed),
+            next_speed_known: Some(self.next_speed_known),
             frame_progress: self.frame_progress,
             reverse: self.reverse,
             failure: self.failure.clone(),
@@ -250,7 +256,7 @@ impl ActorAnimation {
         let context = format!("world {} actor {actor} animation restore", data.world);
         let restore = || -> anyhow::Result<Self> {
             anyhow::ensure!(
-                snapshot.version == 3,
+                matches!(snapshot.version, 3 | 4),
                 "unsupported snapshot version {}",
                 snapshot.version
             );
@@ -285,6 +291,15 @@ impl ActorAnimation {
                 ));
             }
             animation.pending = snapshot.pending;
+            animation.next_speed_known = snapshot
+                .next_speed_known
+                .unwrap_or(snapshot.next_speed.is_some() || snapshot.pending.is_some());
+            anyhow::ensure!(
+                !animation.next_speed_known
+                    || snapshot.next_speed.is_some()
+                    || snapshot.pending.is_some(),
+                "retained pending speed claimed without a stored byte or derivable request"
+            );
             animation.next_speed = match (snapshot.next_speed, snapshot.pending) {
                 (Some(byte), _) => byte,
                 (None, Some((group, modifier))) => animation
@@ -312,6 +327,7 @@ impl ActorAnimation {
             current: self.current.clone(),
             pending: self.pending,
             next_speed: self.next_speed,
+            next_speed_known: self.next_speed_known,
             frame_progress: self.frame_progress,
             reverse: self.reverse,
         })
@@ -333,6 +349,7 @@ impl ActorAnimation {
         self.current = checkpoint.current.clone();
         self.pending = checkpoint.pending;
         self.next_speed = checkpoint.next_speed;
+        self.next_speed_known = checkpoint.next_speed_known;
         self.frame_progress = checkpoint.frame_progress;
         self.reverse = checkpoint.reverse;
         Ok(())
@@ -390,6 +407,7 @@ impl ActorAnimation {
             current: None,
             pending: None,
             next_speed: 0,
+            next_speed_known: true,
             frame_progress: 0,
             reverse: false,
             failure: None,
@@ -641,6 +659,34 @@ impl ActorAnimation {
             .is_some_and(|(_, sequence)| sequence.exit_reached())
     }
 
+    /// Capture the pending request without deriving a missing retained speed.
+    /// Legacy snapshots with no pending request and no stored speed cannot
+    /// represent the byte that outlived a previous request. They remain usable
+    /// natively but reject original export until an actual request or speed write.
+    /// No command, arbitration or sound runs here.
+    #[cfg(feature = "original-save-import")]
+    pub fn export_original_request(
+        &self,
+    ) -> anyhow::Result<rgpre::import::savegame::SaveAnimationRequest> {
+        self.check_failure()?;
+        anyhow::ensure!(
+            self.next_speed_known,
+            "{} original animation request: retained pending speed unavailable",
+            self.context
+        );
+        if let Some(group) = self.pending_group() {
+            anyhow::ensure!(
+                self.has_group(group),
+                "{} original pending group {group}: absent",
+                self.context
+            );
+        }
+        Ok(rgpre::import::savegame::SaveAnimationRequest {
+            next: i16::try_from(self.record_field(PlaybackField::Next)?)?,
+            next_speed: self.next_speed,
+        })
+    }
+
     /// The playback record field `field` as a script property reads it: the low byte or signed word,
     /// extended to the script integer. A group-less receiver has no sequence, pending request or
     /// retained bytes of its own, so the fields kept on them are explicit errors.
@@ -681,6 +727,7 @@ impl ActorAnimation {
             }
             PlaybackField::NextSpeed => {
                 self.next_speed = value as u8;
+                self.next_speed_known = true;
                 if let Some((group, _)) = self.pending {
                     let speed = self.group_speed(group).unwrap_or(0);
                     self.pending = Some((group, self.next_speed.wrapping_sub(speed)));
@@ -920,6 +967,7 @@ impl ActorAnimation {
         };
         // The request stores its modifier first and adds the selected group's own byte when one
         // was found, so a request that finds no group leaves just the modifier.
+        self.next_speed_known = true;
         self.next_speed = match self.pending {
             Some((group, _)) => modifier.wrapping_add(self.group_speed(group).unwrap_or(0)),
             None => modifier,

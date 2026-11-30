@@ -32,8 +32,10 @@ belongs to `cyrus-soup`, scripted hosts to `cyrus-script`, pose application to
   sidecars are ready. `WorldPreparationPending` marks in-flight work;
   `PreparationProgress` is loading-bar history only.
 - `ActorAnimationSnapshot` is an internal versioned format, not an original save
-  record. Restoring it executes no commands or sounds; the host validates actor
-  and world generation first. Bump the version when the layout changes.
+  record. Version four retains pending-speed availability; version three remains
+  readable, and an absent old speed without a pending request rejects original
+  export until a real request or speed write establishes it. Restoring it executes
+  no commands or sounds; the host validates actor and world generation first. Bump the version when the layout changes.
 - With `original-save-import`, `ActorAnimation::restore_original` binds the
   published save playback header to installed commands without executing them.
   A retained ShowFrame cursor restores the selected pose; unsupported cursors

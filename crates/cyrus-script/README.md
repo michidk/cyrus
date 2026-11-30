@@ -448,6 +448,18 @@ reference and packed-object admission remain separate requirements.
 
 ### Packed partial actor and execution inverses
 
+`ScriptWorld::encode_original_animation_requests` replaces only the current
+pending playback group and its independently retained speed byte. It binds each
+ordinary owner to the current native generation, requires installed pending-group
+membership and rejects missing playback or malformed packed storage before any
+output returns. Clearing a request retains the native speed byte. Legacy native
+snapshots missing both that byte and a derivable pending request reject export
+until an actual request or speed write establishes it. The selected
+group, command cursor, model/pose history, sound handle and other playback bytes
+remain preserved and unadmitted. This partial inverse uses exact stable
+preservation 0.20.22 and its atomic `SaveObject::replace_animation_request` API;
+it supplies no complete-slot or filesystem admission.
+
 `OriginalExecutionSet::encode_actor_spatial_models` combines admitted script
 execution with current native spatial histories and actual cached model bits,
 using preservation's `SaveObject::replace_spatial_model`. It requires the exact
