@@ -1120,6 +1120,55 @@ warnings from the renderer, the importer's per-section progress) are filtered ou
 set `RUST_LOG`, for example `RUST_LOG=rgpre=info`, to see them. The browser build
 logs to the browser console only.
 
+### Windows renderer comparison reports
+
+For a renderer bug, `dev/scripts/renderer-report.py` binds one short rendered
+START run to the selected release executable. It uses the existing startup and
+Bevy `AdapterInfo` log, public `state`, `set_fidelity` and
+`capture_gameplay_frame` commands. It adds no renderer logging and needs Python
+and the downloaded native package, without Docker or a source build. For example,
+from a source checkout in PowerShell:
+
+```powershell
+py -3 dev/scripts/renderer-report.py --binary C:\cyrus\cyrus.exe --install C:\Games\Redguard --config C:\cyrus-state --output C:\reports\default-modern --backend default
+py -3 dev/scripts/renderer-report.py --binary C:\cyrus\cyrus.exe --install C:\Games\Redguard --config C:\cyrus-state --output C:\reports\vulkan-modern --backend vulkan
+```
+
+Each command owns and stops one game process. Use a new output directory for
+every run and the same executable, install and config directory across comparisons.
+The driver starts every fidelity area in Modern for this diagnostic only;
+`settings.toml` and the game's Faithful defaults are unchanged. For each backend,
+repeat with `--faithful-area textures`, then with `--faithful-area lighting`, each
+in a new output directory. Each override changes only that area from the Modern
+baseline. The default backend run removes an inherited `WGPU_BACKEND`; the Vulkan
+run explicitly sets it. The report records the backend actually selected, which
+must be Vulkan when requested. Other inherited `WGPU_*` and Vulkan driver-file
+selectors are recorded for comparison.
+
+`report.json` records the executable SHA-256, release/platform/PID, selected
+adapter name/type/vendor/device, driver and driver version text, actual backend,
+launch command, config location and settings hash. It also retains full control
+states before and after the frame, including fidelity choices and camera, and
+the frame's own game-clock boundary. `settings.toml`, when present, is copied to
+the report directory; the existing daily game logs in `logs/`, process stderr
+and stdout in `process.log`, and `frame.png` have hashes in the report. The
+driver selects the file log, so adapter capture does not depend on Windows
+console attachment.
+Missing adapter evidence, a changed executable/settings file, a mismatched
+backend or a failed capture leaves `phase: failed` and diagnostic output.
+Existing report directories are never overwritten. The config and report must
+be outside the read-only install; reports remain local and may contain paths
+and game screenshots.
+
+The run stops after observed game-clock progress, normally 0.5 game seconds,
+with a whole-run deadline of 180 host seconds including preparation. Use
+`--timeout` for a different bounded preparation budget. A slow game clock is
+not evidence of a hang. A report records a diagnostic capture, not visual
+acceptance. Compare the retained scene, camera, game clock and screenshots;
+label which Windows runs show corruption. Software Vulkan success does not
+establish affected Windows GPU/DX12 acceptance. That hardware comparison remains
+required for #421, including the isolated Textures and Lighting controls.
+
 ## Driving the game from an agent
 
 The game listens on `127.0.0.1:7117` (`--control`, `CYRUS_CONTROL_ADDR`, or

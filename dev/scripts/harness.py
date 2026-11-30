@@ -1,5 +1,4 @@
 """Shared process coordination for bounded native and original test drivers."""
-import fcntl
 import json
 import socket
 from contextlib import contextmanager
@@ -16,6 +15,8 @@ def exclusive_lock(path):
     Existing lock-file contents survive contention and reuse. Contention raises
     BlockingIOError, matching flock's nonblocking exclusive acquisition.
     """
+    import fcntl
+
     with Path(path).open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield lock
