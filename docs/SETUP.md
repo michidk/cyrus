@@ -412,6 +412,25 @@ Acceptance of a selected archive covers only its exported harnesses. Whole-archi
 digest, exact source provenance, loader compatibility and installed-input checks
 remain mandatory for either artifact.
 
+If a host replacement repeatedly interrupts raw payload extraction, retain the
+complete archive digest receipt and acquire that member with durable compressed
+checkpoints before resuming the same runner:
+
+```sh
+python3 dev/scripts/resume-bundle-payload.py /absolute/host/bundle \
+  --commit <full-source-commit> --tree <full-source-tree> \
+  --sha256 <raw-payload-sha256-from-manifest>
+```
+
+The helper checks current immutable artifact metadata and source provenance,
+requires the completed archive digest, and binds each checkpoint to that source,
+manifest and member range. It verifies the retained compressed prefix before
+requesting the remaining ranges. Complete ZIP CRC, gzip decoding, raw size and
+SHA256 checks precede executable-cache admission. Interrupted or invalid payloads
+remain unadmitted. Resume the identical command after replacement; the existing
+host or container runner then consumes the admitted raw cache normally. This
+helper does not supply a test receipt or replace installed execution.
+
 Installed artifact acquisition uses `installed-bundle-runner.py`'s
 `github_api_json` for metadata and `refresh_artifact_url` for signed capability
 renewal. Both retry connection failures, timeouts and transient HTTP service
