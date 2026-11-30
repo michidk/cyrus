@@ -263,7 +263,7 @@ impl OriginalExecutionSet {
             );
             let spatial = world.export_original_actor_spatial(bindings)?;
             let supports = world.export_original_actor_supports(bindings)?;
-            let position_links = world.export_original_position_links(bindings)?;
+            let position_links = world.export_original_position_link_allocations(bindings)?;
             let initialized: Vec<_> = self
                 .admitted_objects
                 .iter()
@@ -295,9 +295,7 @@ impl OriginalExecutionSet {
                 let motion = world.export_original_actor_motion(*id, owner)?;
                 record.replace_motion(owner, motion)?;
                 record.replace_support(owner, support, &owners)?;
-                if let Some(position_link) = position_link {
-                    record.replace_position_link(owner, position_link, &owners)?;
-                }
+                record.replace_position_link_allocation(owner, position_link, &owners)?;
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier

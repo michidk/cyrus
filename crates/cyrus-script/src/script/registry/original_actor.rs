@@ -3,7 +3,7 @@ use super::*;
 use crate::script::ScriptControl;
 use rgpre::import::savegame::{
     SaveActorBinding, SaveActorController, SaveActorOwners, SaveActorSpatial, SaveObject,
-    SavePositionLink,
+    SavePositionLink, SavePositionLinkAllocation, SavePositionLinkCommand,
 };
 
 impl ScriptWorld {
@@ -169,13 +169,13 @@ impl ScriptWorld {
     }
 
     /// Capture current position-link state against the retained saved population.
-    /// Receiver and target handles bind to this generation. Allocation presence
-    /// must match retained storage; its unrepresented tail cannot be synthesized.
+    /// Receiver and target handles bind to this generation. Every allocation field,
+    /// including its independent command context, must be represented natively.
     /// Offsets and both cache histories come from native state without refresh.
-    pub fn export_original_position_links(
+    pub fn export_original_position_link_allocations(
         &self,
         bindings: &[(ScriptActorId, &SaveObject)],
-    ) -> Result<Vec<Option<SavePositionLink>>> {
+    ) -> Result<Vec<Option<SavePositionLinkAllocation>>> {
         let capture = || -> Result<_> {
             let mut native = std::collections::BTreeMap::new();
             let mut initialized = Vec::with_capacity(bindings.len());
@@ -199,13 +199,14 @@ impl ScriptWorld {
                 anyhow::ensure!(spatial.link.is_none() || spatial.detached_link_offset.is_none(),
                     "SMOB actor {}: ambiguous active/detached link allocation", object.object_id);
                 let offset = spatial.link.map(|link| link.offset).or(spatial.detached_link_offset);
-                let retained = object.position_link()?;
-                match (retained, offset) {
-                    (None, None) => {
+                object.position_link_allocation()?;
+                match offset {
+                    None => {
+                        anyhow::ensure!(spatial.link_command.is_none(), "SMOB actor {}: command context without position-link allocation", object.object_id);
                         anyhow::ensure!(spatial.linked_position().is_none(), "SMOB actor {}: link cache without allocation", object.object_id);
                         Ok(None)
                     }
-                    (Some(_), Some(offset)) => {
+                    Some(offset) => {
                         anyhow::ensure!(spatial.linked_position() == spatial.link.map(|_| spatial.link_cache),
                             "SMOB actor {}: contradictory position-link effective cache", object.object_id);
                         let owner = spatial.link.map(|link| {
@@ -214,14 +215,21 @@ impl ScriptWorld {
                             native.get(&index).copied().with_context(|| format!(
                                 "SMOB actor {}: position-link target has no retained saved owner", object.object_id))
                         }).transpose()?;
-                        Ok(Some(SavePositionLink {
-                            owner,
-                            offset_q8: offset,
-                            position_q8: spatial.link_cache,
-                            previous_position_q8: spatial.link_previous,
+                        let command = spatial.link_command.context("position-link native command context unavailable")?;
+                        Ok(Some(SavePositionLinkAllocation {
+                            link: SavePositionLink {
+                                owner,
+                                offset_q8: offset,
+                                position_q8: spatial.link_cache,
+                                previous_position_q8: spatial.link_previous,
+                            },
+                            command: SavePositionLinkCommand {
+                                invocation_words: [command.continuation, command.pause_ticks, command.continuation_direction,
+                                    u32::from(command.point_word) | u32::from(command.point_phase.byte()) << 16 | u32::from(command.point_counter) << 24],
+                                point_value: command.point_value,
+                            },
                         }))
                     }
-                    _ => anyhow::bail!("SMOB actor {}: changed position-link allocation unsupported", object.object_id),
                 }
             }).collect()
         };
@@ -231,6 +239,18 @@ impl ScriptWorld {
                 self.world
             )
         })
+    }
+
+    /// Project link values after validating the complete current allocation context.
+    pub fn export_original_position_links(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<SavePositionLink>>> {
+        Ok(self
+            .export_original_position_link_allocations(bindings)?
+            .into_iter()
+            .map(|state| state.map(|allocation| allocation.link))
+            .collect())
     }
 
     /// Capture current saved position-link owner identities for this generation.
@@ -573,7 +593,8 @@ impl ScriptWorld {
                     &actor.location_offsets,
                     &attributes,
                 )?;
-                if let Some(link) = object.position_link()? {
+                if let Some(allocation) = object.position_link_allocation()? {
+                    let link = allocation.link;
                     let owner = link
                         .owner
                         .map(|owner| {
@@ -583,6 +604,17 @@ impl ScriptWorld {
                         })
                         .transpose()?;
                     spatial.restore_original_position_link(link, owner);
+                    let [continuation, pause_ticks, continuation_direction, packed] =
+                        allocation.command.invocation_words;
+                    spatial.link_command = Some(super::super::NativeCommandState {
+                        continuation,
+                        pause_ticks,
+                        continuation_direction,
+                        point_value: allocation.command.point_value,
+                        point_word: packed as u16,
+                        point_phase: super::super::PointPhase::from_byte((packed >> 16) as u8),
+                        point_counter: (packed >> 24) as u8,
+                    });
                 }
                 let support = state
                     .references

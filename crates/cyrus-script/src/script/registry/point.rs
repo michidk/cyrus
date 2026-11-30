@@ -232,12 +232,13 @@ impl ScriptWorld {
                 .expect("admitted point control")
         }
         if control(self, index).navigation.destination == -1 {
-            control(self, index).point_command = super::super::PointCommandState {
-                value: 0,
-                word: 0,
-                phase: PointPhase::START,
-                counter: 0,
-            };
+            let spatial = self
+                .spatial
+                .as_mut()
+                .context("Wander spatial state not prepared")?
+                .actor_mut(index)?;
+            spatial.ensure_link_allocation();
+            spatial.link_command = Some(super::super::NativeCommandState::default());
             let candidate = super::super::navigation::wander_candidate(
                 home,
                 radius,
@@ -273,9 +274,15 @@ impl ScriptWorld {
                     if self.point_destination_arrived(index, node, tolerance, inputs)? {
                         true
                     } else {
-                        control(self, index)
-                            .point_command
-                            .load(&mut self.globals.native_command);
+                        let spatial = self
+                            .spatial
+                            .as_mut()
+                            .context("Wander spatial state not prepared")?
+                            .actor_mut(index)?;
+                        spatial.ensure_link_allocation();
+                        self.globals.native_command = spatial
+                            .link_command
+                            .context("Wander position-link command context unavailable")?;
                         let result = self.move_point_core(
                             id,
                             node,
@@ -286,7 +293,11 @@ impl ScriptWorld {
                         )?;
                         if result != 0 {
                             let shared = self.globals.native_command;
-                            control(self, index).point_command.save(&shared);
+                            self.spatial
+                                .as_mut()
+                                .unwrap()
+                                .actor_mut(index)?
+                                .link_command = Some(shared);
                         }
                         result == 0
                     }

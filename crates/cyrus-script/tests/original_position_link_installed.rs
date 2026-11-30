@@ -294,51 +294,80 @@ fn changed_position_link_state_binds_saved_owners_and_rejects_atomically() -> Re
         execution.encode_actor_spatial_models(&world, &bindings)? == packed,
         "reattach decode/import lost current link state"
     );
-    // Allocation creation cannot invent the unrepresented allocation tail.
-    let mut unsupported = detached.clone();
+    // Complete current allocation contexts are independent of all six task slots.
+    let mut created = reattached.clone();
     let absent_index = objects
         .iter()
         .position(|o| o.opaque_60.is_none())
         .context("authentic actor without allocation required")?;
-    unsupported[absent_index].opaque_60 = detached[link_index].opaque_60;
-    unsupported[absent_index].body[0x21..0x25].copy_from_slice(&1u32.to_le_bytes());
-    let unsupported_bindings: Vec<_> = bindings
+    let state = rgpre::import::savegame::SavePositionLinkAllocation {
+        link: rgpre::import::savegame::SavePositionLink {
+            owner: Some(objects[link_index].object_id),
+            offset_q8: [17, -29, 41],
+            position_q8: [53, -67, 79],
+            previous_position_q8: [-83, 97, -101],
+        },
+        command: rgpre::import::savegame::SavePositionLinkCommand {
+            invocation_words: [17, u32::MAX, 1 << 31, u32::MAX - 127],
+            point_value: u32::MAX - 29,
+        },
+    };
+    created[absent_index].replace_position_link_allocation(
+        initialized[absent_index],
+        Some(state),
+        &owners,
+    )?;
+    let created_bindings: Vec<_> = bindings
         .iter()
-        .zip(&unsupported)
-        .map(|((id, _), object)| (*id, object))
+        .zip(&created)
+        .map(|((id, _), record)| (*id, record))
         .collect();
-    world.restore_original_actor_states(&unsupported_bindings)?;
+    world.restore_original_actor_states(&created_bindings)?;
+    let contexts = world.export_original_position_link_allocations(&bindings)?;
     ensure!(
-        execution
-            .encode_actor_spatial_models(&world, &bindings)
-            .is_err(),
-        "new allocation with unrepresented tail accepted"
+        contexts[absent_index] == Some(state),
+        "native allocation command bits lost"
     );
-    let before_rejection = capture(&world)?;
+    let created_bytes = execution.encode_actor_spatial_models(&world, &bindings)?;
+    let imported = parse_save_objects(&created_bytes)?;
     ensure!(
-        execution
-            .encode_actor_spatial_models(&world, &bindings)
-            .is_err(),
-        "unsupported allocation accepted on retry"
+        imported == created,
+        "allocation creation changed unrelated bytes"
     );
-    ensure!(
-        capture(&world)? == before_rejection,
-        "failed export mutated native state"
-    );
-    let mut deleted = detached.clone();
-    deleted[link_index].opaque_60 = None;
-    deleted[link_index].body[0x21..0x25].copy_from_slice(&0u32.to_le_bytes());
-    let deleted_bindings: Vec<_> = bindings
+    let mut removed = created.clone();
+    removed[link_index].replace_position_link_allocation(initialized[link_index], None, &owners)?;
+    let removed_bindings: Vec<_> = bindings
         .iter()
-        .zip(&deleted)
-        .map(|((id, _), object)| (*id, object))
+        .zip(&removed)
+        .map(|((id, _), record)| (*id, record))
         .collect();
-    world.restore_original_actor_states(&deleted_bindings)?;
+    world.restore_original_actor_states(&removed_bindings)?;
     ensure!(
-        execution
-            .encode_actor_spatial_models(&world, &bindings)
+        world.export_original_position_link_allocations(&bindings)?[link_index].is_none(),
+        "removed allocation retained command storage"
+    );
+    ensure!(
+        parse_save_objects(&execution.encode_actor_spatial_models(&world, &bindings)?)? == removed,
+        "allocation removal changed unrelated bytes"
+    );
+    // Invalid complete framing rejects the entire native import before mutation.
+    let before = capture(&world)?;
+    let mut malformed = removed.clone();
+    malformed[absent_index].body[0x21..0x25].copy_from_slice(&2u32.to_le_bytes());
+    let malformed_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&malformed)
+        .map(|((id, _), record)| (*id, record))
+        .collect();
+    ensure!(
+        world
+            .restore_original_actor_states(&malformed_bindings)
             .is_err(),
-        "allocation deletion accepted"
+        "malformed allocation admitted"
+    );
+    ensure!(
+        capture(&world)? == before,
+        "failed complete allocation import mutated native state"
     );
     eprintln!(
         "world{} changed native position-link state {allocations} allocations / {} owners",

@@ -529,3 +529,13 @@ The owner-word writer was published in preservation 0.20.19 from upstream
 Replacing current represented allocation state requires exact stable preservation
 0.20.20, published from upstream
 [f1c234c](https://github.com/michidk/redguard-preservation/commit/f1c234cae626d5dcab58abf3e6dd68086e3945e9).
+
+Complete position-link allocations retain a separate native command context in
+spatial snapshots, including all four invocation words and the elapsed/point
+word. Original actor import and current-state export bind this context to the
+receiver generation. Complete packed replacement uses preservation 0.20.21 and
+encodes represented storage creation/removal without copying a retained tail.
+`UnOffset` continues to retain storage; serialization of absent storage does not
+introduce a gameplay deletion action. Missing command state remains unsupported.
+Wander loads/saves its allocation-owned command independently of the actor point
+fields and the six task slots. Complete-slot export remains guarded.

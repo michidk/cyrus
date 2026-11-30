@@ -70,6 +70,9 @@ pub struct ActorSpatial {
     /// Detached allocation retains its offset independently of an active owner.
     #[serde(default)]
     pub(super) detached_link_offset: Option<[i32; 3]>,
+    /// Independent native command context retained by this allocation.
+    #[serde(default)]
+    pub(super) link_command: Option<super::NativeCommandState>,
     /// The record's cached position, retained when it no longer names an owner.
     pub(super) link_cache: [i32; 3],
     /// The cached position before the latest refresh.
@@ -223,6 +226,7 @@ impl SpatialWorld {
                 linked_position: None,
                 link: None,
                 detached_link_offset: None,
+                link_command: None,
                 link_cache: [0; 3],
                 link_previous: [0; 3],
                 no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -338,6 +342,7 @@ impl SpatialWorld {
             linked_position: None,
             link: None,
             detached_link_offset: None,
+            link_command: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -406,6 +411,7 @@ impl SpatialWorld {
             linked_position: None,
             link: None,
             detached_link_offset: None,
+            link_command: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: actor.attributes()[Attribute::NoSlaveRot] != 0,
@@ -616,9 +622,20 @@ impl ActorSpatial {
         self.linked_position
     }
 
+    /// Allocate the complete zero-initialized record only when storage is absent.
+    pub(super) fn ensure_link_allocation(&mut self) {
+        if self.link.is_none() && self.detached_link_offset.is_none() {
+            self.detached_link_offset = Some([0; 3]);
+            self.link_cache = [0; 3];
+            self.link_previous = [0; 3];
+            self.link_command = Some(super::NativeCommandState::default());
+        }
+    }
+
     /// `Offset`: name the owner and the offset in its frame. The cached position stays as it was
     /// until the next refresh.
     pub(super) fn link_to(&mut self, owner: usize, offset: [i32; 3]) {
+        self.ensure_link_allocation();
         self.link = Some(PositionLink { owner, offset });
         self.detached_link_offset = None;
         self.linked_position = Some(self.link_cache);
@@ -1180,6 +1197,8 @@ struct SavedSpatialActor {
     #[serde(default)]
     detached_link_offset: Option<[i32; 3]>,
     #[serde(default)]
+    link_command: Option<super::NativeCommandState>,
+    #[serde(default)]
     link_cache: [i32; 3],
     #[serde(default)]
     link_previous: [i32; 3],
@@ -1203,6 +1222,7 @@ impl From<&ActorSpatial> for SavedSpatialActor {
             linked_position: actor.linked_position,
             link: actor.link,
             detached_link_offset: actor.detached_link_offset,
+            link_command: actor.link_command,
             link_cache: actor.link_cache,
             link_previous: actor.link_previous,
             no_slave_rotation: actor.no_slave_rotation,
@@ -1308,6 +1328,7 @@ impl SpatialWorld {
                 linked_position: saved.linked_position,
                 link: saved.link,
                 detached_link_offset: saved.detached_link_offset,
+                link_command: saved.link_command,
                 link_cache: saved.link_cache,
                 link_previous: saved.link_previous,
                 no_slave_rotation: saved.no_slave_rotation,
@@ -1464,6 +1485,7 @@ impl ActorSpatial {
             linked_position: None,
             link: None,
             detached_link_offset: None,
+            link_command: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: attributes[Attribute::NoSlaveRot] != 0,
@@ -1514,6 +1536,7 @@ mod tests {
             linked_position: None,
             link: None,
             detached_link_offset: None,
+            link_command: None,
             link_cache: [0; 3],
             link_previous: [0; 3],
             no_slave_rotation: false,
