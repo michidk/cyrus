@@ -3,6 +3,7 @@ use super::*;
 use crate::script::ScriptControl;
 use rgpre::import::savegame::{
     SaveActorBinding, SaveActorController, SaveActorOwners, SaveActorSpatial, SaveObject,
+    SavePositionLink,
 };
 
 impl ScriptWorld {
@@ -167,14 +168,14 @@ impl ScriptWorld {
         })
     }
 
-    /// Capture only position-link owners against the retained saved population.
-    /// All receiver and target handles bind to this generation. The retained link
-    /// allocation, offset and caches must be exact: this inverse neither invents
-    /// storage nor silently exports stale unencoded link state.
-    pub fn export_original_position_link_owners(
+    /// Capture current position-link state against the retained saved population.
+    /// Receiver and target handles bind to this generation. Allocation presence
+    /// must match retained storage; its unrepresented tail cannot be synthesized.
+    /// Offsets and both cache histories come from native state without refresh.
+    pub fn export_original_position_links(
         &self,
         bindings: &[(ScriptActorId, &SaveObject)],
-    ) -> Result<Vec<Option<i32>>> {
+    ) -> Result<Vec<Option<SavePositionLink>>> {
         let capture = || -> Result<_> {
             let mut native = std::collections::BTreeMap::new();
             let mut initialized = Vec::with_capacity(bindings.len());
@@ -204,19 +205,21 @@ impl ScriptWorld {
                         anyhow::ensure!(spatial.linked_position().is_none(), "SMOB actor {}: link cache without allocation", object.object_id);
                         Ok(None)
                     }
-                    (Some(retained), Some(offset)) => {
-                        anyhow::ensure!(retained.offset_q8 == offset
-                            && retained.position_q8 == spatial.link_cache
-                            && retained.previous_position_q8 == spatial.link_previous,
-                            "SMOB actor {}: changed position-link offset/cache unsupported", object.object_id);
+                    (Some(_), Some(offset)) => {
                         anyhow::ensure!(spatial.linked_position() == spatial.link.map(|_| spatial.link_cache),
                             "SMOB actor {}: contradictory position-link effective cache", object.object_id);
-                        spatial.link.map(|link| {
+                        let owner = spatial.link.map(|link| {
                             let target = self.id(link.owner)?;
                             let index = self.resolve(target)?;
                             native.get(&index).copied().with_context(|| format!(
                                 "SMOB actor {}: position-link target has no retained saved owner", object.object_id))
-                        }).transpose()
+                        }).transpose()?;
+                        Ok(Some(SavePositionLink {
+                            owner,
+                            offset_q8: offset,
+                            position_q8: spatial.link_cache,
+                            previous_position_q8: spatial.link_previous,
+                        }))
                     }
                     _ => anyhow::bail!("SMOB actor {}: changed position-link allocation unsupported", object.object_id),
                 }
@@ -224,10 +227,23 @@ impl ScriptWorld {
         };
         capture().with_context(|| {
             format!(
-                "world {} SAVEGAME.SAV SMOB position-link owner inverse",
+                "world {} SAVEGAME.SAV SMOB position-link state inverse",
                 self.world
             )
         })
+    }
+
+    /// Capture current saved position-link owner identities for this generation.
+    /// The complete represented link state validates before projecting owners.
+    pub fn export_original_position_link_owners(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<i32>>> {
+        Ok(self
+            .export_original_position_links(bindings)?
+            .into_iter()
+            .map(|link| link.and_then(|state| state.owner))
+            .collect())
     }
 
     /// Export the actual cached embedded SMOB model transform without refreshing it.
@@ -294,7 +310,7 @@ impl ScriptWorld {
         &self,
         bindings: &[(ScriptActorId, &SaveObject)],
     ) -> Result<Vec<(SaveActorBinding, SaveActorSpatial)>> {
-        self.export_original_position_link_owners(bindings)?;
+        self.export_original_position_links(bindings)?;
         let mut seen = BTreeSet::new();
         let mut saved_owners = BTreeSet::new();
         let mut output = Vec::with_capacity(bindings.len());

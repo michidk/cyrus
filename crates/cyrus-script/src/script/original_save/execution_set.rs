@@ -263,7 +263,7 @@ impl OriginalExecutionSet {
             );
             let spatial = world.export_original_actor_spatial(bindings)?;
             let supports = world.export_original_actor_supports(bindings)?;
-            let link_owners = world.export_original_position_link_owners(bindings)?;
+            let position_links = world.export_original_position_links(bindings)?;
             let initialized: Vec<_> = self
                 .admitted_objects
                 .iter()
@@ -277,12 +277,12 @@ impl OriginalExecutionSet {
                 &initialized,
             )?;
             let mut staged = Vec::with_capacity(bindings.len());
-            for (((((id, object), (owner, spatial)), admitted), support), link_owner) in bindings
+            for (((((id, object), (owner, spatial)), admitted), support), position_link) in bindings
                 .iter()
                 .zip(spatial)
                 .zip(&self.admitted_objects)
                 .zip(supports)
-                .zip(link_owners)
+                .zip(position_links)
             {
                 let model = world.export_original_actor_model_transform(*id, owner)?;
                 let script_control = world.export_original_actor_script_control(*id, owner)?;
@@ -295,8 +295,8 @@ impl OriginalExecutionSet {
                 let motion = world.export_original_actor_motion(*id, owner)?;
                 record.replace_motion(owner, motion)?;
                 record.replace_support(owner, support, &owners)?;
-                if record.position_link()?.is_some() {
-                    record.replace_position_link_owner(owner, link_owner, &owners)?;
+                if let Some(position_link) = position_link {
+                    record.replace_position_link(owner, position_link, &owners)?;
                 }
                 if let Some(execution) = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id

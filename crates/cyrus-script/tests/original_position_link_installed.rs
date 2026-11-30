@@ -1,4 +1,4 @@
-//! Current position-link identity capture preserves independently retained caches.
+//! Current position-link state preserves allocation tails and independent histories.
 #![cfg(feature = "original-save-import")]
 use anyhow::{Context, Result, ensure};
 #[path = "support/packed_execution.rs"]
@@ -7,7 +7,7 @@ use cyrus_script::script::{ScriptActorSource, ScriptWorld};
 use rgpre::import::savegame::{load_save_slot, parse_save_objects};
 
 #[test]
-fn changed_position_link_references_bind_saved_owners_and_reject_atomically() -> Result<()> {
+fn changed_position_link_state_binds_saved_owners_and_rejects_atomically() -> Result<()> {
     let Some(path) = std::env::var_os("CYRUS_ORIGINAL_SAVE") else {
         eprintln!("skipped: no original save supplied with CYRUS_ORIGINAL_SAVE");
         return Ok(());
@@ -104,7 +104,31 @@ fn changed_position_link_references_bind_saved_owners_and_reject_atomically() ->
                 Some(object.object_id) != link.owner && object.object_id != record.object_id
             })
             .context("distinct position-link owner required")?;
-        record.replace_position_link_owner(initialized[index], Some(target.object_id), &owners)?;
+        let state = rgpre::import::savegame::SavePositionLink {
+            owner: Some(target.object_id),
+            offset_q8: link.offset_q8.map(|word| word.wrapping_add(257)),
+            position_q8: link.position_q8.map(|word| word.wrapping_sub(31)),
+            previous_position_q8: link.previous_position_q8.map(|word| word.wrapping_add(17)),
+        };
+        record.replace_position_link(initialized[index], state, &owners)?;
+        let mut expected = objects[index].clone();
+        for (bytes, value) in expected.opaque_60.as_mut().unwrap()[..40]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(
+                std::iter::once(target.object_id)
+                    .chain(state.offset_q8)
+                    .chain(state.position_q8)
+                    .chain(state.previous_position_q8),
+            )
+        {
+            bytes.copy_from_slice(&value.to_le_bytes());
+        }
+        ensure!(
+            *record == expected,
+            "position-link replacement changed unrelated bytes"
+        );
         allocations += 1;
     }
     ensure!(
@@ -119,13 +143,10 @@ fn changed_position_link_references_bind_saved_owners_and_reject_atomically() ->
     world.restore_original_actor_states(&changed_bindings)?;
     let expected: Vec<_> = changed
         .iter()
-        .map(|o| {
-            o.actor_state()
-                .map(|state| state.references.position_link_owner)
-        })
+        .map(|o| o.position_link())
         .collect::<std::result::Result<_, _>>()?;
     ensure!(
-        world.export_original_position_link_owners(&bindings)? == expected,
+        world.export_original_position_links(&bindings)? == expected,
         "native current link identities lost"
     );
     let capture = |world: &ScriptWorld| -> Result<Vec<_>> {
@@ -212,7 +233,7 @@ fn changed_position_link_references_bind_saved_owners_and_reject_atomically() ->
         .collect();
     world.restore_original_actor_states(&decoded_bindings)?;
     ensure!(
-        world.export_original_position_link_owners(&bindings)? == expected,
+        world.export_original_position_links(&bindings)? == expected,
         "decode/import lost current identity"
     );
     // Detached records retain their actual offset and both cache histories.
@@ -239,9 +260,48 @@ fn changed_position_link_references_bind_saved_owners_and_reject_atomically() ->
         parse_save_objects(&execution.encode_actor_spatial_models(&world, &bindings)?)? == detached,
         "null transition changed unrelated complete record"
     );
+    // Reattach a retained detached allocation with a new offset and independent histories.
+    let mut reattached = detached.clone();
+    for (index, record) in reattached.iter_mut().enumerate() {
+        if let Some(mut state) = record.position_link()? {
+            state.owner = changed[index].position_link()?.unwrap().owner;
+            state.offset_q8 = state.offset_q8.map(|word| word.wrapping_sub(513));
+            state.position_q8 = state.position_q8.map(|word| word.wrapping_add(67));
+            state.previous_position_q8 =
+                state.previous_position_q8.map(|word| word.wrapping_sub(79));
+            record.replace_position_link(initialized[index], state, &owners)?;
+        }
+    }
+    let reattached_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&reattached)
+        .map(|((id, _), object)| (*id, object))
+        .collect();
+    world.restore_original_actor_states(&reattached_bindings)?;
+    let packed = execution.encode_actor_spatial_models(&world, &bindings)?;
+    let reimported = parse_save_objects(&packed)?;
+    ensure!(
+        reimported == reattached,
+        "reattach changed unrelated record bytes"
+    );
+    let reimported_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&reimported)
+        .map(|((id, _), object)| (*id, object))
+        .collect();
+    world.restore_original_actor_states(&reimported_bindings)?;
+    ensure!(
+        execution.encode_actor_spatial_models(&world, &bindings)? == packed,
+        "reattach decode/import lost current link state"
+    );
+    // Allocation creation cannot invent the unrepresented allocation tail.
     let mut unsupported = detached.clone();
-    unsupported[link_index].opaque_60.as_mut().unwrap()[4..8]
-        .copy_from_slice(&i32::MIN.to_le_bytes());
+    let absent_index = objects
+        .iter()
+        .position(|o| o.opaque_60.is_none())
+        .context("authentic actor without allocation required")?;
+    unsupported[absent_index].opaque_60 = detached[link_index].opaque_60;
+    unsupported[absent_index].body[0x21..0x25].copy_from_slice(&1u32.to_le_bytes());
     let unsupported_bindings: Vec<_> = bindings
         .iter()
         .zip(&unsupported)
@@ -252,10 +312,36 @@ fn changed_position_link_references_bind_saved_owners_and_reject_atomically() ->
         execution
             .encode_actor_spatial_models(&world, &bindings)
             .is_err(),
-        "changed unencoded offset accepted"
+        "new allocation with unrepresented tail accepted"
+    );
+    let before_rejection = capture(&world)?;
+    ensure!(
+        execution
+            .encode_actor_spatial_models(&world, &bindings)
+            .is_err(),
+        "unsupported allocation accepted on retry"
+    );
+    ensure!(
+        capture(&world)? == before_rejection,
+        "failed export mutated native state"
+    );
+    let mut deleted = detached.clone();
+    deleted[link_index].opaque_60 = None;
+    deleted[link_index].body[0x21..0x25].copy_from_slice(&0u32.to_le_bytes());
+    let deleted_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&deleted)
+        .map(|((id, _), object)| (*id, object))
+        .collect();
+    world.restore_original_actor_states(&deleted_bindings)?;
+    ensure!(
+        execution
+            .encode_actor_spatial_models(&world, &bindings)
+            .is_err(),
+        "allocation deletion accepted"
     );
     eprintln!(
-        "world{} changed native position-link references {allocations} allocations / {} owners",
+        "world{} changed native position-link state {allocations} allocations / {} owners",
         entry.index,
         decoded.len()
     );

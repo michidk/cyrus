@@ -513,13 +513,19 @@ The support replacement requires exact stable preservation 0.20.18, published
 from upstream [d491cb2](https://github.com/michidk/redguard-preservation/commit/d491cb20e753d1864845cbedaeb1323459de3c3c).
 `JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
 
-The position-link owner inverse captures generation-bound native actors against
-retained saved/runtime identities. It changes only an existing allocation's owner
-word; its offset, current and previous caches and all remaining bytes must match
-the retained record. Dynamic allocation changes and changed unencoded link state
-reject. Native detachment retains allocation and offset independently of the
-active owner, including across native snapshots. Parent/family, rope and other
-residual guards remain separate requirements.
+The position-link inverse captures generation-bound current owners, offsets and
+both independent cache histories against retained saved/runtime identities.
+`ScriptWorld::export_original_position_links` validates allocation presence and
+ownership before `OriginalExecutionSet::encode_actor_spatial_models` writes these
+values atomically. Detachment retains the allocation and offset across native
+snapshots. All unrepresented allocation bytes and unrelated record state remain
+exact. Creating or deleting storage rejects because native state does not
+represent the complete allocation tail. Parent/family, rope, other residual and
+complete-slot guards remain separate requirements.
 
-Position-link owner replacement requires exact stable preservation 0.20.19,
-published from upstream [80fc86e](https://github.com/michidk/redguard-preservation/commit/80fc86e233a63afe1f8d9227c6232c803ff84332).
+The owner-word writer was published in preservation 0.20.19 from upstream
+[80fc86e](https://github.com/michidk/redguard-preservation/commit/80fc86e233a63afe1f8d9227c6232c803ff84332).
+
+Replacing current represented allocation state requires exact stable preservation
+0.20.20, published from upstream
+[f1c234c](https://github.com/michidk/redguard-preservation/commit/f1c234cae626d5dcab58abf3e6dd68086e3945e9).
