@@ -3,9 +3,269 @@ use super::*;
 use crate::script::ScriptControl;
 use rgpre::import::savegame::{
     SaveActorBinding, SaveActorController, SaveActorOwners, SaveActorSpatial, SaveObject,
+    SavePositionLink, SavePositionLinkAllocation, SavePositionLinkCommand,
 };
 
 impl ScriptWorld {
+    fn original_actor_controller(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<&ActorControlState> {
+        let index = self.resolve(id)?;
+        let actor = &self.actors[index];
+        let runtime = actor
+            .runtime_identifier
+            .context("native runtime identity absent")? as u16;
+        let object_id = match &actor.source {
+            ScriptActorSource::Player => -2,
+            ScriptActorSource::AlternatePlayer => -3,
+            ScriptActorSource::Camera => 2,
+            ScriptActorSource::Map(placement) if !placement.object_type.has_separate_record() => {
+                i32::from(runtime)
+            }
+            _ => anyhow::bail!("native allocation has no ordinary SMOB controller owner"),
+        };
+        anyhow::ensure!(
+            expected.object_id == object_id && expected.runtime_identifier == runtime,
+            "controller owner/runtime identity mismatch"
+        );
+        actor.control.as_ref().context("native controller absent")
+    }
+
+    /// Capture the receiver script-control byte without normalizing its complete mask.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_script_control(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<ScriptControl> {
+        self.original_actor_controller(id, expected)
+            .map(|control| control.script_control)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} script-control inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
+    }
+
+    /// Capture the unsigned receiver rope-grab cooldown without advancing it.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_rope_wait(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<u8> {
+        self.original_actor_controller(id, expected)
+            .map(|control| control.rope_wait)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} rope-wait inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
+    }
+
+    /// Capture the signed receiver heading-change word without refreshing the model.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_heading_change(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<i16> {
+        self.original_actor_controller(id, expected)
+            .map(|control| control.yangle_change)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} heading-change inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
+    }
+
+    /// Capture the three retained signed motion words without moving the actor.
+    /// Their roles depend on motion state; no unit conversion or pose derivation occurs.
+    /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
+    /// identities and missing native controllers. No script or update executes.
+    /// This admits no other controller field or complete original slot.
+    pub fn export_original_actor_motion(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<[i32; 3]> {
+        self.original_actor_controller(id, expected)
+            .map(|control| control.motion_vector)
+            .with_context(|| {
+                format!(
+                    "world {} SAVEGAME.SAV SMOB actor {} runtime {} motion inverse",
+                    self.world, expected.object_id, expected.runtime_identifier
+                )
+            })
+    }
+
+    /// Capture current supporting actors as saved SMOB identities.
+    /// The complete retained population binds ordinary saved/runtime owners to
+    /// this generation. Foreign, duplicate or stale references reject before output.
+    /// Static placement support has no actor identity; other references remain separate.
+    pub fn export_original_actor_supports(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<i32>>> {
+        let capture = || -> Result<_> {
+            let mut native = std::collections::BTreeMap::new();
+            let mut initialized = Vec::with_capacity(bindings.len());
+            let mut objects = Vec::with_capacity(bindings.len());
+            for &(id, object) in bindings {
+                let owner = SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                };
+                self.original_actor_controller(id, owner)?;
+                anyhow::ensure!(
+                    native.insert(self.resolve(id)?, owner.object_id).is_none(),
+                    "duplicate native support owner"
+                );
+                initialized.push(owner);
+                objects.push(object.clone());
+            }
+            SaveActorOwners::bind(&objects, &initialized)?;
+            bindings
+                .iter()
+                .map(|(id, object)| {
+                    let support = self.model_support(*id)?;
+                    anyhow::ensure!(
+                        support.actor.is_none() || support.static_placement.is_none(),
+                        "SMOB actor {}: ambiguous actor/static support",
+                        object.object_id
+                    );
+                    support
+                        .actor
+                        .map(|target| {
+                            let index = self.resolve(target)?;
+                            native.get(&index).copied().with_context(|| {
+                                format!(
+                                    "SMOB actor {}: supporting actor has no retained saved owner",
+                                    object.object_id
+                                )
+                            })
+                        })
+                        .transpose()
+                })
+                .collect()
+        };
+        capture().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB support-reference inverse",
+                self.world
+            )
+        })
+    }
+
+    /// Capture current position-link state against the retained saved population.
+    /// Receiver and target handles bind to this generation. Every allocation field,
+    /// including its independent command context, must be represented natively.
+    /// Offsets and both cache histories come from native state without refresh.
+    pub fn export_original_position_link_allocations(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<SavePositionLinkAllocation>>> {
+        let capture = || -> Result<_> {
+            let mut native = std::collections::BTreeMap::new();
+            let mut initialized = Vec::with_capacity(bindings.len());
+            let mut objects = Vec::with_capacity(bindings.len());
+            for &(id, object) in bindings {
+                let owner = SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                };
+                self.original_actor_controller(id, owner)?;
+                anyhow::ensure!(
+                    native.insert(self.resolve(id)?, owner.object_id).is_none(),
+                    "duplicate native position-link owner"
+                );
+                initialized.push(owner);
+                objects.push(object.clone());
+            }
+            SaveActorOwners::bind(&objects, &initialized)?;
+            bindings.iter().map(|(id, object)| {
+                let spatial = self.spatial(*id)?;
+                anyhow::ensure!(spatial.link.is_none() || spatial.detached_link_offset.is_none(),
+                    "SMOB actor {}: ambiguous active/detached link allocation", object.object_id);
+                let offset = spatial.link.map(|link| link.offset).or(spatial.detached_link_offset);
+                object.position_link_allocation()?;
+                match offset {
+                    None => {
+                        anyhow::ensure!(spatial.link_command.is_none(), "SMOB actor {}: command context without position-link allocation", object.object_id);
+                        anyhow::ensure!(spatial.linked_position().is_none(), "SMOB actor {}: link cache without allocation", object.object_id);
+                        Ok(None)
+                    }
+                    Some(offset) => {
+                        anyhow::ensure!(spatial.linked_position() == spatial.link.map(|_| spatial.link_cache),
+                            "SMOB actor {}: contradictory position-link effective cache", object.object_id);
+                        let owner = spatial.link.map(|link| {
+                            let target = self.id(link.owner)?;
+                            let index = self.resolve(target)?;
+                            native.get(&index).copied().with_context(|| format!(
+                                "SMOB actor {}: position-link target has no retained saved owner", object.object_id))
+                        }).transpose()?;
+                        let command = spatial.link_command.context("position-link native command context unavailable")?;
+                        Ok(Some(SavePositionLinkAllocation {
+                            link: SavePositionLink {
+                                owner,
+                                offset_q8: offset,
+                                position_q8: spatial.link_cache,
+                                previous_position_q8: spatial.link_previous,
+                            },
+                            command: SavePositionLinkCommand {
+                                invocation_words: [command.continuation, command.pause_ticks, command.continuation_direction,
+                                    u32::from(command.point_word) | u32::from(command.point_phase.byte()) << 16 | u32::from(command.point_counter) << 24],
+                                point_value: command.point_value,
+                            },
+                        }))
+                    }
+                }
+            }).collect()
+        };
+        capture().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB position-link state inverse",
+                self.world
+            )
+        })
+    }
+
+    /// Project link values after validating the complete current allocation context.
+    pub fn export_original_position_links(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<SavePositionLink>>> {
+        Ok(self
+            .export_original_position_link_allocations(bindings)?
+            .into_iter()
+            .map(|state| state.map(|allocation| allocation.link))
+            .collect())
+    }
+
+    /// Capture current saved position-link owner identities for this generation.
+    /// The complete represented link state validates before projecting owners.
+    pub fn export_original_position_link_owners(
+        &self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<Option<i32>>> {
+        Ok(self
+            .export_original_position_links(bindings)?
+            .into_iter()
+            .map(|link| link.and_then(|state| state.owner))
+            .collect())
+    }
+
     /// Export the actual cached embedded SMOB model transform without refreshing it.
     /// The retained ordinary owner must identify this generation's native receiver.
     /// Missing/nonfinite caches reject; logical angles never synthesize a matrix.
@@ -70,6 +330,7 @@ impl ScriptWorld {
         &self,
         bindings: &[(ScriptActorId, &SaveObject)],
     ) -> Result<Vec<(SaveActorBinding, SaveActorSpatial)>> {
+        self.export_original_position_links(bindings)?;
         let mut seen = BTreeSet::new();
         let mut saved_owners = BTreeSet::new();
         let mut output = Vec::with_capacity(bindings.len());
@@ -109,9 +370,7 @@ impl ScriptWorld {
                 );
                 let spatial = self.spatial(id)?;
                 anyhow::ensure!(
-                    spatial.parent.is_none()
-                        && spatial.link.is_none()
-                        && spatial.linked_position().is_none(),
+                    spatial.parent.is_none(),
                     "attached spatial ownership unsupported"
                 );
                 let control = actor.control.as_ref().context("native controller absent")?;
@@ -334,7 +593,8 @@ impl ScriptWorld {
                     &actor.location_offsets,
                     &attributes,
                 )?;
-                if let Some(link) = object.position_link()? {
+                if let Some(allocation) = object.position_link_allocation()? {
+                    let link = allocation.link;
                     let owner = link
                         .owner
                         .map(|owner| {
@@ -344,6 +604,17 @@ impl ScriptWorld {
                         })
                         .transpose()?;
                     spatial.restore_original_position_link(link, owner);
+                    let [continuation, pause_ticks, continuation_direction, packed] =
+                        allocation.command.invocation_words;
+                    spatial.link_command = Some(super::super::NativeCommandState {
+                        continuation,
+                        pause_ticks,
+                        continuation_direction,
+                        point_value: allocation.command.point_value,
+                        point_word: packed as u16,
+                        point_phase: super::super::PointPhase::from_byte((packed >> 16) as u8),
+                        point_counter: (packed >> 24) as u8,
+                    });
                 }
                 let support = state
                     .references

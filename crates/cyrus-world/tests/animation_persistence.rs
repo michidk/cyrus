@@ -510,3 +510,68 @@ fn the_pending_speed_byte_outlives_its_request_and_follows_the_written_pending_g
     actor.set_record_field(NextSpeed, 200).unwrap();
     assert_eq!(actor.record_field(NextSpeed).unwrap(), 200);
 }
+
+#[cfg(feature = "original-save-import")]
+#[test]
+fn legacy_missing_pending_speed_stays_unavailable_until_a_real_write() {
+    let data = sound_asset();
+    let actor = ActorAnimation::from_asset(&data, "ACTOR", AnimationGroup::PANIC).unwrap();
+    assert_eq!(actor.export_original_request().unwrap().next_speed, 0);
+    let mut legacy = serde_json::to_value(actor.snapshot()).unwrap();
+    legacy["version"] = json!(3);
+    legacy.as_object_mut().unwrap().remove("next_speed");
+    legacy.as_object_mut().unwrap().remove("next_speed_known");
+    let mut restored =
+        ActorAnimation::from_snapshot(&data, "ACTOR", serde_json::from_value(legacy).unwrap())
+            .unwrap();
+    assert!(restored.export_original_request().is_err());
+    let checkpoint = restored.checkpoint().unwrap();
+    restored.set_record_field(PlaybackField::Next, 7).unwrap();
+    // Naming a request does not recover a byte missing from the old snapshot.
+    assert!(restored.export_original_request().is_err());
+    restored = resume(&data, &restored);
+    assert!(restored.export_original_request().is_err());
+    restored
+        .set_record_field(PlaybackField::NextSpeed, 200)
+        .unwrap();
+    let request = restored.export_original_request().unwrap();
+    assert_eq!((request.next, request.next_speed), (7, 200));
+    restored.restore_checkpoint(&checkpoint).unwrap();
+    assert!(restored.export_original_request().is_err());
+    restored
+        .request(AnimationGroup::from_index(8), 2, 0)
+        .unwrap();
+    let request = restored.export_original_request().unwrap();
+    assert_eq!((request.next, request.next_speed), (-1, 3));
+    assert_eq!(
+        resume(&data, &restored).export_original_request().unwrap(),
+        request
+    );
+}
+
+#[cfg(feature = "original-save-import")]
+#[test]
+fn legacy_pending_modifier_recovers_exact_speed_but_false_availability_claim_rejects() {
+    let data = sound_asset();
+    let actor = ActorAnimation::from_asset(&data, "ACTOR", AnimationGroup::PANIC).unwrap();
+    let mut legacy = serde_json::to_value(actor.snapshot()).unwrap();
+    legacy["version"] = json!(3);
+    legacy.as_object_mut().unwrap().remove("next_speed");
+    legacy.as_object_mut().unwrap().remove("next_speed_known");
+    legacy["pending"] = json!([8, 2]);
+    let restored = ActorAnimation::from_snapshot(
+        &data,
+        "ACTOR",
+        serde_json::from_value(legacy.clone()).unwrap(),
+    )
+    .unwrap();
+    let request = restored.export_original_request().unwrap();
+    assert_eq!((request.next, request.next_speed), (8, 3));
+    legacy["version"] = json!(4);
+    legacy["pending"] = json!(null);
+    legacy["next_speed_known"] = json!(true);
+    assert!(
+        ActorAnimation::from_snapshot(&data, "ACTOR", serde_json::from_value(legacy).unwrap())
+            .is_err()
+    );
+}

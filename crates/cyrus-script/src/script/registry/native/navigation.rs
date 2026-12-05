@@ -98,12 +98,23 @@ impl GameHost<'_, '_, '_, '_> {
                 .inputs
                 .frame_scale
                 .context("Wander requires frame_scale")?;
+            let reset_command = self.registry.actors[self.index]
+                .control
+                .as_ref()
+                .context("Wander control unavailable")?
+                .navigation
+                .destination
+                == -1;
             let spatial = self
                 .registry
                 .spatial
                 .as_mut()
                 .context("Wander spatial state not prepared")?
                 .actor_mut(self.index)?;
+            if reset_command {
+                spatial.ensure_link_allocation();
+                spatial.link_command = Some(crate::script::NativeCommandState::default());
+            }
             let random = self
                 .random
                 .as_deref_mut()

@@ -1,6 +1,8 @@
 //! Typed native actor restoration against an explicitly supplied original save.
 #![cfg(feature = "original-save-import")]
 use anyhow::{Context, Result, ensure};
+#[path = "support/packed_execution.rs"]
+mod packed_execution;
 use cyrus_script::script::{ScriptActorSource, ScriptWorld};
 use rgpre::import::savegame::{load_save_slot, parse_save_objects};
 
@@ -239,6 +241,255 @@ fn retained_actor_population_restores_without_callbacks() -> Result<()> {
     ensure!(
         before == after,
         "failed spatial export mutated native histories"
+    );
+    // The packed writer joins native pose/cache values with the immutable execution
+    // admission; retained controller/reference/opaque state is not regenerated.
+    let codes = rgpre::import::savegame::parse_save_code_owners(
+        &slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMCO")
+            .context("SMCO absent")?
+            .data,
+    )?;
+    let locals = rgpre::import::savegame::parse_save_script_locals(
+        &slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SVRG")
+            .context("SVRG absent")?
+            .data,
+    )?;
+    let execution = packed_execution::admit(&scripts, &objects, &codes, &locals)?;
+    let changed_execution =
+        packed_execution::admit_with_change(&scripts, &objects, &codes, &locals, true)?;
+    let execution_bytes = changed_execution.encode_actor_spatial_models(&world, &bindings)?;
+    let execution_records = parse_save_objects(&execution_bytes)?;
+    let imported_execution =
+        packed_execution::admit(&scripts, &execution_records, &codes, &locals)?;
+    ensure!(
+        imported_execution.actors().len() == changed_execution.actors().len(),
+        "packed execution import census differs"
+    );
+    for (actual, expected) in imported_execution
+        .actors()
+        .iter()
+        .zip(changed_execution.actors())
+    {
+        ensure!(
+            actual.object_id == expected.object_id
+                && actual.runtime_identifier == expected.runtime_identifier
+                && actual.local_offset == expected.local_offset
+                && actual.continuation == expected.continuation
+                && actual.tasks == expected.tasks,
+            "changed packed continuation/task decode/import lost state"
+        );
+    }
+    for (record, original) in execution_records.iter().zip(&objects) {
+        let owner = rgpre::import::savegame::SaveActorBinding {
+            object_id: original.object_id,
+            runtime_identifier: original.runtime_identifier(),
+        };
+        let mut restored = record.clone();
+        restored.replace_execution(owner, original.script_continuation(), original.task_slots())?;
+        let original_state = original.actor_state()?;
+        restored.replace_spatial_model(
+            owner,
+            original_state.spatial,
+            original_state.model_transform,
+        )?;
+        ensure!(
+            &restored == original,
+            "execution replacement changed unrelated record bytes"
+        );
+    }
+    let before_records = objects.clone();
+    let bytes = execution.encode_actor_spatial_models(&world, &bindings)?;
+    let packed = parse_save_objects(&bytes)?;
+    ensure!(packed.len() == objects.len(), "packed actor census changed");
+    for (((owner, spatial), packed), original) in changed.iter().zip(&packed).zip(&objects) {
+        ensure!(
+            packed.actor_state()?.spatial == *spatial,
+            "changed native spatial lost in packed record"
+        );
+        ensure!(
+            packed.actor_state()?.model_transform
+                == world.export_original_actor_model_transform(
+                    bindings
+                        .iter()
+                        .find(|(_, o)| o.object_id == owner.object_id)
+                        .context("binding absent")?
+                        .0,
+                    *owner,
+                )?,
+            "packed model cache differs"
+        );
+        ensure!(
+            packed.script_continuation() == original.script_continuation()
+                && packed.task_slots() == original.task_slots(),
+            "packed execution changed"
+        );
+        let mut restored = packed.clone();
+        let original_state = original.actor_state()?;
+        restored.replace_spatial_model(
+            *owner,
+            original_state.spatial,
+            original_state.model_transform,
+        )?;
+        ensure!(
+            &restored == original,
+            "packed replacement lost controller/reference/tail bytes"
+        );
+    }
+    let packed_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&packed)
+        .map(|((id, _), record)| (*id, record))
+        .collect();
+    world.restore_original_actor_states(&packed_bindings)?;
+    ensure!(
+        world.export_original_actor_spatial(&packed_bindings)? == changed,
+        "changed packed decode/import lost native histories"
+    );
+    // Fresh model publication has a separate lifetime; write its actual changed
+    // cache and then import it without clearing any retained exclusion flag.
+    let model_execution = packed_execution::admit(&scripts, &objects, &codes, &locals)?;
+    // The complete native population comes from the restored world. Only its
+    // selected cache is refreshed through the public lifecycle where supported.
+    let mut model_record = player_object.clone();
+    model_record.replace_spatial_model(expected_model_owner(), player_record, changed_model)?;
+    let decoded_model = parse_save_objects(&rgpre::import::savegame::encode_save_objects(&[
+        model_record,
+    ])?)?
+    .remove(0);
+    ensure!(
+        decoded_model.actor_state()?.model_transform == changed_model,
+        "changed model packed decode lost bits"
+    );
+    let mut changed_records = packed.clone();
+    let player_index = changed_records
+        .iter()
+        .position(|o| o.object_id == player_object.object_id)
+        .context("player missing")?;
+    changed_records[player_index] = decoded_model;
+    let model_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&changed_records)
+        .map(|((id, _), record)| (*id, record))
+        .collect();
+    world.restore_original_actor_states(&model_bindings)?;
+    ensure!(
+        world.export_original_actor_model_transform(player, expected_model_owner())?
+            == changed_model,
+        "changed packed model import lost cache bits"
+    );
+    ensure!(
+        model_execution
+            .encode_actor_spatial_models(&world, &bindings)
+            .is_ok(),
+        "current changed model failed packed export"
+    );
+    let mut stale_bindings = bindings.clone();
+    stale_bindings[0].0 = stale;
+    let stale_error = format!(
+        "{:#}",
+        execution
+            .encode_actor_spatial_models(&world, &stale_bindings)
+            .unwrap_err()
+    );
+    ensure!(
+        stale_error.contains("generation"),
+        "stale identity rejected at wrong boundary: {stale_error}"
+    );
+    for rejected in [&wrong[..], &duplicate[..]] {
+        ensure!(
+            execution
+                .encode_actor_spatial_models(&world, rejected)
+                .is_err(),
+            "stale/ambiguous packed bindings accepted"
+        );
+    }
+    let before_negative = world.export_original_actor_spatial(&bindings)?;
+    let before_negative_model =
+        world.export_original_actor_model_transform(player, expected_model_owner())?;
+    let mut malformed = objects.clone();
+    malformed[0].opaque_60 = if malformed[0].opaque_60.is_some() {
+        None
+    } else {
+        Some([0; 60])
+    };
+    let malformed_bindings: Vec<_> = bindings
+        .iter()
+        .zip(&malformed)
+        .map(|((id, _), record)| (*id, record))
+        .collect();
+    ensure!(
+        execution
+            .encode_actor_spatial_models(&world, &malformed_bindings)
+            .is_err(),
+        "changed retained records accepted"
+    );
+    let mut malformed_record = player_object.clone();
+    malformed_record.opaque_60 = if malformed_record.opaque_60.is_some() {
+        None
+    } else {
+        Some([0; 60])
+    };
+    let malformed_before = malformed_record.clone();
+    ensure!(
+        malformed_record
+            .replace_spatial_model(expected_model_owner(), player_record, changed_model)
+            .is_err(),
+        "malformed link shape accepted by packed writer"
+    );
+    ensure!(
+        malformed_record == malformed_before,
+        "malformed link rejection changed record"
+    );
+    let mut record = player_object.clone();
+    let before = record.clone();
+    let mut contradictory = player_record;
+    contradictory.stable_position_q8 = Some([i32::MIN; 3]);
+    ensure!(
+        record
+            .replace_spatial_model(expected_model_owner(), contradictory, changed_model)
+            .is_err(),
+        "contradictory stable history accepted"
+    );
+    for matrix in [false, true] {
+        let mut bad = changed_model;
+        if matrix {
+            bad.matrix_bits[2][2] = f32::INFINITY.to_bits();
+        } else {
+            bad.translation_bits[1] = f32::NAN.to_bits();
+        }
+        ensure!(
+            record
+                .replace_spatial_model(expected_model_owner(), player_record, bad)
+                .is_err(),
+            "nonfinite packed state accepted"
+        );
+        ensure!(
+            record == before,
+            "rejected packed replacement mutated record"
+        );
+    }
+    ensure!(
+        objects == before_records,
+        "packed export mutated retained originals"
+    );
+    ensure!(
+        world.export_original_actor_spatial(&bindings)? == before_negative
+            && world.export_original_actor_model_transform(player, expected_model_owner())?
+                == before_negative_model,
+        "rejected packed export changed native state"
+    );
+    eprintln!(
+        "world{} packed native spatial/model roundtrip {} owners",
+        scripts.world,
+        objects.len()
     );
     // Existing restoration checks below use the authentic original state again.
     world.restore_original_actor_states(&bindings)?;

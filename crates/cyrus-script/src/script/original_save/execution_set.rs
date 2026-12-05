@@ -38,13 +38,16 @@ pub struct OriginalExecutionPopulation<'a> {
 /// Immutable combined script-state admission for the enclosing slot assembler.
 /// This proves only SMOB/SMCO execution and current SVRG ownership consistency.
 /// Shells, other object fields, native services and complete-slot admission remain
-/// the enclosing validator's responsibility. No packed object/code bytes exist here.
+/// the enclosing validator's responsibility. Packed partial inverses preserve
+/// unvalidated fields; they never admit those fields or a complete slot.
 pub struct OriginalExecutionSet {
     world: u32,
     content_id: String,
     authored_locals: Vec<u8>,
     actors: Vec<OriginalActorExecution>,
     codes: Vec<(u32, OriginalCodeExecution)>,
+    admitted_codes: Vec<SaveCodeOwner>,
+    admitted_objects: Vec<SaveObject>,
 }
 
 impl OriginalExecutionSet {
@@ -218,6 +221,8 @@ impl OriginalExecutionSet {
                 authored_locals: pool.encode(),
                 actors,
                 codes: staged_codes,
+                admitted_codes: codes.to_vec(),
+                admitted_objects: objects.to_vec(),
             })
         };
         stage().with_context(|| {
@@ -226,6 +231,121 @@ impl OriginalExecutionSet {
                 scripts.world
             )
         })
+    }
+
+    /// Encode native spatial histories and actual cached model bits over the
+    /// exact SMOB population frozen by this execution admission. Native IDs must
+    /// belong to the supplied world's generation and preserve saved record order.
+    /// The execution set supplies the intended immutable script snapshot; callers
+    /// must join all other current components in the enclosing off-live snapshot.
+    ///
+    /// Other controller/reference/conditional-tail bytes remain unchanged, not certified.
+    /// Admitted current SMOB execution is replaced together with spatial/model
+    /// state. SMCO execution has its separate supported inverse.
+    /// Every check completes on private copies before any bytes are returned.
+    pub fn encode_actor_spatial_models(
+        &self,
+        world: &super::ScriptWorld,
+        bindings: &[(super::super::ScriptActorId, &SaveObject)],
+    ) -> Result<Vec<u8>> {
+        let encode = || -> Result<Vec<u8>> {
+            ensure!(
+                world.world == self.world && world.content_id == self.content_id,
+                "native world/content differs from execution admission"
+            );
+            ensure!(
+                bindings.len() == self.admitted_objects.len()
+                    && bindings
+                        .iter()
+                        .zip(&self.admitted_objects)
+                        .all(|((_, actual), admitted)| *actual == admitted),
+                "SMOB records or census changed since execution admission"
+            );
+            let spatial = world.export_original_actor_spatial(bindings)?;
+            let supports = world.export_original_actor_supports(bindings)?;
+            let position_links = world.export_original_position_link_allocations(bindings)?;
+            let initialized: Vec<_> = self
+                .admitted_objects
+                .iter()
+                .map(|object| rgpre::import::savegame::SaveActorBinding {
+                    object_id: object.object_id,
+                    runtime_identifier: object.runtime_identifier(),
+                })
+                .collect();
+            let owners = rgpre::import::savegame::SaveActorOwners::bind(
+                &self.admitted_objects,
+                &initialized,
+            )?;
+            let mut staged = Vec::with_capacity(bindings.len());
+            for (((((id, object), (owner, spatial)), admitted), support), position_link) in bindings
+                .iter()
+                .zip(spatial)
+                .zip(&self.admitted_objects)
+                .zip(supports)
+                .zip(position_links)
+            {
+                let model = world.export_original_actor_model_transform(*id, owner)?;
+                let script_control = world.export_original_actor_script_control(*id, owner)?;
+                let mut record = admitted.clone();
+                record.replace_script_control(owner, script_control.bits())?;
+                let rope_wait = world.export_original_actor_rope_wait(*id, owner)?;
+                record.replace_rope_wait(owner, rope_wait)?;
+                let heading_change = world.export_original_actor_heading_change(*id, owner)?;
+                record.replace_heading_change(owner, heading_change)?;
+                let motion = world.export_original_actor_motion(*id, owner)?;
+                record.replace_motion(owner, motion)?;
+                record.replace_support(owner, support, &owners)?;
+                record.replace_position_link_allocation(owner, position_link, &owners)?;
+                if let Some(execution) = self.actors.iter().find(|execution| {
+                    execution.object_id == owner.object_id
+                        && execution.runtime_identifier == owner.runtime_identifier
+                }) {
+                    record.replace_execution(owner, execution.continuation, execution.tasks)?;
+                }
+                record
+                    .replace_spatial_model(owner, spatial, model)
+                    .with_context(|| {
+                        format!(
+                            "SMOB actor {} runtime {}: packed spatial/model inverse",
+                            object.object_id,
+                            object.runtime_identifier()
+                        )
+                    })?;
+                staged.push(record);
+            }
+            Ok(rgpre::import::savegame::encode_save_objects(&staged)?)
+        };
+        encode().with_context(|| {
+            format!(
+                "world {} SMOB packed spatial/model execution admission",
+                self.world
+            )
+        })
+    }
+
+    /// Encode current SMCO execution over the exact records admitted by this set.
+    /// Every retained byte is bound, including opaque fields and native ownership.
+    /// Validation and replacement finish on private copies before bytes are returned;
+    /// neither input records nor this proof mutate. This does not admit other slot records.
+    pub fn encode_code_owners(&self, records: &[SaveCodeOwner]) -> Result<Vec<u8>> {
+        let encode = || -> Result<Vec<u8>> {
+            ensure!(
+                records == self.admitted_codes,
+                "SMCO records changed since execution admission"
+            );
+            let mut staged = records.to_vec();
+            for (id, execution) in &self.codes {
+                let owner = staged
+                    .iter_mut()
+                    .find(|owner| owner.owner_id == *id)
+                    .context("admitted SMCO owner missing")?;
+                owner
+                    .replace_execution(execution.continuation, execution.tasks)
+                    .with_context(|| format!("SMCO owner {id}: packed execution"))?;
+            }
+            Ok(rgpre::import::savegame::encode_save_code_owners(&staged))
+        };
+        encode().with_context(|| format!("world {} SMCO packed execution", self.world))
     }
 
     /// World identity admitted with this exact installed content.

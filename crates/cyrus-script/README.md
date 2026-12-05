@@ -407,9 +407,9 @@ six native task-slot fields against an independently supplied code-owner binding
 It validates exact installed source content and native token/source identities,
 retains all six invocation-word sets, and rejects temporary Anchor or pause state
 without changing the VM or original record. This semantic inverse uses
-preservation 0.20.9. Packed record replacement requires the separately published
-0.20.11 `SaveCodeOwner::replace_execution` API and its dependency acceptance;
-this API returns no packed bytes and establishes no complete-slot readiness.
+preservation's interpreter-state contract. `OriginalExecutionSet` composes the
+semantic result with the published atomic packed-record writers; this individual
+projection returns no packed bytes and establishes no complete-slot readiness.
 
 `OriginalOwnerContinuation::export_actor_execution` stages SMOB execution against
 an independent `OriginalActorExecutionBinding`, exact installed source programs,
@@ -430,7 +430,9 @@ The independent current native pool validates all SVRG values and its complete
 census; range ends do not determine it. Gaps and receiverless words remain. Read-only getters expose
 admitted actor/code execution and the complete SVRG bytes. Shells, other object
 fields and native services still require the enclosing assembler's validation;
-this result neither contains packed SMOB/SMCO bytes nor admits a complete slot.
+`encode_code_owners` and `encode_actor_spatial_models` produce partial packed records
+using preservation's atomic writers. They preserve unadmitted fields and do not
+authorize complete-slot publication.
 
 `ScriptWorld::export_original_actor_spatial` exports current SMOB local/effective
 positions, angles, home, previous/water rollback and stable-position histories
@@ -449,3 +451,26 @@ reference and packed-object admission remain separate requirements.
 `JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
 
 `JournalSnapshot::original_journal` validates current original-document and successful script/manual-write provenance against native entries, installed RTX identity and current tags. It preserves missing/empty text and imported bytes, emits the original style/comma/CRLF writer framing, and rejects unsupported encoding, size, stale history or unproven legacy text without storage I/O. Native preference saves remain supported; their nonempty legacy text requires independent provenance before original export.
+
+Actor packed export composes current interpreter continuations/tasks, spatial and
+embedded model state with generation-bound script-control, rope-cooldown, signed
+heading-change and retained motion words. Supporting-actor references resolve
+against the saved ordinary-owner census, including special player identities.
+Missing, ambiguous, stale or foreign owners reject before returning packed bytes.
+These projections leave all other controller, reference and native-service fields
+unadmitted; retained-byte preservation does not prove their semantics.
+
+Position-link export retains the active or detached allocation's offset, current
+and previous caches, and its independent native command context. `UnOffset`
+retains storage. The complete represented allocation can be created or removed
+in packed output without copying an unknown allocation tail. Wander preserves
+that allocation's command context independently of actor point fields and the
+six task slots. Missing retained allocation context remains unsupported.
+
+`ScriptWorld::encode_original_animation_requests` exports only the current
+pending group and retained speed byte for the supplied ordinary playback owners.
+It validates receiver identity, generation, installed group membership and record
+framing before returning bytes. Legacy snapshots without a stored or independently
+derivable speed remain usable natively but reject original export until an actual
+request or speed write establishes the byte. Export runs no animation or sound.
+These APIs are partial inverses for #419; they do not enable complete save export.
