@@ -5,6 +5,9 @@ use cyrus_game::preferences::{PreferenceKey, PreferenceStore, Preferences};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
+mod text;
+pub use text::OriginalJournal;
+
 /// Complete journal state tied to the installed RTX definitions.
 /// Decode first, then construct a replacement with [`Journal::from_snapshot`].
 /// This is a Cyrus snapshot, not an original save-file record.
@@ -15,6 +18,8 @@ pub struct JournalSnapshot {
     seen: Vec<i32>,
     entries: Vec<String>,
     notification: bool,
+    #[serde(default)]
+    original: Option<text::TextHistory>,
 }
 
 /// Current AddLog duplicate history in original SVG2 table order.
@@ -68,6 +73,7 @@ pub struct Journal {
     seen: Vec<i32>,
     entries: Result<Vec<String>, String>,
     notification: bool,
+    original: Option<text::TextHistory>,
     store: Option<Arc<dyn PreferenceStore>>,
 }
 
@@ -85,7 +91,12 @@ impl Journal {
                 .unwrap_or_default())
         })()
         .map_err(|error| format!("local logbook: {error:#}"));
+        let original = entries
+            .as_ref()
+            .is_ok_and(|v| v.is_empty())
+            .then(text::TextHistory::default);
         Self {
+            original,
             labels: hud.labels.clone(),
             seen: Vec::new(),
             entries,
@@ -103,6 +114,7 @@ impl Journal {
             seen: self.seen.clone(),
             entries: self.entries()?.to_vec(),
             notification: self.notification,
+            original: self.original.clone(),
         })
     }
 
@@ -138,7 +150,11 @@ impl Journal {
                 "journal duplicate tag table repeats tag {tag}"
             );
         }
+        let original = snapshot
+            .original
+            .or_else(|| snapshot.entries.is_empty().then(text::TextHistory::default));
         Ok(Self {
+            original,
             labels: snapshot.labels,
             seen: snapshot.seen,
             entries: Ok(snapshot.entries),
@@ -176,6 +192,7 @@ impl Journal {
                     .save(PreferenceKey::Logbook, "[]")
                     .context("New Game logbook clear")
             });
+        self.original = cleared.as_ref().ok().map(|_| text::TextHistory::default());
         self.entries = match cleared {
             Ok(()) => Ok(Vec::new()),
             Err(error) => Err(format!("local logbook: {error:#}")),
@@ -204,6 +221,9 @@ impl Journal {
                 &serde_json::to_string_pretty(&entries)?,
             )
             .context("manual logbook entry write")?;
+        if let Some(original) = &mut self.original {
+            original.manual(text);
+        }
         self.entries = Ok(entries);
         self.notification = true;
         Ok(())
@@ -231,6 +251,9 @@ impl Journal {
                 .context("local logbook store unavailable")?
                 .save(PreferenceKey::Logbook, &serialized)
                 .context("AddLog local logbook write")?;
+            if let Some(original) = &mut self.original {
+                original.script(tag, text);
+            }
             self.entries = Ok(entries);
             self.notification = true;
         }
@@ -263,6 +286,7 @@ impl Journal {
             prior.labels == hud.labels,
             "original journal installed RTX catalog differs"
         );
+        prior.original = Some(text::TextHistory::imported(text));
         prior.seen = seen;
         prior.entries = text
             .filter(|text| !text.is_empty())
