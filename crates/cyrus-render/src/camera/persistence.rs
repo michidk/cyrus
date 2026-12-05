@@ -2,8 +2,8 @@
 use super::{DetachedView, FrameScene, InitialView, ViewCamera, projection::GameProjection};
 use anyhow::{Context, Result, ensure};
 use bevy::prelude::{
-    Commands, Entity, GlobalTransform, PerspectiveProjection, Projection, Quat, Transform, Vec3,
-    Vec4, With, World,
+    Commands, Entity, GlobalTransform, Msaa, PerspectiveProjection, Projection, Quat, Transform,
+    Vec3, Vec4, With, World,
 };
 use serde::{Deserialize, Serialize};
 
@@ -208,6 +208,7 @@ impl CameraCandidate {
         // Session publication follows propagation; next Update readers need the saved world pose.
         commands.entity(entity).insert((
             ViewCamera,
+            Msaa::Off,
             self.transform,
             GlobalTransform::from(self.transform),
             self.projection,
@@ -279,6 +280,7 @@ mod tests {
         replacement.queue(&mut Commands::new(&mut queue, &fresh), camera);
         assert!(CameraSnapshot::capture(&fresh).unwrap().is_none());
         queue.apply(&mut fresh);
+        assert_eq!(fresh.get::<Msaa>(camera), Some(&Msaa::Off));
         assert_eq!(
             fresh.get::<bevy::prelude::GlobalTransform>(camera),
             Some(&bevy::prelude::GlobalTransform::from(Transform::from_xyz(
