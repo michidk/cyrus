@@ -239,7 +239,9 @@ impl OriginalExecutionSet {
     /// The execution set supplies the intended immutable script snapshot; callers
     /// must join all other current components in the enclosing off-live snapshot.
     ///
-    /// Other controller/reference/conditional-tail bytes remain unchanged, not certified.
+    /// Complete represented controllers are captured from current native owners;
+    /// their shared Anchor must agree with the admitted interpreter continuation.
+    /// Other reference/conditional-tail bytes remain unchanged, not certified.
     /// Admitted current SMOB execution is replaced together with spatial/model
     /// state. SMCO execution has its separate supported inverse.
     /// Every check completes on private copies before any bytes are returned.
@@ -285,21 +287,24 @@ impl OriginalExecutionSet {
                 .zip(position_links)
             {
                 let model = world.export_original_actor_model_transform(*id, owner)?;
-                let script_control = world.export_original_actor_script_control(*id, owner)?;
-                let mut record = admitted.clone();
-                record.replace_script_control(owner, script_control.bits())?;
-                let rope_wait = world.export_original_actor_rope_wait(*id, owner)?;
-                record.replace_rope_wait(owner, rope_wait)?;
-                let heading_change = world.export_original_actor_heading_change(*id, owner)?;
-                record.replace_heading_change(owner, heading_change)?;
-                let motion = world.export_original_actor_motion(*id, owner)?;
-                record.replace_motion(owner, motion)?;
-                record.replace_support(owner, support, &owners)?;
-                record.replace_position_link_allocation(owner, position_link, &owners)?;
-                if let Some(execution) = self.actors.iter().find(|execution| {
+                let controller = world.export_original_actor_controller(*id, owner)?;
+                let execution = self.actors.iter().find(|execution| {
                     execution.object_id == owner.object_id
                         && execution.runtime_identifier == owner.runtime_identifier
-                }) {
+                });
+                if let Some(execution) = execution {
+                    ensure!(
+                        controller.anchor == execution.continuation.anchor,
+                        "SMOB actor {} runtime {}: shared controller/interpreter Anchor differs",
+                        owner.object_id,
+                        owner.runtime_identifier
+                    );
+                }
+                let mut record = admitted.clone();
+                record.replace_controller(owner, controller)?;
+                record.replace_support(owner, support, &owners)?;
+                record.replace_position_link_allocation(owner, position_link, &owners)?;
+                if let Some(execution) = execution {
                     record.replace_execution(owner, execution.continuation, execution.tasks)?;
                 }
                 record

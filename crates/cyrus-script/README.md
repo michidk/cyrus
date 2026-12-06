@@ -452,12 +452,18 @@ reference and packed-object admission remain separate requirements.
 
 `JournalSnapshot::original_journal` validates current original-document and successful script/manual-write provenance against native entries, installed RTX identity and current tags. It preserves missing/empty text and imported bytes, emits the original style/comma/CRLF writer framing, and rejects unsupported encoding, size, stale history or unproven legacy text without storage I/O. Native preference saves remain supported; their nonempty legacy text requires independent provenance before original export.
 
-Actor packed export composes current interpreter continuations/tasks, spatial and
-embedded model state with generation-bound script-control, rope-cooldown, signed
-heading-change and retained motion words. Supporting-actor references resolve
+`ScriptWorld::export_original_actor_controller` captures the complete represented
+controller, including actions, motion and AI state, timers, collision marks, held
+equipment and message cursors. Missing retained held-item, grip, scabbard or surface
+owners reject; installed defaults do not replace unavailable current state.
+
+Actor packed export composes current interpreter continuations/tasks, spatial,
+embedded model and controller state. Controller Anchor and interpreter Anchor
+share one saved byte, so disagreement rejects before packing instead of letting
+one owner overwrite another. Supporting-actor references resolve
 against the saved ordinary-owner census, including special player identities.
 Missing, ambiguous, stale or foreign owners reject before returning packed bytes.
-These projections leave all other controller, reference and native-service fields
+These projections leave other object, reference and native-service fields
 unadmitted; retained-byte preservation does not prove their semantics.
 
 Position-link export retains the active or detached allocation's offset, current

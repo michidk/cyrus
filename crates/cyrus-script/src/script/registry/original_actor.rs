@@ -33,6 +33,82 @@ impl ScriptWorld {
         actor.control.as_ref().context("native controller absent")
     }
 
+    /// Capture the complete represented controller without advancing native state.
+    /// Unestablished held-item, grip, scabbard or surface owners reject rather than
+    /// substituting allocation defaults. The Anchor value also belongs to the
+    /// interpreter; a packed producer must reconcile both current owners.
+    /// This does not admit other object fields or a complete original slot.
+    pub fn export_original_actor_controller(
+        &self,
+        id: ScriptActorId,
+        expected: SaveActorBinding,
+    ) -> Result<SaveActorController> {
+        let capture = || -> Result<_> {
+            let control = self.original_actor_controller(id, expected)?;
+            let actor = &self.actors[id.index];
+            let pair = |[first, second]: [Option<i16>; 2], field: &str| -> Result<[i16; 2]> {
+                Ok([
+                    first.with_context(|| format!("native {field}0 unavailable"))?,
+                    second.with_context(|| format!("native {field}1 unavailable"))?,
+                ])
+            };
+            Ok(SaveActorController {
+                script_control: control.script_control.bits(),
+                heading_change: control.yangle_change,
+                rope_wait: control.rope_wait,
+                sliding_state: control.slide_flag,
+                falling_state: control.falling_state.byte(),
+                queued_motion: control.queued_motion.byte(),
+                living_state: control.living_state.byte(),
+                extra_time: control.extra_time,
+                pending_action: control.actions.pending,
+                accepted_action: control.actions.accepted,
+                action_time: control.jump_window,
+                arms_time: control.action_transition_counter,
+                jump_time: control.jump_time,
+                jump_height: control.jump_height,
+                fall_origin_q8: control.fall_origin_y,
+                fall_timer: control.fall_timer,
+                accumulated_displacement_q8: control.sliding_distance,
+                last_direction: control.motion_classification.byte(),
+                movement_counter: control.move_counter,
+                collision_response: control.last_collide.bits(),
+                collision_age: control.last_collide_count,
+                overlap_identifier: control.overlap_contact_identifier,
+                surface: actor.surface.context("native surface unavailable")?.byte(),
+                surface_time: control.surface_time,
+                ai_type: control.ai_type.byte(),
+                ai_mode: control.ai_mode.byte(),
+                ai_delay: control.ai_delay,
+                ai_variables: [control.ai.var1, control.ai.var2],
+                ai_length: control.ai.length,
+                weapon_drawn: u8::from(control.weapon_drawn),
+                torch_timer: control.torch_burning,
+                extinguished_torch_timer: control.torch_saved,
+                held_item: control.held_item.context("native held item unavailable")?,
+                motion_q8: control.motion_vector,
+                ledge_position_q8: control.ledge_point,
+                hand_position_q8: control.hand_point,
+                hand_angles: control.hand_angles,
+                grip: pair(control.grip_override, "grip")?,
+                scabbard: pair(control.scabbard_override, "scabbard")?,
+                active: u8::from(control.object_update_excluded),
+                hidden: u8::from(control.hidden),
+                dead: u8::from(control.killed),
+                invisible: u8::from(control.invisible),
+                message_index: actor.message_read,
+                broadcast_index: actor.broadcast_index,
+                anchor: control.anchor,
+            })
+        };
+        capture().with_context(|| {
+            format!(
+                "world {} SAVEGAME.SAV SMOB actor {} runtime {} complete controller inverse",
+                self.world, expected.object_id, expected.runtime_identifier
+            )
+        })
+    }
+
     /// Capture the receiver script-control byte without normalizing its complete mask.
     /// Reject stale generations, nonordinary allocations, mismatched saved/runtime
     /// identities and missing native controllers. No script or update executes.
