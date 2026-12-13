@@ -160,6 +160,7 @@ module where it is defined and regenerate.
 - `src/mods.rs` — The installed mods and which of them are switched on.
 - `src/picker.rs` — The first screen when no Redguard folder is known: choose it, then the launcher opens.
 - `src/settings.rs` — Saves only the configuration group the player explicitly changed.
+- `src/support.rs` — Monitor the launched game and export a local diagnostic ZIP with an optional native save.
 - `src/theme.rs` — The launcher's look: the colours of the original launcher's leather and gold, and the few widgets
 
 ## `cyrus-mcp` — Each tool opens a fresh connection to the game's control port, so the server

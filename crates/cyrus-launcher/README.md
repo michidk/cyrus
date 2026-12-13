@@ -3,10 +3,10 @@
 The window that starts cyrus: the original Redguard launcher, recreated, with its
 background and buttons read at run time from the player's own `REDGUARD.EXE`
 (plain buttons when that file is not found; nothing is shipped). **Play Redguard**
-starts the `cyrus` executable beside the launcher and closes it. When no game folder is saved or found, the launcher first asks for it and remembers the choice for the game and the asset viewer. **Mods** switches
+starts the adjacent `cyrus` executable. The launcher minimizes while the game runs, closes on a successful exit and returns to Technical Support on a failed start or abnormal exit. When no game folder is saved or found, the launcher first asks for it and remembers the choice for the game and the asset viewer. **Mods** switches
 installed mods on or off, **Game Options** holds the game folder, the splash-screen and
 movie switches, the faithful or modern choice per presentation area and the cheats, and
-**Technical Support** opens the issue tracker. The launcher does not link the game
+**Technical Support** offers a local diagnostic ZIP and a link to the issue tracker. See [support bundles](../../docs/PLAYING.md#support-bundles). The launcher does not link the game
 and uses eframe with the glow backend, so wgpu stays out of the binary. Release
 bundles ship it beside `cyrus` (see [setup](../../docs/SETUP.md#releases)).
 
@@ -15,6 +15,7 @@ bundles ship it beside `cyrus` (see [setup](../../docs/SETUP.md#releases)).
 | Module | Responsibility |
 | --- | --- |
 | [main](src/main.rs) | The window, buttons and dialogs |
+| [support](src/support.rs) | Child process status, bounded stderr and local ZIP export |
 | [artwork](src/artwork.rs) | Reads the original launcher artwork from `REDGUARD.EXE` |
 | [lettering](src/lettering.rs) | Labels without an original bitmap (Mods), assembled from the bitmaps' letters |
 | [theme](src/theme.rs) | Colours and widgets matching the original leather and gold |

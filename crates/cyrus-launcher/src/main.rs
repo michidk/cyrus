@@ -4,6 +4,7 @@
 //! player's own `REDGUARD.EXE`. Game Options holds the game files, the mods and the faithful or
 //! modern presentation. Without the artwork it shows plain buttons instead.
 mod picker;
+mod support;
 mod theme;
 
 use cyrus_launcher::artwork::{Artwork, BUTTON_POSITIONS, Button, Image};
@@ -97,6 +98,7 @@ enum Dialog {
     Options(Page),
     Mods,
     Error(String),
+    Support,
 }
 
 /// A button's three bitmaps and where the original layout puts its top-left corner.
@@ -112,8 +114,20 @@ struct Textures {
     buttons: Vec<([TextureHandle; 3], Rect, Action)>,
 }
 
+enum Export {
+    Idle,
+    Writing(std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>),
+    Saved(PathBuf),
+    Failed(String),
+}
+
 struct App {
     launcher: PathBuf,
+    game: Option<support::Game>,
+    diagnostics: support::Diagnostics,
+    saves: Vec<support::Save>,
+    selected_save: Option<support::Save>,
+    export: Export,
     options: Options,
     remembered: Option<PathBuf>,
     /// The game folder found without asking (`REDGUARD_DIR` or the usual places).
@@ -180,6 +194,11 @@ fn open(target: &std::ffi::OsStr) -> std::io::Result<()> {
 impl App {
     fn new() -> Self {
         let mut app = Self {
+            game: None,
+            diagnostics: support::Diagnostics::default(),
+            saves: Vec::new(),
+            selected_save: None,
+            export: Export::Idle,
             launcher: std::env::current_exe().unwrap_or_default(),
             options: Options::default(),
             remembered: launch::remembered_install(),
@@ -293,22 +312,147 @@ impl App {
     }
 
     fn play(&mut self, context: &egui::Context) {
+        if self.game.is_some() {
+            return;
+        }
         if let Some(problem) = self.problem.clone() {
             self.dialog = Dialog::Error(problem);
             return;
         }
         let started = launch::find_game(&self.launcher).and_then(|game| {
-            std::process::Command::new(&game)
-                .args(self.options.arguments())
-                .spawn()
+            support::Game::spawn(std::process::Command::new(&game).args(self.options.arguments()))
                 .map_err(|error| anyhow::anyhow!("{}: {error}", game.display()))
         });
         match started {
-            Ok(_) => context.send_viewport_cmd(egui::ViewportCommand::Close),
+            Ok(game) => {
+                self.game = Some(game);
+                context.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                context.request_repaint();
+            }
             Err(error) => {
-                self.dialog = Dialog::Error(format!("Redguard could not be started:\n{error:#}"))
+                self.diagnostics = support::Diagnostics::default();
+                self.diagnostics.failure =
+                    Some(format!("Redguard could not be started ({error:#})."));
+                self.show_support();
             }
         }
+    }
+
+    fn show_support(&mut self) {
+        self.dialog = Dialog::Support;
+        self.selected_save = None;
+        self.export = Export::Idle;
+        self.saves =
+            support::saves(&cyrus_config::config_dir().join("slots")).unwrap_or_else(|e| {
+                self.export = Export::Failed(format!(
+                    "Could not list saves ({e}). You can still export diagnostics."
+                ));
+                Vec::new()
+            });
+    }
+
+    fn report_settings(&self) -> String {
+        let mut lines = Vec::new();
+        for area in Area::ALL {
+            lines.push(format!("{} = {:?}", area.key(), self.choices.mode(area)));
+        }
+        for id in &self.active {
+            let version = self
+                .installed
+                .mods
+                .iter()
+                .find(|m| &m.id == id)
+                .and_then(|m| m.version.as_deref())
+                .unwrap_or("version unavailable");
+            lines.push(format!("Mod {id} ({version})"));
+        }
+        lines.join("\n")
+    }
+
+    fn export_bundle(&mut self) {
+        let folder = cyrus_config::config_dir().join("support");
+        let diagnostics = self.diagnostics.clone();
+        let settings = self.report_settings();
+        let save = self.selected_save.clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.export = Export::Writing(receiver);
+        std::thread::spawn(move || {
+            let logs = std::env::var_os("CYRUS_LOG_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| cyrus_config::log_dir().to_owned());
+            let _ = sender.send(diagnostics.export(&folder, &logs, &settings, save.as_ref()));
+        });
+    }
+
+    fn support_dialog(&mut self, context: &egui::Context) {
+        theme::dialog(context, "Technical Support", |ui| {
+            if let Some(message) = &self.diagnostics.failure {
+                ui.label(egui::RichText::new(message).color(ERROR));
+            }
+            ui.label("Export a local ZIP with platform details, current launcher settings, enabled mods and recent game output. Nothing is uploaded.");
+            if let Export::Writing(receiver) = &self.export {
+                self.export = match receiver.try_recv() {
+                    Ok(Ok(path)) => Export::Saved(path),
+                    Ok(Err(error)) => Export::Failed(format!("Export failed ({error:#})")),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        Export::Failed("Export stopped unexpectedly.".into())
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        ui.spinner();
+                        ui.label("Writing support bundle…");
+                        context.request_repaint_after(std::time::Duration::from_millis(100));
+                        return;
+                    }
+                };
+            }
+            ui.add_space(6.0);
+            egui::ComboBox::from_label("Saved game")
+                .selected_text(
+                    self.selected_save
+                        .as_ref()
+                        .map_or("Do not include", |s| s.name.as_str()),
+                )
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.selected_save, None, "Do not include");
+                    for (i, save) in self.saves.iter().enumerate() {
+                        let label = if i == 0 {
+                            format!("{} (most recent)", save.name)
+                        } else {
+                            save.name.clone()
+                        };
+                        ui.selectable_value(&mut self.selected_save, Some(save.clone()), label);
+                    }
+                });
+            ui.label(theme::muted("Logs can contain personal paths. A save includes progress and may contain a thumbnail. Review the ZIP before sharing and keep saves private."));
+            match &self.export {
+                Export::Saved(path) => {
+                    ui.label("Bundle saved in the Cyrus support folder");
+                    theme::path(ui, &path.display().to_string());
+                    if let Some(folder) = path.parent()
+                        && ui.link("Open folder").clicked()
+                    {
+                        let _ = open(folder.as_os_str());
+                    }
+                }
+                Export::Failed(error) => {
+                    ui.label(egui::RichText::new(error).color(ERROR));
+                }
+                _ => {}
+            }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if theme::primary(ui, "Export ZIP").clicked() {
+                    self.export_bundle();
+                    context.request_repaint();
+                }
+                if theme::secondary(ui, "Issue tracker").clicked() {
+                    let _ = open(ISSUES.as_ref());
+                }
+                if theme::secondary(ui, "Done").clicked() {
+                    self.dialog = Dialog::None;
+                }
+            });
+        });
     }
 
     fn activate(&mut self, action: Action, context: &egui::Context) {
@@ -316,9 +460,7 @@ impl App {
             Action::Play => self.play(context),
             Action::Options => self.dialog = Dialog::Options(Page::Game),
             Action::Mods => self.dialog = Dialog::Mods,
-            Action::Support => {
-                let _ = open(ISSUES.as_ref());
-            }
+            Action::Support => self.show_support(),
             Action::Quit => context.send_viewport_cmd(egui::ViewportCommand::Close),
         }
     }
@@ -455,6 +597,7 @@ impl App {
     fn dialogs(&mut self, context: &egui::Context) {
         match &self.dialog {
             Dialog::None => {}
+            Dialog::Support => self.support_dialog(context),
             Dialog::Error(text) => {
                 let text = text.clone();
                 let mut close = false;
@@ -711,8 +854,38 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        let Some(game) = &mut self.game else { return };
+        match game.poll() {
+            Ok(None) => {
+                context.request_repaint_after(std::time::Duration::from_millis(500));
+                return;
+            }
+            Ok(Some(support::Exit::Clean)) => {
+                context.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            Ok(Some(support::Exit::Failed(report))) => {
+                self.diagnostics = report;
+                self.show_support();
+            }
+            Err(error) => {
+                self.dialog = Dialog::Error(format!("Lost contact with the game ({error})."))
+            }
+        }
+        self.game = None;
+        context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        context.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let context = ui.ctx().clone();
+        if self.game.is_some() {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.centered_and_justified(|ui| ui.heading("Redguard is running"));
+            });
+            return;
+        }
         let backdrop = egui::Frame::NONE.fill(Color32::from_rgb(40, 28, 18));
         if let Some(mut picker) = self.picker.take() {
             let outcome = egui::CentralPanel::default()
@@ -735,7 +908,9 @@ impl eframe::App for App {
             if context.input(|input| input.key_pressed(egui::Key::Enter)) {
                 self.play(&context);
             }
-        } else if context.input(|input| input.key_pressed(egui::Key::Escape)) {
+        } else if !matches!(self.export, Export::Writing(_))
+            && context.input(|input| input.key_pressed(egui::Key::Escape))
+        {
             self.dialog = Dialog::None;
         }
     }

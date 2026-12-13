@@ -93,6 +93,27 @@ Start goes back. Mouse look, camera-relative W, A, S and D movement and analog s
 bundled `movement` mod (see [bundled mods](../mods/README.md)): activate it in the Mods window under Backtick. In a
 browser, click the game to lock the cursor for its mouse look, also after Escape released it.
 
+## Support bundles
+
+Start the desktop game through `cyrus-launcher` and leave the launcher running.
+It minimizes during play and closes on a normal exit. If the game fails to start,
+returns an error or is killed, the launcher opens **Technical Support**.
+A forced exit can look like a crash. A frozen game must exit before the launcher
+can detect it. You can also open **Technical Support** manually.
+
+Select **Export ZIP** to create a file under `support/` in the Cyrus config
+directory, then **Open folder** to find it. Nothing is uploaded. The report
+includes the launcher version, platform, current presentation choices, enabled
+mod IDs and available versions. It includes up to 512 KiB from the latest daily
+game log if available. After a failure, export before closing the launcher to
+include the failure message and up to 64 KiB of captured game error output.
+
+The **Saved game** list starts with **Do not include**. You can choose one
+existing native Cyrus slot, newest first. The ZIP contains that saved progress,
+including any thumbnail. It cannot recover unsaved progress. Original Redguard
+slots are excluded. Review logs for personal paths and keep any bundle
+containing a save private. The **Issue tracker** button opens GitHub separately.
+
 ## Save and resume
 
 **Verified:** native and browser builds support cyrus save slots with gameplay
