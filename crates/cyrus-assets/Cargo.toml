@@ -21,7 +21,7 @@ blake3.workspace = true
 cyrus-text.workspace = true
 cyrus-media.workspace = true
 log.workspace = true
-walkdir = { version = "2", optional = true }
+walkdir = { version = "3", optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "bmp"], optional = true }
 
 hound = { version = "3.5", optional = true }
