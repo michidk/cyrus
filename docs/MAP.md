@@ -308,7 +308,7 @@ module where it is defined and regenerate.
 - `src/script/hud.rs` — Session inventory, candle feedback, compass use, power-up slots and logbook writes.
 - `src/script/hud/original.rs` — Saved HUD ownership is decoded without acquisition callbacks or storage writes.
 - `src/script/inventory.rs` — Session item ownership and selection from installed inventory definitions.
-- `src/script/inventory/original_export.rs` — Lossless inverse mapping of retained inventory state to original SVIT records.
+- `src/script/inventory/original_import.rs` — Convert original SVIT records into native inventory continuation.
 - `src/script/journal.rs` — Accepted journal text and AddLog duplicate history, independent of presentation.
 - `src/script/jump_motion.rs` — The code shared by an actor's queued-motion (`jump_flag`) and falling (`fall_flag`) bytes.
 - `src/script/lineup.rs` — The pickup and plain player-alignment movers, as decision logic over a port.
@@ -323,8 +323,6 @@ module where it is defined and regenerate.
 - `src/script/navigation/route.rs` — Ordered walk-route search and reverse next-hop selection from preservation's SOUP contract.
 - `src/script/order.rs` — Ordinary actor membership and cached view-window traversal.
 - `src/script/original_save.rs` — Explicitly limited original-save import into initialized, off-live native state.
-- `src/script/original_save/actor_export.rs` — SMOB execution staging bound to the current independent SVRG pool.
-- `src/script/original_save/execution_set.rs` — Combined script record census and current authored-pool cross-reference admission.
 - `src/script/playback.rs` — Explicit script stages feed shared animation poses and synchronous sound intents.
 - `src/script/player_status.rs` — `PlayerStatus`: the first matching class of the selected player's motion bytes, living state,
 - `src/script/presentation.rs` — Presentation bindings read poses from the authoritative logical script actor.
@@ -332,6 +330,7 @@ module where it is defined and regenerate.
 - `src/script/registry.rs` — Logical script instances retain authored object order and reject stale world identities.
 - `src/script/registry/activation.rs` — Ordinary activation reads current logical actors at each invocation.
 - `src/script/registry/actor_bounce.rs` — The ground probe's bounce handler for an actor that landed on a bouncing actor.
+- `src/script/registry/admission.rs` — Construct a fresh registry from validated script definitions and shell templates.
 - `src/script/registry/ai_progress.rs` — AI direct-destination progress composes facing, movement and retained clearance.
 - `src/script/registry/attack.rs` — Receiver-owned attack execution through the four defense slots and shared animation owner.
 - `src/script/registry/attack_input.rs` — The selected player's armed attack input: per-key tap latches and the combo move start.
@@ -359,6 +358,7 @@ module where it is defined and regenerate.
 - `src/script/registry/ground.rs` — Ordinary ground queries retain model ownership and selected-player fallback history.
 - `src/script/registry/hazard.rs` — The nonplayer step hazard test follows the original's destination surface classification.
 - `src/script/registry/health.rs` — Selected-player health services retain distinct publication and death ordering.
+- `src/script/registry/identity.rs` — Generation, bounds and retirement checks for logical actor handles.
 - `src/script/registry/item_use.rs` — `UseItem`: the selected player uses an owned item, which starts the item's use script as a shell.
 - `src/script/registry/late.rs` — Automatic late collision composes retained candidates and logical actor response.
 - `src/script/registry/leap.rs` — The leap that a route link flagged `0x4000` starts, from preservation's SOUP.md phase twelve.
@@ -415,7 +415,6 @@ module where it is defined and regenerate.
 - `src/script/registry/original_combat.rs` — Original combat allocations bind installed moves before retained values replace defaults.
 - `src/script/registry/original_composition.rs` — Original world owners are assembled on an unpublished replacement.
 - `src/script/registry/original_execution.rs` — Original interpreter and native continuations share one validated ownership census.
-- `src/script/registry/original_export.rs` — Original authored-local record export from complete installed pool ownership.
 - `src/script/registry/original_family.rs` — Original family lookup tables retain vectors independently of native traversal.
 - `src/script/registry/original_presentation.rs` — Original retained light and flat controls bind without rerunning script natives.
 - `src/script/registry/original_session.rs` — Original logical sessions are constructed from installed sources off-live.
@@ -436,9 +435,11 @@ module where it is defined and regenerate.
 - `src/script/registry/rope_host.rs` — The selected player on a rope: the attach test, the attached controls, the release and the
 - `src/script/registry/script_control.rs` — Runtime stage-suppression masks retain the complete script-control byte.
 - `src/script/registry/separate.rs` — Separate map records retain scripts/tasks and rebuild temporary actor attributes.
+- `src/script/registry/session.rs` — Session checkpoints, world admission, retirement and new-game reset.
 - `src/script/registry/sight.rs` — Line of sight between two actors follows preservation's combat decision "In sight" rules.
 - `src/script/registry/slope.rs` — Ordinary slope response follows preservation's player engine rules.
 - `src/script/registry/spacing.rs` — Fight spacing reads and mutates the receiver's shared movement state.
+- `src/script/registry/task_host.rs` — Shared native task services and completion effects for calls and polls.
 - `src/script/registry/terrain_sink.rs` — The terrain sink check that opens the ordinary ground-support probe.
 - `src/script/registry/test_support.rs` — Fixture access excluded from production builds.
 - `src/script/registry/torch.rs` — Torches: `LightTorch` and `UnlightTorch`, the burn countdown and the held-torch progression.
@@ -466,6 +467,17 @@ module where it is defined and regenerate.
 - `src/script/tasks/completion/waits.rs` — Synchronization and task-wait completion.
 - `src/script/tasks/persistence.rs` — Native task continuations validate against saved VM calls without execution.
 - `src/script/tasks/persistence/tests.rs` — Native continuations resume through VM calls and explicit restored service bindings.
+- `src/script/tasks/persistence/tests/axis_and_facing.rs` — Axis and facing contracts.
+- `src/script/tasks/persistence/tests/continuations.rs` — Continuations contracts.
+- `src/script/tasks/persistence/tests/facing_and_movement.rs` — Facing and movement contracts.
+- `src/script/tasks/persistence/tests/lineup_tasks.rs` — Lineup tasks contracts.
+- `src/script/tasks/persistence/tests/movement.rs` — Movement contracts.
+- `src/script/tasks/persistence/tests/multitask.rs` — Multitask contracts.
+- `src/script/tasks/persistence/tests/original_words.rs` — Original words contracts.
+- `src/script/tasks/persistence/tests/point_tasks.rs` — Point tasks contracts.
+- `src/script/tasks/persistence/tests/restore.rs` — Restore contracts.
+- `src/script/tasks/persistence/tests/speech.rs` — Speech contracts.
+- `src/script/tasks/persistence/tests/walking.rs` — Walking contracts.
 - `src/script/test_support.rs` — Integration-fixture access, excluded unless `test-support` is enabled.
 - `src/script/world_request.rs` — End-of-frame world exits and host-owned dispatch of retained script requests.
 
@@ -569,7 +581,7 @@ module where it is defined and regenerate.
 - `src/sound.rs` — Sound intents; only a playback consumer registers the message queue.
 - `src/transform.rs` — Original actor matrix arithmetic, per preservation's SOUP matrix-axis rules.
 
-## `cyrus` — Native filesystem publication boundaries, independent of game startup.
+## `cyrus` — Native install, persistence and control adapters with game/presentation assembly.
 
 - `src/audit.rs` — Headless WORLD.INI audit through the normal preload, export and script preparation paths.
 - `src/bindings.rs` — Host initialization of saved and installed player bindings.
@@ -601,16 +613,6 @@ module where it is defined and regenerate.
 - `src/control/tests/replay.rs` — Replay admission contracts.
 - `src/control/tests/script_audio.rs` — Script binding and audio command contracts.
 - `src/debug.rs` — Platform world-picker sources and navigation.
-- `src/main.rs` — Native install, persistence and control adapters with game/presentation assembly.
-- `src/original_images.rs` — Native book-boundary framebuffer capture for complete original-slot assembly.
-- `src/original_slot.rs` — Complete original-slot validation and atomic native filesystem publication.
-- `src/original_slot/assembly.rs` — Saved-image assembly composed with mandatory complete-session inverse validation.
-- `src/original_slot/capture.rs` — World-bound native encoded-colour readback for original saved-image assembly.
-- `src/original_slot/execution.rs` — Current script execution proofs composed with mandatory residual slot validation.
-- `src/original_slot/journal.rs` — Current native journal tag inversion composed with mandatory residual semantics.
-- `src/original_slot/production.rs` — Native-snapshot-bound world admission and complete original-slot production.
-- `src/original_slot/request.rs` — Application decisions for a completely validated original-slot export.
-- `src/original_slot/worlds.rs` — Native current/retained-world authority for complete original-slot assembly.
 - `src/preferences.rs` — Native local-state persistence, outside the read-only install.
 - `src/rendering.rs` — Native renderer configuration for software adapters.
 - `src/scene.rs` — Background native scene export; commit cache references only after preparation succeeds.

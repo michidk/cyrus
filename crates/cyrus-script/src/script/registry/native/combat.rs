@@ -81,7 +81,7 @@ impl GameHost<'_, '_, '_, '_> {
             receiver.begin(
                 inputs,
                 self.random.as_deref_mut(),
-                self.inputs.combat_taunts,
+                self.inputs.services.combat_taunts,
                 &mut emit,
             )?;
             return Ok(Some(CallResult::CompleteWithoutValue));

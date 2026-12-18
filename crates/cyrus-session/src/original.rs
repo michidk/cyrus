@@ -14,7 +14,10 @@ pub struct OriginalRuntimeAdmission {
 }
 
 impl RuntimeSessionSnapshot {
-    /// Stage the entire original session before requesting any hidden host resources.
+    /// Convert the original records to native session state in memory before
+    /// requesting any hidden host resources. The result joins shared session
+    /// validation and publication; conversion neither writes a native save nor
+    /// exposes original-file readers to the running simulation.
     /// Missing external owners reject here; no live logical or presentation state changes.
     /// The caller must supply the acknowledged process continuation, not a fresh baseline.
     pub fn prepare_original(

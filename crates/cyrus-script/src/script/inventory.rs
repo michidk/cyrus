@@ -4,7 +4,7 @@ use cyrus_assets::hud::{HudAsset, InventoryItem};
 use std::collections::BTreeMap;
 
 #[cfg(feature = "original-save-import")]
-mod original_export;
+mod original_import;
 
 // Items the engine addresses by fixed index (preservation `engine/hud.md`, `engine/SOUP.md`), named
 // after the installed ITEM.INI comments.
@@ -38,21 +38,6 @@ pub struct InventorySnapshot {
     selected: Option<u16>,
     #[serde(default)]
     saved_counts: BTreeMap<u16, SavedCount>,
-    #[serde(default)]
-    original_encoding: Option<OriginalEncoding>,
-}
-
-/// Original flag representations and selection identity retained across native saves.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct OriginalEncoding {
-    flags: BTreeMap<u16, OriginalItemEncoding>,
-    selected: i32,
-}
-
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct OriginalItemEncoding {
-    hide: u8,
-    pushed: u8,
 }
 
 /// PushItem keeps the first saved word until PopItem clears its flag.
@@ -87,7 +72,6 @@ pub struct Inventory {
     selected: Option<u16>,
     saved_counts: BTreeMap<u16, SavedCount>,
     used: BTreeMap<u16, Option<u32>>,
-    original_encoding: Option<OriginalEncoding>,
 }
 impl Inventory {
     /// Capture every item, including hidden, empty and final installed records.
@@ -113,7 +97,6 @@ impl Inventory {
                 .collect(),
             selected: self.selected,
             saved_counts: self.saved_counts.clone(),
-            original_encoding: self.original_encoding.clone(),
         }
     }
 
@@ -178,7 +161,6 @@ impl Inventory {
             items,
             selected: snapshot.selected,
             saved_counts: snapshot.saved_counts,
-            original_encoding: snapshot.original_encoding,
             used,
         })
     }
@@ -232,18 +214,6 @@ impl Inventory {
             items,
             selected,
             saved_counts,
-            original_encoding: Some(OriginalEncoding {
-                flags: hud
-                    .inventory
-                    .keys()
-                    .copied()
-                    .zip(saved.items.iter().map(|item| OriginalItemEncoding {
-                        hide: item.hide,
-                        pushed: item.unknown_01,
-                    }))
-                    .collect(),
-                selected: saved.selected_item,
-            }),
         })
     }
 
@@ -277,7 +247,6 @@ impl Inventory {
             items: hud.inventory.clone(),
             selected: hud.inventory.keys().next().copied(),
             saved_counts: BTreeMap::new(),
-            original_encoding: None,
             used: hud.inventory.keys().map(|&id| (id, Some(0))).collect(),
         };
         for &id in &hud.start_items {
@@ -552,13 +521,6 @@ impl Inventory {
         if !saved.pushed {
             saved.value = item.count;
             saved.pushed = true;
-            if let Some(original) = self
-                .original_encoding
-                .as_mut()
-                .and_then(|encoding| encoding.flags.get_mut(&key))
-            {
-                original.pushed = 1;
-            }
         }
         item.count = value as u32;
         Ok(value)
@@ -587,13 +549,6 @@ impl Inventory {
         {
             saved.pushed = false;
             item.count = saved.value;
-            if let Some(original) = self
-                .original_encoding
-                .as_mut()
-                .and_then(|encoding| encoding.flags.get_mut(&key))
-            {
-                original.pushed = 0;
-            }
         }
         Ok(item.count as i32)
     }

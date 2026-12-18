@@ -565,7 +565,10 @@ fn armed_attack_retained_taunt_sample_suppresses_only_until_cache_cleared() {
                         nominal_ticks: Some(1),
                         frame_scale: Some(256),
                         shell_execution: Some(false),
-                        combat_taunts: Some(&playback),
+                        services: cyrus_script::script::ScriptServices {
+                            combat_taunts: Some(&playback),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut random,

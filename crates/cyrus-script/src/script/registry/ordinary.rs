@@ -72,6 +72,30 @@ pub struct OrdinaryInputs<'a> {
     pub scene: Option<&'a crate::player::data::PlayerScene>,
 }
 
+/// Admitted world inputs. Both timing values are required, including explicit zeroes.
+struct OrdinaryFrame<'a> {
+    data: &'a Animations,
+    view: [i32; 2],
+    inputs: ScriptInputs<'a>,
+    scene: Option<&'a crate::player::data::PlayerScene>,
+    ticks: u32,
+    scale: u32,
+}
+
+impl OrdinaryFrame<'_> {
+    fn collision_inputs<'a>(&'a self, selected: &'a [ScriptActorId]) -> ScriptInputs<'a> {
+        ScriptInputs {
+            player_collision: self.scene.map(|scene| super::PlayerCollisionSource {
+                scene,
+                animations: self.data,
+                view: self.view,
+                actors: selected,
+            }),
+            ..self.inputs
+        }
+    }
+}
+
 impl ScriptWorld {
     /// Literal RTX-family labels from installed scripts, including dormant shells.
     /// Asset readiness must not insert ordinary updates between authored lines.
@@ -157,7 +181,6 @@ impl ScriptWorld {
             scripts: inputs,
             scene,
         } = inputs;
-        self.apply_system_switches(&inputs);
         let inputs = ScriptInputs {
             animations: Some(super::AnimationData(data)),
             ..inputs
@@ -169,16 +192,45 @@ impl ScriptWorld {
             "world {} ordinary update asset identity mismatch",
             self.world
         );
-        self.ordinary_updates += 1;
-        // The original empties the transient-model pool once per world frame before its updates.
-        self.display_attachments.clear();
         let ticks = inputs
             .nominal_ticks
             .ok_or_else(|| anyhow::anyhow!("ordinary update requires nominal_ticks"))?;
-        anyhow::ensure!(
-            inputs.frame_scale.is_some(),
-            "ordinary update requires frame_scale"
-        );
+
+        let scale = inputs
+            .frame_scale
+            .ok_or_else(|| anyhow::anyhow!("ordinary update requires frame_scale"))?;
+        let frame = OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            scene,
+            ticks,
+            scale,
+        };
+        let selected = self.begin_ordinary_frame(&frame, random, sounds, budget)?;
+        self.update_selected_actors(&frame, &selected, random, sounds, budget)?;
+        self.finish_ordinary_frame(&frame, &selected, random, sounds, budget)
+    }
+
+    fn begin_ordinary_frame(
+        &mut self,
+        frame: &OrdinaryFrame<'_>,
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+        budget: usize,
+    ) -> anyhow::Result<Vec<ScriptActorId>> {
+        let OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            ticks,
+            scale,
+            ..
+        } = *frame;
+        self.apply_system_switches(&inputs);
+        self.ordinary_updates += 1;
+        // The original empties the transient-model pool once per world frame before its updates.
+        self.display_attachments.clear();
         self.prepare_ordinary_models(data, ticks, sounds)?;
         if self.model_resources_prepared() {
             self.prepare_actor_prelighting()?;
@@ -189,26 +241,17 @@ impl ScriptWorld {
         self.ordinary_actors(view)?;
         // The render lists and the rope system run before the shells and the ordinary actors.
         self.update_ropes(
-            i32::try_from(inputs.frame_scale.unwrap_or(0)).unwrap_or(i32::MAX),
+            i32::try_from(scale).unwrap_or(i32::MAX),
             i32::try_from(ticks).unwrap_or(i32::MAX),
             sounds,
         )?;
         self.update_shells(inputs, random, sounds, budget)?;
         let selected = self.ordinary_actors(view)?.to_vec();
         // Created objects (projectiles) read the world's geometry for their flight.
-        let created_inputs = ScriptInputs {
-            player_collision: scene.map(|scene| super::PlayerCollisionSource {
-                scene,
-                animations: data,
-                view,
-                actors: &selected,
-            }),
-            ..inputs
-        };
-        self.update_created(created_inputs, random, sounds, budget)?;
+        self.update_created(frame.collision_inputs(&selected), random, sounds, budget)?;
         if self.globals.camera_reset_request
             && self.camera.is_some()
-            && let Some(service) = inputs.camera_update
+            && let Some(service) = inputs.services.camera_update
         {
             self.globals.camera_reset_request = false;
             // The same reset `XResetCamera` runs: record zero reloaded, pose recomputed at the
@@ -218,14 +261,34 @@ impl ScriptWorld {
             })?;
             self.reset_camera_session(player, service)?;
         }
-        for &id in &selected {
+
+        Ok(selected)
+    }
+
+    fn update_selected_actors(
+        &mut self,
+        frame: &OrdinaryFrame<'_>,
+        selected: &[ScriptActorId],
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+        budget: usize,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            scene,
+            ticks,
+            scale,
+        } = *frame;
+        for &id in selected {
             if matches!(
                 self.actors[id.index].source,
                 super::ScriptActorSource::Camera
             ) {
                 // The camera actor has no script body: its `cameraController` native hook runs the
                 // camera update at its place in the list, ahead of the selected player's update.
-                if let Some(service) = inputs.camera_update
+                if let Some(service) = inputs.services.camera_update
                     && let Err(error) = self.run_camera_controller(service, inputs)
                 {
                     self.actors[id.index].update_failure = Some(format!(
@@ -358,7 +421,7 @@ impl ScriptWorld {
                 self.rolled_back = false;
                 self.refresh_living_bounds(id)?;
                 let rollback = self.capture_ordinary_rollback(id, sounds)?;
-                if let Some(scale) = inputs.frame_scale {
+                {
                     let backward = self.actors[id.index]
                         .control
                         .as_ref()
@@ -374,7 +437,7 @@ impl ScriptWorld {
                         scene
                             .map(|scene| {
                                 self.prepare_ordinary_collision_query(
-                                    id, scene, data, view, &selected,
+                                    id, scene, data, view, selected,
                                 )
                             })
                             .transpose()?
@@ -393,7 +456,7 @@ impl ScriptWorld {
                     self.run_pre_script_displacement(id, scale, inputs, query)?;
                 }
                 let player_timing = crate::clock::ClockStep {
-                    frame_scale: inputs.frame_scale.expect("validated frame scale"),
+                    frame_scale: scale,
                     nominal_ticks: ticks,
                     fine_ticks: 0,
                 };
@@ -434,12 +497,12 @@ impl ScriptWorld {
                         id,
                         data,
                         inputs.player_controller.map(|controller| controller.held),
-                        i32::try_from(inputs.frame_scale.unwrap_or(0)).unwrap_or(i32::MAX),
+                        i32::try_from(scale).unwrap_or(i32::MAX),
                         ticks,
                         scene.map(|scene| super::rope_host::RopeProbe {
                             scene,
                             view,
-                            actors: &selected,
+                            actors: selected,
                         }),
                         sounds,
                     )?;
@@ -455,7 +518,7 @@ impl ScriptWorld {
                 {
                     let scene = scene
                         .ok_or_else(|| anyhow::anyhow!("ordinary collision scene unavailable"))?;
-                    Some(self.prepare_ordinary_collision_query(id, scene, data, view, &selected)?)
+                    Some(self.prepare_ordinary_collision_query(id, scene, data, view, selected)?)
                 } else {
                     None
                 };
@@ -493,7 +556,7 @@ impl ScriptWorld {
                         scene,
                         animations: data,
                         view,
-                        actors: &selected,
+                        actors: selected,
                     }),
                     ..inputs
                 };
@@ -560,7 +623,7 @@ impl ScriptWorld {
                         scene.map(|scene| super::rope_host::RopeProbe {
                             scene,
                             view,
-                            actors: &selected,
+                            actors: selected,
                         }),
                         sounds,
                     )?;
@@ -703,7 +766,7 @@ impl ScriptWorld {
                         Some(collision) => collision,
                         None => {
                             late_collision = self.prepare_ordinary_collision_query(
-                                id, scene, data, view, &selected,
+                                id, scene, data, view, selected,
                             )?;
                             &late_collision
                         }
@@ -741,7 +804,7 @@ impl ScriptWorld {
                                 scene,
                                 animations: data,
                                 view,
-                                actors: &selected,
+                                actors: selected,
                                 random,
                             },
                             sounds,
@@ -786,7 +849,7 @@ impl ScriptWorld {
                                     sidedness: false,
                                 },
                                 ticks,
-                                inputs.frame_scale.expect("validated frame scale"),
+                                scale,
                             )?;
                         }
                     }
@@ -808,7 +871,7 @@ impl ScriptWorld {
                             scene,
                             animations: data,
                             view,
-                            actors: &selected,
+                            actors: selected,
                         }),
                     )?;
                 }
@@ -834,23 +897,38 @@ impl ScriptWorld {
                 ));
             }
         }
-        for &id in &selected {
+
+        Ok(())
+    }
+
+    fn finish_ordinary_frame(
+        &mut self,
+        frame: &OrdinaryFrame<'_>,
+        selected: &[ScriptActorId],
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+        budget: usize,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            view,
+            inputs,
+            ticks,
+            ..
+        } = *frame;
+        for &id in selected {
             if self.actors[id.index].failure().is_none() {
                 self.run_held_torch(id, inputs, ticks, sounds);
             }
         }
         // Separate records gather no collision candidates of their own, but their natives (for
         // example `PlayerInSight`) read the world's geometry and the latest gather.
-        let separate_inputs = ScriptInputs {
-            player_collision: scene.map(|scene| super::PlayerCollisionSource {
-                scene,
-                animations: data,
-                view,
-                actors: &selected,
-            }),
-            ..inputs
-        };
-        self.update_separate(view, separate_inputs, random, sounds, budget)?;
+        self.update_separate(
+            view,
+            frame.collision_inputs(selected),
+            random,
+            sounds,
+            budget,
+        )?;
         // The item-use latch clears after the actors ran and before the key handler, so a key
         // press arms it for the next iteration's scripts.
         self.globals.end_item_use_attempt();
@@ -1819,8 +1897,11 @@ pub fn run_ordinary(
                         .and_then(|cheats| cheats.death_suppressed().ok()),
                     nominal_ticks: Some(timing.nominal_ticks),
                     frame_scale: Some(timing.frame_scale),
-                    dialogue_source,
-                    combat_taunts,
+                    services: super::ScriptServices {
+                        dialogue_source,
+                        combat_taunts,
+                        ..default()
+                    },
                     sound_reset,
                     ..Default::default()
                 },
@@ -2039,13 +2120,15 @@ pub fn run_ordinary(
                 step_fps: Some(step_fps),
                 player_query,
                 player_controller,
-                ambient_sound,
-                dialogue_source,
-                combat_taunts,
                 sound_reset,
-                camera_update: driven
-                    .as_ref()
-                    .map(|update| update as &dyn super::super::camera::CameraUpdateService),
+                services: super::ScriptServices {
+                    ambient_sound,
+                    dialogue_source,
+                    combat_taunts,
+                    camera_update: driven
+                        .as_ref()
+                        .map(|update| update as &dyn super::super::camera::CameraUpdateService),
+                },
                 ..default()
             },
         },

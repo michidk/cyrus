@@ -177,7 +177,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             if taunt_failure { 0 } else { 1 },
             ScriptInputs {
                 nominal_ticks: Some(1),
-                combat_taunts: Some(&RejectTaunt),
+                services: cyrus_script::script::ScriptServices {
+                    combat_taunts: Some(&RejectTaunt),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut Default::default(),

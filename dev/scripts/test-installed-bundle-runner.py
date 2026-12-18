@@ -343,7 +343,7 @@ class Tests(unittest.TestCase):
             self.assertFalse((cache/(entry['sha256']+'.partial')).exists())
 
     def test_projection_retains_only_test_runtime_and_required_binary_companions(self):
-        test=dict(role='test',target='original_export',path='debug/deps/test',sha256='a')
+        test=dict(role='test',target='original_save',path='debug/deps/test',sha256='a')
         companion=dict(role='companion',target='cyrus',path='debug/cyrus',sha256='b')
         runtime=dict(role='runtime',target='rgpre',path='debug/lib.so',sha256='c')
         extra=dict(role='companion',target='movie_window',path='debug/examples/movie_window',sha256='d')

@@ -26,15 +26,12 @@ acceptance, status and session claims. The maintainer's agents also follow
    (`crates/cyrus-assets/assets/title.png`), a higher-resolution redraw of the original
    title that the maintainer chose to ship. If unsure
    whether something counts, it does: leave it in local research storage and say so.
-2. **The install is read-only,** with two exceptions: `REDGUARD.CHT`, the original
-   game's own cheat file, is read and written in place by the game and the launcher;
-   complete original `SAVEGAME/SAVEGAME.nnn` slot exports are permitted by #419.
-   Slot export must validate every required record before filesystem writes, stage
-   the complete slot in a temporary directory and publish it by atomic rename.
-   Replacing an existing original slot requires explicit player confirmation;
-   unsupported state must reject without creating or modifying a slot. Native
-   config-directory saves remain available until their replacement is supported.
-   cyrus writes nothing else into the game directory.
+2. **The install is read-only,** except for `REDGUARD.CHT`, the original
+   game's own cheat file, read and written in place by the game and the launcher.
+   cyrus writes nothing else into the game directory. Saves use the native Cyrus
+   format. Original save slots are read-only import inputs: convert supported
+   state into a native session candidate before shared validation and restoration.
+   Do not add reverse export or persist converted saves without a save request.
    Local state lives where the config crate says: `CYRUS_CONFIG_DIR`, else an
    existing checkout-local state directory (`cargo` pins it),
    else the platform config, cache and state directories.

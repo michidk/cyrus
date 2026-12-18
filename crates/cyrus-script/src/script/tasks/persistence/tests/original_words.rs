@@ -1,0 +1,406 @@
+//! Original words contracts.
+use super::*;
+
+#[test]
+fn original_wait_factory_resumes_native_elapsed_without_starting_the_call() {
+    let (mut vm, mut host, sources) = begin(Native::Wait, &[4]);
+    vm.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    let saved = vm.snapshot(&sources).unwrap();
+    let native = NativeTasks::from_original(&saved, NativeTaskBindings::default()).unwrap();
+    let tokens = saved.task_tokens().map(|token| (token, token)).collect();
+    let mut restored = Runtime::from_snapshot(
+        CodeOrigin(10),
+        saved,
+        &sources,
+        &tokens,
+        "original native TEST".into(),
+    )
+    .unwrap();
+    let mut restored_host = NativeHost {
+        native,
+        ..Default::default()
+    };
+    assert_eq!(restored_host.polls, 0);
+    restored
+        .invoke_tasks_timed(&mut restored_host, &mut [], 256)
+        .unwrap();
+    assert_eq!(restored_host.polls, 1);
+    assert_eq!(restored_host.calls, 0);
+    assert_eq!(restored.active_tasks(), 1);
+    restored
+        .invoke_tasks_timed(&mut restored_host, &mut [], 256)
+        .unwrap();
+    assert_eq!(restored.active_tasks(), 0);
+    assert_eq!(restored_host.calls, 0);
+}
+
+#[test]
+fn original_native_factory_validates_contracts_and_rejects_unbound_state() {
+    for (name, arguments) in [
+        (Native::Wait, vec![24]),
+        (Native::WaitOnTasks, vec![]),
+        (Native::MoveMarker, vec![0, 1]),
+        (Native::MoveNodeMarker, vec![0, 1]),
+        (Native::MoveToLocation, vec![0, 8]),
+    ] {
+        let vm = contract_vm(name, CallKind::Task, &arguments);
+        assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_ok());
+    }
+    let unsupported = contract_vm(Native::RotateByAxis, CallKind::Task, &[1, 1, 5]);
+    assert!(
+        NativeTasks::from_original(&unsupported, NativeTaskBindings::default())
+            .unwrap_err()
+            .to_string()
+            .contains("RotateByAxis")
+    );
+    let wrong_arity = contract_vm(Native::Wait, CallKind::Task, &[]);
+    assert!(NativeTasks::from_original(&wrong_arity, NativeTaskBindings::default()).is_err());
+}
+
+#[test]
+fn original_spatial_words_resume_the_saved_target_on_the_first_update() {
+    let (mut vm, mut host, sources) = begin(Native::MoveByAxis, &[0, 4096, 8]);
+    vm.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    let saved = vm.snapshot(&sources).unwrap();
+    let token = saved.task_tokens().next().unwrap();
+    let words = BTreeMap::from([(token, [8192, 0, 0, 0])]);
+    let native =
+        NativeTasks::from_original_with_words(&saved, &words, NativeTaskBindings::default())
+            .unwrap();
+    let tokens = BTreeMap::from([(token, token)]);
+    let mut restored = Runtime::from_snapshot(
+        CodeOrigin(10),
+        saved.clone(),
+        &sources,
+        &tokens,
+        "original spatial TEST".into(),
+    )
+    .unwrap();
+    let mut restored_host = NativeHost {
+        native,
+        position: [8000, 0, 0],
+        ..Default::default()
+    };
+    restored
+        .invoke_tasks_timed(&mut restored_host, &mut [], 256)
+        .unwrap();
+    assert_eq!(restored_host.position, [8192, 0, 0]);
+    assert_eq!(restored_host.calls, 0);
+    assert_eq!(restored_host.polls, 1);
+    let before = serde_json::to_value(restored_host.native.snapshot()).unwrap();
+    assert!(
+        NativeTasks::from_original_with_words(
+            &saved,
+            &BTreeMap::new(),
+            NativeTaskBindings::default()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        serde_json::to_value(restored_host.native.snapshot()).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn original_spatial_words_preserve_signed_accumulators_and_require_exact_owners() {
+    for (function, arguments, words, state) in [
+        (
+            Native::RotateByAxis,
+            vec![1, 256, 8],
+            [65536, (-100i32) as u32, 0, 0],
+            json!({"Rotation":{"target":65536,"accumulator":-100}}),
+        ),
+        (
+            Native::MoveObjectAxis,
+            vec![2, 65536, 8],
+            [65536, 7168, 0, 0],
+            json!({"ObjectMovement":{"target":65536,"traveled":7168}}),
+        ),
+    ] {
+        let vm = contract_vm(function, CallKind::Multitask, &arguments);
+        let token = vm.task_tokens().next().unwrap();
+        let native = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(token, words)]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(native.snapshot()).unwrap()["tasks"][0]["state"],
+            state
+        );
+        let mut bad = words;
+        bad[3] = 1;
+        assert!(
+            NativeTasks::from_original_with_words(
+                &vm,
+                &BTreeMap::from([(token, bad)]),
+                NativeTaskBindings::default()
+            )
+            .is_err()
+        );
+        assert!(
+            NativeTasks::from_original_with_words(
+                &vm,
+                &BTreeMap::from([(token + 1, words)]),
+                NativeTaskBindings::default()
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn original_ambient_words_require_the_saved_playback_owner() {
+    let vm = contract_vm(Native::AmbientSound, CallKind::Multitask, &[3, 40, 0]);
+    let token = vm.task_tokens().next().unwrap();
+    let words = BTreeMap::from([(token, [3, 0, 0, 0])]);
+    assert!(
+        NativeTasks::from_original_with_words(&vm, &words, NativeTaskBindings::default()).is_err()
+    );
+    let channels = BTreeMap::from([(3, 9)]);
+    let restored = NativeTasks::from_original_with_words(
+        &vm,
+        &words,
+        NativeTaskBindings {
+            ambient_channels: Some(&channels),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(restored.snapshot()).unwrap()["tasks"][0]["state"],
+        json!({"Ambient":{"channel":9}})
+    );
+    let absent = BTreeMap::from([(token, [u32::MAX, 0, 0, 0])]);
+    let restored =
+        NativeTasks::from_original_with_words(&vm, &absent, NativeTaskBindings::default()).unwrap();
+    assert_eq!(
+        serde_json::to_value(restored.snapshot()).unwrap()["tasks"][0]["state"],
+        json!({"Ambient":{"channel":null}})
+    );
+}
+
+#[test]
+fn original_push_animation_restores_slot_phase_against_saved_receiver_playback() {
+    use cyrus_assets::animation::Animations;
+    use cyrus_world::animation::OriginalPlaybackRestore;
+    let data = Animations {
+        version: 2,
+        world: 0,
+        metadata: json!({"actors":[{"script_name":"ACTOR","animation_groups":[
+            {"group_index":0,"anim_id":1,"anim_type":0,"commands":[{"opcode":0,"frame_reference":0},{"opcode":2,"value":0}]},
+            {"group_index":10,"anim_id":1,"anim_type":1,"commands":[{"opcode":0,"frame_reference":10},{"opcode":0,"frame_reference":11},{"opcode":1}]}
+        ]}]}),
+        sections: Default::default(),
+        models: Default::default(),
+        unsupported: Default::default(),
+    };
+    for started in [0, 1] {
+        let vm = contract_vm(Native::PushAnimation, CallKind::Task, &[10, 2]);
+        let words = BTreeMap::from([(1, [started, 0, 0, 0])]);
+        let mut animation =
+            ActorAnimation::from_asset(&data, "ACTOR", AnimationGroup::PANIC).unwrap();
+        let mut header = [0u8; 37];
+        header[..2].copy_from_slice(&10i16.to_le_bytes());
+        header[2..4].copy_from_slice(&(-1i16).to_le_bytes());
+        header[4] = 1;
+        header[7] = 1;
+        header[8] = 1;
+        header[15] = 4;
+        header[16] = 255;
+        let saved_playback = rgpre::import::savegame::SaveAnimationPlayback::from(&header);
+        assert_eq!(
+            animation.restore_original(&saved_playback).unwrap(),
+            OriginalPlaybackRestore::Restored { frame: Some(10) }
+        );
+        let before = serde_json::to_value(animation.snapshot()).unwrap();
+        let native = NativeTasks::from_original_with_words(
+            &vm,
+            &words,
+            NativeTaskBindings {
+                animation: Some(&animation),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(animation.snapshot()).unwrap(), before);
+        let program = code(Native::PushAnimation, CallKind::Task, &[10, 2]);
+        let sources = BTreeMap::from([(CodeOrigin(10), program)]);
+        let mut runtime = Runtime::from_snapshot(
+            CodeOrigin(10),
+            vm.clone(),
+            &sources,
+            &BTreeMap::from([(1, 1)]),
+            "restored animation".into(),
+        )
+        .unwrap();
+        let mut host = NativeHost {
+            native,
+            animation: Some(animation),
+            ..Default::default()
+        };
+        runtime.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+        assert_eq!(host.calls, 0);
+        assert_eq!(host.polls, 1);
+        assert_eq!(runtime.active_tasks(), 1);
+        let after = serde_json::to_value(host.animation.as_ref().unwrap().snapshot()).unwrap();
+        if started == 1 {
+            assert_eq!(after, before);
+        }
+        assert_eq!(
+            host.animation
+                .as_ref()
+                .unwrap()
+                .record_field(cyrus_world::animation::PlaybackField::LoopCount)
+                .unwrap(),
+            if started == 0 { 2 } else { 4 }
+        );
+        for bad in [[2, 0, 0, 0], [started, 1, 0, 0]] {
+            assert!(
+                NativeTasks::from_original_with_words(
+                    &vm,
+                    &BTreeMap::from([(1, bad)]),
+                    NativeTaskBindings {
+                        animation: host.animation.as_ref(),
+                        ..Default::default()
+                    }
+                )
+                .is_err()
+            );
+        }
+    }
+}
+
+#[test]
+fn original_rtx_retains_words_but_never_recreates_a_cleared_line() {
+    use crate::script::{DialogueLine, DialogueSource, ScriptActorId};
+    #[derive(Debug)]
+    struct Source;
+    impl DialogueSource for Source {
+        fn player_line(
+            &self,
+            _: [u8; 4],
+            _: ScriptActorId,
+            _: u32,
+        ) -> Result<std::task::Poll<Option<DialogueLine>>> {
+            panic!("saved RTX must not repeat lookup")
+        }
+        fn stop_sample(&self, _: u8) -> Result<()> {
+            Ok(())
+        }
+        fn update_ambient_rtx(&self, _: u8, _: [i32; 3], _: i32, _: bool) -> Result<bool> {
+            panic!("saved RTX must not start audio")
+        }
+    }
+    let vm = contract_vm(Native::Rtx, CallKind::Task, &[123]);
+    let words = BTreeMap::from([(1, [2, 1, 0, 0])]);
+    let owner = crate::script::DialogueState::from_original_load(dialogue().settings()).unwrap();
+    let tasks = NativeTasks::from_original_with_words(
+        &vm,
+        &words,
+        NativeTaskBindings {
+            dialogue: Some(&owner),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let before = serde_json::to_value(owner.snapshot()).unwrap();
+    struct RestoredHost {
+        tasks: NativeTasks,
+        owner: crate::script::DialogueState,
+        calls: usize,
+        polls: usize,
+    }
+    impl Host for RestoredHost {
+        fn call(
+            &mut self,
+            _: &Target,
+            _: CallKind,
+            _: Native,
+            _: &[Argument],
+            _: Invocation,
+            _: &mut [i32],
+        ) -> Result<CallResult> {
+            self.calls += 1;
+            anyhow::bail!("saved callback was reissued")
+        }
+        fn poll(
+            &mut self,
+            token: u64,
+            arguments: &[Argument],
+            invocation: Invocation,
+            _: &mut [i32],
+        ) -> Result<bool> {
+            self.polls += 1;
+            self.tasks.poll(
+                token,
+                arguments,
+                invocation,
+                &mut None,
+                &mut None,
+                NativeServices {
+                    dialogue: Some(&mut self.owner),
+                    player_dialogue: Some(super::super::super::PlayerDialogueCall {
+                        source: Some(&Source),
+                        player: None,
+                        reset: Some(false),
+                        speaker: ScriptActorId {
+                            generation: 1,
+                            index: 0,
+                        },
+                        speaker_distance: Ok(0),
+                        player_distance: Ok(0),
+                        player_is_receiver: false,
+                    }),
+                    ..Default::default()
+                },
+            )
+        }
+        fn end(&mut self, _: Thread) -> Result<()> {
+            Ok(())
+        }
+    }
+    let sources = BTreeMap::from([(CodeOrigin(10), code(Native::Rtx, CallKind::Task, &[123]))]);
+    let mut runtime = Runtime::from_snapshot(
+        CodeOrigin(10),
+        vm.clone(),
+        &sources,
+        &BTreeMap::from([(1, 1)]),
+        "restored RTX".into(),
+    )
+    .unwrap();
+    let mut host = RestoredHost {
+        tasks,
+        owner,
+        calls: 0,
+        polls: 0,
+    };
+    runtime.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    assert_eq!((host.calls, host.polls, runtime.active_tasks()), (0, 1, 0));
+    assert_eq!(serde_json::to_value(host.owner.snapshot()).unwrap(), before);
+    let mut owner = host.owner;
+    owner.begin_line(
+        ScriptActorId {
+            generation: 1,
+            index: 0,
+        },
+        "must reject live owner".into(),
+        Some(1),
+        10,
+    );
+    let before = serde_json::to_value(owner.snapshot()).unwrap();
+    assert!(
+        NativeTasks::from_original_with_words(
+            &vm,
+            &words,
+            NativeTaskBindings {
+                dialogue: Some(&owner),
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(serde_json::to_value(owner.snapshot()).unwrap(), before);
+}

@@ -40,9 +40,11 @@ requests on `SessionBoundary`:
   with `take_result()`. An unread result blocks the next submission.
 - Native hosts may enable `original-save-import`, call
   `RuntimeSessionSnapshot::prepare_original` with published typed save/allocation
-  owners, then submit `SessionBoundary::import_original_session`. This prepares
-  the logical transaction before requesting hidden scene/model roots, joins exact
-  external owners, and publishes at one exclusive boundary. Sample playback stops;
+  owners, then submit `SessionBoundary::import_original_session`. This automatically
+  converts supported original records into native logical state in memory, without
+  encoding and rereading a native file or persisting a save. It prepares the logical
+  transaction before requesting hidden scene/model roots, joins exact external
+  owners, and publishes at one exclusive boundary. Sample playback stops;
   live CD transport remains. The old subset admission operation rejects without
   changing the session. Player-facing admission remains unavailable until strict
   matched continuation acceptance is complete.
@@ -92,5 +94,3 @@ just verify session
 
 The integration tests in [tests/runtime_session.rs](tests/runtime_session.rs)
 build synthetic worlds and do not need an install.
-
-`RuntimeSessionSnapshot::original_journal_tags` projects the current session-wide journal history through typed logical/HUD owners after version and installed RTX validation. Hosts do not decode private snapshot JSON to construct this inverse; journal text and other services remain separate requirements.

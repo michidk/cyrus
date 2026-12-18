@@ -1141,7 +1141,10 @@ mod live {
                 hud: Some(&hud),
                 nominal_ticks: Some(1),
                 frame_scale: Some(256),
-                camera_update: service,
+                services: cyrus_script::script::ScriptServices {
+                    camera_update: service,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -1201,8 +1204,11 @@ mod live {
                     hud: Some(&ScriptHud::default()),
                     nominal_ticks: Some(1),
                     frame_scale: Some(256),
-                    camera_update: Some(&service),
-                    ambient_sound: Some(&listener),
+                    services: cyrus_script::script::ScriptServices {
+                        camera_update: Some(&service),
+                        ambient_sound: Some(&listener),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1231,8 +1237,11 @@ mod live {
                         hud: Some(&ScriptHud::default()),
                         nominal_ticks: Some(2),
                         frame_scale: Some(256),
-                        camera_update: Some(&service),
-                        ambient_sound: Some(&listener),
+                        services: cyrus_script::script::ScriptServices {
+                            camera_update: Some(&service),
+                            ambient_sound: Some(&listener),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -1483,7 +1492,10 @@ mod live {
                         frame_scale: Some(256),
                         fine_ticks: Some(0),
                         step_fps: Some(12),
-                        camera_update: Some(&service),
+                        services: cyrus_script::script::ScriptServices {
+                            camera_update: Some(&service),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: None,

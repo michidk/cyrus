@@ -427,9 +427,13 @@ and scene shortcuts retain their requested destinations.
 
 ## Retained original saves and moving-actor acceptance
 
-**Verified:** cyrus loads its own session documents, not original SAV/TSG saves.
-This accepted compatibility limit prevents loading a retained original manual
-save directly for a death/restart comparison. The retained-save investigation
+Cyrus saves in its native format. Original SAV/TSG slots are read-only conversion
+inputs; supported state becomes a native session before shared restoration.
+Original-format export was [retired](https://github.com/michidk/cyrus/issues/419).
+
+**Unknown:** complete original-save continuation. Conversion rejects unsupported
+state, and a retained original manual save has not established paired
+death/restart acceptance. The retained-save investigation
 verified one 800,468-byte original slot, but accepted zero paired death/restart
 sequences. Its final recorder attempt failed the contiguous-update check after
 one baseline at update 13, health 100. No death/restart visual residual was

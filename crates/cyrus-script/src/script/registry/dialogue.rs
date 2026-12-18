@@ -194,6 +194,7 @@ impl ScriptWorld {
             {
                 let mut remembered = false;
                 inputs
+                    .services
                     .combat_taunts
                     .context("playback source unavailable")?
                     .with_playback(&mut |playback| {
@@ -234,6 +235,7 @@ impl ScriptWorld {
             };
             let ticks = inputs.nominal_ticks.context("nominal ticks unavailable")?;
             inputs
+                .services
                 .combat_taunts
                 .context("playback source unavailable")?
                 .with_playback(&mut |playback| {

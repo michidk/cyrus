@@ -15,6 +15,7 @@ impl GameHost<'_, '_, '_, '_> {
             );
             let service = self
                 .inputs
+                .services
                 .camera_update
                 .context("cameraController: camera update service unavailable")?;
             self.registry.run_camera_controller(service, self.inputs)?;
@@ -25,6 +26,7 @@ impl GameHost<'_, '_, '_, '_> {
             anyhow::ensure!(arguments.is_empty(), "XResetCamera requires no arguments");
             let service = self
                 .inputs
+                .services
                 .camera_update
                 .context("XResetCamera: camera update service unavailable")?;
             let player = self

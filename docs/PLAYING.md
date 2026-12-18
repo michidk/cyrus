@@ -142,15 +142,17 @@ same address and profile to find them. Private browsing, clearing site data, or
 changing the server's hostname or port can remove or hide those saves. Selecting
 the game folder again reconnects assets; it does not import saves from the install.
 
-**Inferred:** native Load can import original Redguard slots read-only into a
-native session already in the same world. It imports position, heading, health,
-inventory and global flags; the book explicitly warns that saved scripts, other
-actors, animation, controller state, clock and journal are unsupported. Those
-owners use the native baseline. Startup and different-world imports reject
-without replacing the live session. Full original `.SAV` and `.TSG` session
-restoration remains unsupported.
-cyrus saves are a separate format. The [compatibility investigation](https://github.com/michidk/cyrus/issues/93)
-documents the unsupported original-save scope.
+Cyrus saves use its own versioned format. Original Redguard slots are read-only
+import inputs on native builds. Selecting one starts automatic conversion to a
+Cyrus session before restoration. Conversion does not write a converted save;
+use **Save** after a successful import to keep it in Cyrus's native store.
+Original slots are never overwritten or deleted by Cyrus.
+
+**Unknown:** complete original-save compatibility. Unsupported script or service
+state rejects the load and preserves the previous session; the partial-import
+fallback is disabled. Original-save continuation remains unaccepted. See the
+[compatibility investigation](https://github.com/michidk/cyrus/issues/93).
+Original-format export was [retired](https://github.com/michidk/cyrus/issues/419).
 
 ## Current limitations
 

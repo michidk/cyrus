@@ -427,7 +427,10 @@ fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
     let player = world.id(2).unwrap();
     let source = Source::default();
     let inputs = ScriptInputs {
-        dialogue_source: Some(&source),
+        services: cyrus_script::script::ScriptServices {
+            dialogue_source: Some(&source),
+            ..Default::default()
+        },
         sound_reset: Some(false),
         frame_scale: Some(256),
         ..Default::default()
@@ -484,7 +487,10 @@ fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
     let pending_source = Source::default();
     pending_source.1.set(2);
     let pending_inputs = ScriptInputs {
-        dialogue_source: Some(&pending_source),
+        services: cyrus_script::script::ScriptServices {
+            dialogue_source: Some(&pending_source),
+            ..Default::default()
+        },
         nominal_ticks: Some(17),
         ..inputs
     };
@@ -922,7 +928,10 @@ fn combat_taunt_presentation_owns_cache_dialogue_animation_and_active_result() {
             taunt_animation_admitted: true,
             selected_player_death_override: false,
         }),
-        combat_taunts: Some(&source),
+        services: cyrus_script::script::ScriptServices {
+            combat_taunts: Some(&source),
+            ..Default::default()
+        },
         ..Default::default()
     };
     native
@@ -1045,7 +1054,10 @@ fn speaker_dialogue_task_gates_on_distance_owns_a_record_and_cuts_far_lines() {
     // Whole units are the Q8 distance shifted right eight bits: the limit is inclusive.
     fn inputs(source: &Source, units: i32, reset: bool) -> ScriptInputs<'_> {
         ScriptInputs {
-            dialogue_source: Some(source),
+            services: cyrus_script::script::ScriptServices {
+                dialogue_source: Some(source),
+                ..Default::default()
+            },
             sound_reset: Some(reset),
             frame_scale: Some(256),
             nominal_ticks: Some(0),
@@ -1433,7 +1445,10 @@ fn timed_taunt_request_uses_live_period_shared_rng_and_synchronous_playback() {
         source.0.borrow_mut().fail = fail;
         let inputs = ScriptInputs {
             nominal_ticks: Some(0),
-            combat_taunts: Some(&source),
+            services: cyrus_script::script::ScriptServices {
+                combat_taunts: Some(&source),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let mut random = cyrus_game::random::EngineRandom::default();

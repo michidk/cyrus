@@ -641,13 +641,12 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
                 )),
             "COMMON dispatch contexts must remain shells, not authored pool receivers"
         );
-        assert_eq!(
-            world.export_original_authored_locals(&scripts)?,
-            local_bytes,
-            "complete imported pool, including changed COMMON, must survive export"
-        );
         let snapshot = world.snapshot(&sources)?;
         let encoded = serde_json::to_value(&snapshot)?;
+        assert_eq!(
+            encoded["authored_pool"]["words"],
+            serde_json::to_value(locals.bind_offset(0, local_bytes.len() / 4)?)?
+        );
         let restore = |value| {
             ScriptWorld::from_snapshot(
                 serde_json::from_value(value)?,
@@ -692,27 +691,14 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             ensure!(!variables.is_empty(), "authentic X live VM locals empty");
             variables[0] = serde_json::json!(changed);
             let native = restore(changed_native)?;
-            let mut expected = local_bytes.clone();
-            expected[base..base + 4].copy_from_slice(&changed.to_le_bytes());
-            ensure!(
-                native.export_original_authored_locals(&scripts)? == expected,
-                "changed native live X state must survive original record export without initialization substitution"
+            assert_eq!(
+                native.actors()[receiver_index]
+                    .runtime()
+                    .context("native X runtime absent")?
+                    .variables()[0]
+                    .integer()?,
+                changed
             );
-            let mut initialization_alias = encoded.clone();
-            let receiver = initialization_alias["authored_pool"]["authority"]["Restored"]
-                .as_array_mut()
-                .context("restored authority absent")?
-                .iter_mut()
-                .find(|r| r["name"] == "X")
-                .context("restored X owner absent")?;
-            receiver["index"] = serde_json::json!(0);
-            match restore(initialization_alias) {
-                Err(_) => {}
-                Ok(candidate) => assert!(
-                    candidate.export_original_authored_locals(&scripts).is_err(),
-                    "a fresh separate execution context must not replace a restored authored owner"
-                ),
-            }
             let mut duplicate = encoded.clone();
             let receivers = duplicate["authored_pool"]["authority"]["Restored"]
                 .as_array_mut()
@@ -760,16 +746,10 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             restore(truncated).is_err(),
             "missing retained word must reject"
         );
-        let mut missing = encoded;
+        let mut missing = encoded.clone();
         missing.as_object_mut().unwrap().remove("authored_pool");
         let legacy = restore(missing)?;
-        let error = format!(
-            "{:#}",
-            legacy
-                .export_original_authored_locals(&scripts)
-                .unwrap_err()
-        );
-        assert!(error.contains("retained authored pool missing"), "{error}");
+        assert!(serde_json::to_value(legacy.snapshot(&sources)?)?["authored_pool"].is_null());
         let restored = ScriptWorld::from_snapshot(
             snapshot,
             &sources,
@@ -788,12 +768,12 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             },
         )?;
         assert_eq!(
-            restored.export_original_authored_locals(&scripts)?,
-            local_bytes
+            serde_json::to_value(restored.snapshot(&sources)?)?["authored_pool"]["words"],
+            encoded["authored_pool"]["words"]
         );
         if !poll_wait {
             eprintln!(
-                "world {}: complete {}-word imported pool and changed COMMON survive native snapshot/export; range, truncation and missing-state controls reject",
+                "world {}: complete {}-word imported pool and changed COMMON survive native snapshots; range and truncation controls reject",
                 scripts.world,
                 local_bytes.len() / 4
             );

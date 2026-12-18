@@ -10,9 +10,9 @@
       "scope": "Function request and installed multitask lifetime, including cancellation and rebinding",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs (function); crates/cyrus-script/src/script/tasks.rs (multitask AnimationRequest)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::play_animation_requests_the_group_immediately_and_never_blocks_the_script",
-        "crates/cyrus-script/tests/script_animation_host.rs::installed_play_animation_multitask_retains_one_slot_across_end_and_stops_explicitly",
-        "crates/cyrus-script/tests/script_animation_host.rs::play_animation_task_encodings_reject_unrecovered_operands"
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::play_animation_requests_the_group_immediately_and_never_blocks_the_script",
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::installed_play_animation_multitask_retains_one_slot_across_end_and_stops_explicitly",
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::play_animation_task_encodings_reject_unrecovered_operands"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/9#issuecomment-6523394456",
@@ -27,9 +27,9 @@
       "scope": "Receiver-owned animation request, wait, routed identity and cancellation",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (Animation)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::animation_wait_and_flags_share_one_runtime_and_separate_stages",
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_animation_owns_receiver_task_and_emits_receiver_identity_synchronously",
-        "crates/cyrus-script/tests/script_animation_host.rs::pause_resume_and_stop_keep_wait_and_animation_tokens_distinct"
+        "crates/cyrus-script/tests/script_animation_host/playback.rs::animation_wait_and_flags_share_one_runtime_and_separate_stages",
+        "crates/cyrus-script/tests/script_animation_host/playback.rs::routed_animation_owns_receiver_task_and_emits_receiver_identity_synchronously",
+        "crates/cyrus-script/tests/script_animation_host/playback.rs::pause_resume_and_stop_keep_wait_and_animation_tokens_distinct"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md#pushanimation-and-taskstop-animation-ownership",
@@ -44,7 +44,7 @@
       "scope": "Animation task with held receiver turn while the requested group plays",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (ControlAnimation)",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::control_animation_turns_the_receiver_only_while_its_group_plays"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::control_animation_turns_the_receiver_only_while_its_group_plays"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md#pushanimation-and-taskstop-animation-ownership",
@@ -138,7 +138,7 @@
       "scope": "Multitask invokes shared breath update until dead receiver completes it",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (DragonBreath) -> registry/dragon.rs::breathe",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::dragon_breath_task_runs_the_update_every_invocation_and_completes_when_it_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::dragon_breath_task_runs_the_update_every_invocation_and_completes_when_it_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md#golemsteam-and-dragonbreath",
@@ -248,9 +248,9 @@
       "scope": "Forward admission, step checks, packed continuation counter and translation",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::move_forward_steps_along_the_heading_when_the_step_check_passes",
-        "crates/cyrus-script/tests/script_animation_host.rs::move_forward_blocked_by_its_step_check_never_moves_and_keeps_the_direction_clear",
-        "crates/cyrus-script/tests/script_animation_host.rs::forward_task_stops_reading_the_step_check_after_three_steps"
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::move_forward_steps_along_the_heading_when_the_step_check_passes",
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::move_forward_blocked_by_its_step_check_never_moves_and_keeps_the_direction_clear",
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::forward_task_stops_reading_the_step_check_after_three_steps"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948",
@@ -268,7 +268,7 @@
       "tests": [
         "crates/cyrus-script/tests/script_registry/player_walk.rs::scripted_walk_steps_move_the_selected_player_through_the_support_check",
         "crates/cyrus-script/tests/script_registry/walk.rs::native_walk_forward_uses_live_body_admission_on_call_and_poll",
-        "crates/cyrus-script/tests/script_animation_host.rs::walk_forward_lifecycle_bypass_moves_without_unused_geometry_on_call_and_poll"
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::walk_forward_lifecycle_bypass_moves_without_unused_geometry_on_call_and_poll"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -284,7 +284,7 @@
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
         "crates/cyrus-script/tests/script_registry/player_walk.rs::scripted_walk_steps_move_the_selected_player_through_the_support_check",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::walk_backward_matches_the_original_routine"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/walking.rs::walk_backward_matches_the_original_routine"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -299,7 +299,7 @@
       "scope": "Duration-scaled translation along the receiver orientation",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_along_axis_matches_the_original_routine",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::move_along_axis_matches_the_original_routine",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::move_along_axis_moves_until_its_running_sum_reaches_the_delta_without_moving_then"
       ],
       "evidence": [
@@ -316,9 +316,9 @@
       "scope": "Relative quantized axis motion and retained destination",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::axis_movement_preserves_quantization_and_elapsed_position_contracts",
-        "crates/cyrus-script/tests/script_animation_host.rs::movement_zero_target_is_reinitialized_even_after_initial_completion",
-        "crates/cyrus-script/tests/script_animation_host.rs::axis_movement_keeps_distinct_invalid_axis_and_zero_duration_rules"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::axis_movement_preserves_quantization_and_elapsed_position_contracts",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::movement_zero_target_is_reinitialized_even_after_initial_completion",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::axis_movement_keeps_distinct_invalid_axis_and_zero_duration_rules"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -333,7 +333,7 @@
       "scope": "Direct point task to a marker with receiver-height adjustment",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll) -> crates/cyrus-script/src/script/registry/point_tasks.rs::PointHost::move_to",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/23#issuecomment-6362657451",
@@ -349,7 +349,7 @@
       "scope": "Node-routed point task to marker destination",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll) -> crates/cyrus-script/src/script/registry/point_tasks.rs::PointHost::move_to",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/23#issuecomment-6362657451"
@@ -364,7 +364,7 @@
       "scope": "Node-routed point task to receiver-authored location",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll) -> crates/cyrus-script/src/script/registry/point_tasks.rs::PointHost::move_to",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/23#issuecomment-6362657451"
@@ -411,10 +411,10 @@
       "scope": "Timed normalized motion to authored receiver location or home",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::location_movement_reaches_target_but_finishes_only_after_duration",
-        "crates/cyrus-script/tests/script_animation_host.rs::location_count_boundary_reports_original_out_of_range_access",
-        "crates/cyrus-script/tests/script_animation_host.rs::attached_location_motion_reads_effective_pose_but_updates_local_coordinates",
-        "crates/cyrus-script/tests/script_animation_host.rs::location_movement_quantizes_normalized_components_and_snaps_after_overshoot"
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::location_movement_reaches_target_but_finishes_only_after_duration",
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::location_count_boundary_reports_original_out_of_range_access",
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::attached_location_motion_reads_effective_pose_but_updates_local_coordinates",
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::location_movement_quantizes_normalized_components_and_snaps_after_overshoot"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -429,9 +429,9 @@
       "scope": "Relative rotation with quantization, retained target and task lifetime",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::rotation_changes_local_angles_and_completes_before_body_continues",
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_rotation_keeps_receiver_angles_and_task_slots",
-        "crates/cyrus-script/tests/script_animation_host.rs::cancelling_rotation_retains_last_local_angle"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::rotation_changes_local_angles_and_completes_before_body_continues",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::routed_rotation_keeps_receiver_angles_and_task_slots",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::cancelling_rotation_retains_last_local_angle"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -446,8 +446,8 @@
       "scope": "Absolute rotation and wraparound completion",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::absolute_rotation_matches_original_angle_sequences_and_completion",
-        "crates/cyrus-script/tests/script_animation_host.rs::absolute_rotation_nominal_fallback_preserves_direction_and_scaled_duration_fault_is_contextual"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::absolute_rotation_matches_original_angle_sequences_and_completion",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::absolute_rotation_nominal_fallback_preserves_direction_and_scaled_duration_fault_is_contextual"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -477,7 +477,7 @@
       "scope": "Duration-based receiver turn toward supplied selected-player position",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::face_player_turns_toward_the_selected_player_over_its_duration"
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::face_player_turns_toward_the_selected_player_over_its_duration"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/48#issuecomment-6574798330"
@@ -800,7 +800,7 @@
       "scope": "Actor-axis pan targeting selected player with retained pan/task state",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll) -> camera.rs::CameraState",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::speech_and_camera_natives_accept_multitask_encoding",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/multitask.rs::speech_and_camera_natives_accept_multitask_encoding",
         "crates/cyrus-script/tests/script_camera_object_pan.rs::object_pans_reproduce_the_original_handlers"
       ],
       "evidence": [
@@ -819,7 +819,7 @@
       "tests": [
         "crates/cyrus-script/tests/script_camera_session.rs::location_natives_run_the_pose_update_and_publish_the_camera_actor",
         "crates/cyrus-script/tests/script_camera_location.rs::location_camera_reproduces_the_original_handler",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::dialogue_and_camera_multitasks_restore_without_changing_saved_continuations"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/multitask.rs::dialogue_and_camera_multitasks_restore_without_changing_saved_continuations"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/35#issuecomment-6373518255",
@@ -961,7 +961,7 @@
       "scope": "Compare selected-player heading to receiver heading plus offset",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs -> crates/cyrus-script/src/script/spatial.rs::ActorSpatial::query",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::attached_facing_stays_composed_until_family_refresh",
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::attached_facing_stays_composed_until_family_refresh",
         "crates/cyrus-script/tests/script_registry/family.rs::spatial_distance_requires_explicit_override_and_fallback_state",
         "crates/cyrus-script/tests/script_registry/player_queries_dispatch.rs::player_looking_facing_and_arc_match_the_original_routines"
       ],
@@ -1016,7 +1016,7 @@
       "tests": [
         "crates/cyrus-script/tests/script_registry/walk.rs::object_axis_task_moves_in_receiver_orientation_and_does_not_snap_at_target",
         "crates/cyrus-script/tests/script_registry/ordinary.rs::deferred_movement_relocates_cells_and_retains_nearby_cached_order",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::motion_and_rotation_continuations_resume_at_the_same_pose"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/continuations.rs::motion_and_rotation_continuations_resume_at_the_same_pose"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/17#issuecomment-6500420948"
@@ -1079,7 +1079,7 @@
       "scope": "Repeated selected-player placement relative to receiver as a never-completing multitask",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs -> tasks.rs -> registry/point_tasks.rs::PointHost::player_offset -> offset_selected_player",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::player_offset_task_places_the_player_every_invocation_and_never_completes"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::player_offset_task_places_the_player_every_invocation_and_never_completes"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/5#issuecomment-6297631909",
@@ -1250,8 +1250,8 @@
       "scope": "Retain initial location speed and snap inside one step",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::wander_to_location_fixes_its_speed_on_the_first_call_and_snaps_when_within_a_step",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::wander_to_location_matches_the_original_routine"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::wander_to_location_fixes_its_speed_on_the_first_call_and_snaps_when_within_a_step",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::wander_to_location_matches_the_original_routine"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/23#issuecomment-6362657451",
@@ -1267,7 +1267,7 @@
       "scope": "Multitask sample-slot allocation, retained handle, reset and cancellation",
       "caller": "ScriptWorld::advance -> script/tasks.rs AmbientSound -> AmbientSoundDriver",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_playback"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_playback"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/41#issuecomment-6402181644"
@@ -1282,7 +1282,7 @@
       "scope": "Multitask ambient dialogue clip without a shared dialogue record",
       "caller": "ScriptWorld::advance -> script/tasks.rs AmbientRtx -> DialogueSource",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::ambient_rtx_follows_its_clip_without_creating_a_dialogue_line"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/speech.rs::ambient_rtx_follows_its_clip_without_creating_a_dialogue_line"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/41#issuecomment-6402181644"
@@ -1297,7 +1297,7 @@
       "scope": "receiver-owned stop through public routed script dispatch",
       "caller": "ScriptWorld::advance -> script/registry.rs -> script/sound.rs -> ScriptSound event",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_sound_commands_keep_receiver_and_authored_operands"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::routed_sound_commands_keep_receiver_and_authored_operands"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/41#issuecomment-6402181644"
@@ -1312,7 +1312,7 @@
       "scope": "flat effect with signed volume/rate through public routed script dispatch",
       "caller": "ScriptWorld::advance -> script/registry.rs -> script/sound.rs -> ScriptSound event",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_sound_commands_keep_receiver_and_authored_operands"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::routed_sound_commands_keep_receiver_and_authored_operands"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/41#issuecomment-6402181644"
@@ -1327,7 +1327,7 @@
       "scope": "global stop through public routed script dispatch",
       "caller": "ScriptWorld::advance -> script/registry.rs -> script/sound.rs -> ScriptSound event",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_sound_commands_keep_receiver_and_authored_operands"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::routed_sound_commands_keep_receiver_and_authored_operands"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/41#issuecomment-6402181644"
@@ -1358,7 +1358,7 @@
       "scope": "Dialogue admission and continuation with ordinary speaker record",
       "caller": "ScriptWorld::advance -> script/tasks.rs RTX -> DialogueSource / DialogueState",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::speaker_tasks_retry_pending_lookups_and_rtx_anim_cycles_its_groups"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/speech.rs::speaker_tasks_retry_pending_lookups_and_rtx_anim_cycles_its_groups"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6594667826",
@@ -1374,7 +1374,7 @@
       "scope": "Dialogue admission and continuation with speaker animation",
       "caller": "ScriptWorld::advance -> script/tasks.rs rtxAnim -> DialogueSource / DialogueState",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::speaker_tasks_retry_pending_lookups_and_rtx_anim_cycles_its_groups"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/speech.rs::speaker_tasks_retry_pending_lookups_and_rtx_anim_cycles_its_groups"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6594667826",
@@ -1390,7 +1390,7 @@
       "scope": "Dialogue admission and continuation with player animation",
       "caller": "ScriptWorld::advance -> script/tasks.rs RTXpAnim -> DialogueSource / DialogueState",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::rtxp_anim_speaks_and_animates_as_the_selected_player"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/speech.rs::rtxp_anim_speaks_and_animates_as_the_selected_player"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6594667826",
@@ -1439,7 +1439,7 @@
       "caller": "ScriptWorld::advance -> script/registry.rs -> shared script menu state",
       "tests": [
         "crates/cyrus-script/tests/script_registry/dialogue.rs::menu_natives_start_empty_and_need_installed_text_to_add_items",
-        "crates/cyrus-script/tests/script_animation_host.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/36#issuecomment-6563946377",
@@ -1456,7 +1456,7 @@
       "caller": "ScriptWorld::advance -> script/registry.rs -> shared script menu state",
       "tests": [
         "crates/cyrus-script/tests/script_registry/dialogue.rs::menu_natives_start_empty_and_need_installed_text_to_add_items",
-        "crates/cyrus-script/tests/script_animation_host.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/36#issuecomment-6563946377",
@@ -1473,7 +1473,7 @@
       "caller": "ScriptWorld::advance -> script/registry.rs -> shared script menu state",
       "tests": [
         "crates/cyrus-script/tests/script_registry/dialogue.rs::menu_natives_start_empty_and_need_installed_text_to_add_items",
-        "crates/cyrus-script/tests/script_animation_host.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_menu_items_take_installed_text_and_report_the_committed_value"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/36#issuecomment-6563946377",
@@ -1489,7 +1489,7 @@
       "scope": "Dialogue choice navigation, remembered highlight and commit on action release",
       "caller": "ScriptWorld::advance -> script/tasks.rs menuProc -> menu controls/clock",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::script_menu_proc_highlights_with_the_controls_and_commits_on_release"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_menu_proc_highlights_with_the_controls_and_commits_on_release"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/36#issuecomment-6563946377",
@@ -1647,7 +1647,7 @@
       "scope": "Integer diagnostic retention, prefix coverage and host display",
       "caller": "ScriptWorld::step -> script/registry.rs -> GameplayGlobals::print_line",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::print_single_parm_retains_the_script_name_and_value_up_to_the_console_limit"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::print_single_parm_retains_the_script_name_and_value_up_to_the_console_limit"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/49#issuecomment-6372243103",
@@ -1701,7 +1701,7 @@
       "scope": "Shared power-up bitmap slots, installed-frame validation and visible lifecycle",
       "caller": "ScriptWorld::advance -> script/registry.rs -> ScriptHud::call -> HUD presentation renderer",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::script_powerup_dispatch_validates_installed_frames_and_retains_slot_order"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_powerup_dispatch_validates_installed_frames_and_retains_slot_order"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/145",
@@ -1717,7 +1717,7 @@
       "scope": "Shared power-up bitmap slots, installed-frame validation and visible lifecycle",
       "caller": "ScriptWorld::advance -> script/registry.rs -> ScriptHud::call -> HUD presentation renderer",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::script_powerup_dispatch_validates_installed_frames_and_retains_slot_order"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_powerup_dispatch_validates_installed_frames_and_retains_slot_order"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/145",
@@ -1831,8 +1831,8 @@
       "scope": "Selected-player facing task, near snap and stale-response abandonment",
       "caller": "ScriptWorld::advance -> tasks PlayerFace -> registry selected-player state/outcome adapter",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::player_face_obj_snaps_onto_a_near_receiver_and_levels_the_roll_when_facing",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::player_face_obj_abandons_after_a_stale_collision_response"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::player_face_obj_snaps_onto_a_near_receiver_and_levels_the_roll_when_facing",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::player_face_obj_abandons_after_a_stale_collision_response"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6595627518"
@@ -1902,7 +1902,7 @@
       "caller": "ScriptWorld::advance -> tasks lineup variant -> registry selected-player mover",
       "tests": [
         "crates/cyrus-script/tests/script_registry/lineup.rs::a_receivers_lineup_natives_walk_the_selected_player_onto_the_target",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::the_lineup_natives_target_the_receiver_with_unrotated_offsets_and_retain_the_fallback"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/lineup_tasks.rs::the_lineup_natives_target_the_receiver_with_unrotated_offsets_and_retain_the_fallback"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6595627518"
@@ -1918,7 +1918,7 @@
       "caller": "ScriptWorld::advance -> tasks lineup variant -> registry selected-player mover",
       "tests": [
         "crates/cyrus-script/tests/script_registry/lineup.rs::a_receivers_lineup_natives_walk_the_selected_player_onto_the_target",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::the_lineup_natives_target_the_receiver_with_unrotated_offsets_and_retain_the_fallback"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/lineup_tasks.rs::the_lineup_natives_target_the_receiver_with_unrotated_offsets_and_retain_the_fallback"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6595627518"
@@ -1985,9 +1985,9 @@
       "scope": "Script journal tag lookup, persistence-before-notification and retained duplicate suppression",
       "caller": "ScriptWorld::advance -> registry ScriptHud::call -> journal persistence / HUD notification",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::script_logbook_dispatch_writes_installed_text_before_notifying_and_suppresses_tags",
-        "crates/cyrus-script/tests/script_animation_host.rs::failed_logbook_storage_does_not_notify_or_overwrite_and_tag_is_still_suppressed",
-        "crates/cyrus-script/tests/script_animation_host.rs::full_logbook_tag_table_does_not_retain_new_tags"
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::script_logbook_dispatch_writes_installed_text_before_notifying_and_suppresses_tags",
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::failed_logbook_storage_does_not_notify_or_overwrite_and_tag_is_still_suppressed",
+        "crates/cyrus-script/tests/script_animation_host/hud.rs::full_logbook_tag_table_does_not_retain_new_tags"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/145",
@@ -2004,9 +2004,9 @@
       "scope": "Shared low-word lockout and synchronous actor/activation cleanup",
       "caller": "ScriptWorld::advance -> registry LockoutPlayer -> globals lockout_player / apply_player_lockout",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::lockout_player_retains_low_word_and_cleans_only_registered_actors",
-        "crates/cyrus-script/tests/script_animation_host.rs::lockout_call_changes_activation_and_overlay_in_the_same_invocation",
-        "crates/cyrus-script/tests/script_animation_host.rs::lockout_clears_prompt_override_only_outside_exact_one"
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::lockout_player_retains_low_word_and_cleans_only_registered_actors",
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::lockout_call_changes_activation_and_overlay_in_the_same_invocation",
+        "crates/cyrus-script/tests/script_animation_host/lockout_and_location.rs::lockout_clears_prompt_override_only_outside_exact_one"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6594262189",
@@ -2022,8 +2022,8 @@
       "scope": "Receiver activation eligibility, prompt, owner and held-action consumption",
       "caller": "ScriptWorld::advance -> registry activation adapter -> ActivationState::call / ordinary input builder",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_activation_retains_receiver_owner_and_prompt_until_drawn",
-        "crates/cyrus-script/tests/script_animation_host.rs::ordinary_activation_uses_live_player_and_installed_text_without_inspection_inputs",
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::routed_activation_retains_receiver_owner_and_prompt_until_drawn",
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::ordinary_activation_uses_live_player_and_installed_text_without_inspection_inputs",
         "crates/cyrus-script/tests/script_registry/activation.rs::ending_activation_keeps_the_action_press_consumed_until_release"
       ],
       "evidence": [
@@ -2040,7 +2040,7 @@
       "scope": "Selected inventory record query independent of ownership/visibility",
       "caller": "ScriptWorld::advance -> registry ActiveItem -> ScriptHud::active_item",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::active_item_reads_selected_record_without_ownership_filter_and_takes_no_arguments"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::active_item_reads_selected_record_without_ownership_filter_and_takes_no_arguments"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2056,9 +2056,9 @@
       "scope": "Session inventory acquisition, authored recursive effects and selected-player fallback",
       "caller": "ScriptWorld::advance -> registry add_session_item -> ScriptHud acquisition / selected-player attribute assignment",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::inventory_scripts_share_counts_caps_selection_and_requirements",
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_acquisition_fallback_assigns_selected_player_not_receiver",
-        "crates/cyrus-script/tests/script_animation_host.rs::inventory_effects_run_once_in_authored_order_with_drop_before_recursive_add"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::inventory_scripts_share_counts_caps_selection_and_requirements",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::routed_acquisition_fallback_assigns_selected_player_not_receiver",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::inventory_effects_run_once_in_authored_order_with_drop_before_recursive_add"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2074,7 +2074,7 @@
       "scope": "Receiver-owned activation release and holdoff cleanup without rearming a held press",
       "caller": "ScriptWorld::advance -> registry activation adapter -> ActivationState::call",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_activation_retains_receiver_owner_and_prompt_until_drawn",
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::routed_activation_retains_receiver_owner_and_prompt_until_drawn",
         "crates/cyrus-script/tests/script_registry/activation.rs::ending_activation_keeps_the_action_press_consumed_until_release"
       ],
       "evidence": [
@@ -2090,7 +2090,7 @@
       "scope": "Clear owned inventory and selection with ordered record traversal",
       "caller": "ScriptWorld::advance -> registry ScriptHud::call -> Inventory::drop_all",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::drop_all_items_removes_every_owned_item_and_clears_the_selection"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::drop_all_items_removes_every_owned_item_and_clears_the_selection"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38"
@@ -2105,7 +2105,7 @@
       "scope": "Signed removal amount, flags and recursive removal of authored items",
       "caller": "ScriptWorld::advance -> registry ScriptHud::call -> Inventory::remove",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::inventory_removal_traverses_only_remaining_owned_sources_and_honors_flags"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::inventory_removal_traverses_only_remaining_owned_sources_and_honors_flags"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38"
@@ -2152,9 +2152,9 @@
       "scope": "Receiver held-item low-byte assignment and admission without inventory transfer",
       "caller": "ScriptWorld::advance -> registry HandItem -> receiver hand_item / shared inventory readiness",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::hand_item_routes_to_receiver_and_preserves_inventory_and_attributes",
-        "crates/cyrus-script/tests/script_animation_host.rs::hand_item_rejects_known_gates_before_lookup_and_requires_known_shell_admission",
-        "crates/cyrus-script/tests/script_animation_host.rs::hand_item_distinguishes_closed_unknown_and_invalid_inventory"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::hand_item_routes_to_receiver_and_preserves_inventory_and_attributes",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::hand_item_rejects_known_gates_before_lookup_and_requires_known_shell_admission",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::hand_item_distinguishes_closed_unknown_and_invalid_inventory"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2170,8 +2170,8 @@
       "scope": "Installed inventory count query including closed inventory and missing records",
       "caller": "ScriptWorld::advance -> registry ScriptHud::call -> Inventory::count",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::inventory_scripts_share_counts_caps_selection_and_requirements",
-        "crates/cyrus-script/tests/script_animation_host.rs::active_item_reads_selected_record_without_ownership_filter_and_takes_no_arguments"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::inventory_scripts_share_counts_caps_selection_and_requirements",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::active_item_reads_selected_record_without_ownership_filter_and_takes_no_arguments"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2187,7 +2187,7 @@
       "scope": "Script inventory selection with eligibility and unchanged counts",
       "caller": "ScriptWorld::advance -> registry ScriptHud::call -> Inventory::select",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::inventory_scripts_share_counts_caps_selection_and_requirements"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::inventory_scripts_share_counts_caps_selection_and_requirements"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2203,7 +2203,7 @@
       "scope": "Item viewer request with text operand and production presentation",
       "caller": "ScriptWorld::step -> registry item_viewer request -> host-owned presentation",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::show_item_natives_leave_a_pending_viewer_request"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::show_item_natives_leave_a_pending_viewer_request"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38"
@@ -2218,7 +2218,7 @@
       "scope": "Item viewer request without text and production presentation",
       "caller": "ScriptWorld::step -> registry item_viewer request -> host-owned presentation",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::show_item_natives_leave_a_pending_viewer_request"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::show_item_natives_leave_a_pending_viewer_request"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38"
@@ -2233,8 +2233,8 @@
       "scope": "Activation admitted by receiver eligibility and selected-player burning state",
       "caller": "ScriptWorld::advance -> registry activation adapter -> ActivationState::call torch branch",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::activation_requires_receiver_eligibility_and_matching_torch_state",
-        "crates/cyrus-script/tests/script_animation_host.rs::activation_shared_and_weapon_gates_reject_without_claiming_a_prompt"
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::activation_requires_receiver_eligibility_and_matching_torch_state",
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::activation_shared_and_weapon_gates_reject_without_claiming_a_prompt"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/37#issuecomment-6595627518",
@@ -2250,7 +2250,7 @@
       "scope": "Charged weapon acquisition, receiver weapon attribute and reverse swap",
       "caller": "ScriptWorld::advance -> registry chargeWeapon -> session acquisition / receiver attribute23 / inventory remove/select",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::charge_weapon_swaps_the_weapon_items_and_remove_item_empties_one_count"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::charge_weapon_swaps_the_weapon_items_and_remove_item_empties_one_count"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/38",
@@ -2296,8 +2296,8 @@
       "scope": "Routed receiver holding predicate and early attribute override",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs (receiver native dispatch)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::selected_player_weapon_validation_uses_type_ownership_animation_and_shell",
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::selected_player_weapon_validation_uses_type_ownership_animation_and_shell",
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/30#issuecomment-6574017439"
@@ -2478,7 +2478,7 @@
       "scope": "Nearest eligible ordinary attacker query with installed threshold",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs (receiver native dispatch)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::fighting_query_rejects_unprepared_ordinary_traversal"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::fighting_query_rejects_unprepared_ordinary_traversal"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/26"
@@ -3167,7 +3167,7 @@
       "scope": "One-argument task that follows the selected player with the node walk and never completes",
       "caller": "ScriptWorld::advance -> Runtime task call/poll -> Task::TestTask -> PointHost::follow_positions / move_to(Node)",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::test_task_follows_the_player_past_131072_and_never_completes",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::test_task_follows_the_player_past_131072_and_never_completes",
         "crates/cyrus-script/tests/script_registry/effects.rs::test_task_through_the_scheduler_keeps_its_slot_while_the_player_is_near"
       ],
       "limits": "Verified: independent installed task declaration/native/full handler; argument unused, wrapping coordinate differences sent to shared distance service, signed result greater than 131072 requests receiver movement to selected-player query position with final argument zero. Handler returns one independently of movement result. 3024 original handler contexts and eight effective instruction mutations pass. Position resolution, distance and movement services are controlled boundaries; helper arithmetic, collision/navigation effects and null-actor admission not accepted. Inferred: return one retains the slot under the separately published existing-task contract. Unknown: VM operand decoding, actual scheduler integration and natural original/native/browser behavior. Named implementation remains missing; no family behavior inferred."
@@ -3706,8 +3706,8 @@
       "scope": "Direct named SOUP spatial/facing dispatch",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/tasks.rs (NativeTasks call/poll)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::face_location_turns_toward_the_start_by_the_tick_distance_to_its_deadline",
-        "crates/cyrus-script/tests/script_animation_host.rs::face_location_completes_without_a_turn_when_already_facing_and_rejects_unsupported_inputs"
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::face_location_turns_toward_the_start_by_the_tick_distance_to_its_deadline",
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::face_location_completes_without_a_turn_when_already_facing_and_rejects_unsupported_inputs"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUPDEF.md",
@@ -3740,7 +3740,7 @@
       "scope": "One-argument function taking one ordinary turn step toward a heading and returning the signed difference",
       "caller": "ScriptWorld::advance -> Runtime function value -> GameHost::call (TurnToAngle) -> face_ordinary_angle",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::turn_to_angle_takes_one_ordinary_step_and_returns_the_signed_difference",
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::turn_to_angle_takes_one_ordinary_step_and_returns_the_signed_difference",
         "crates/cyrus-script/tests/script_registry/turn_selected_player.rs::turn_to_angle_turns_the_selected_player_and_rebuilds_its_orientation",
         "crates/cyrus-script/tests/script_registry/turn_selected_player.rs::turn_to_angle_equality_needs_no_sounds_but_a_turn_without_them_fails_before_changing_anything"
       ],
@@ -3758,7 +3758,7 @@
       "scope": "Two-argument function snapping onto a near point or turning one ordinary step toward its bearing",
       "caller": "ScriptWorld::advance -> Runtime function value -> GameHost::call (TurnToPos) -> face_ordinary_point",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::turn_to_pos_snaps_within_the_threshold_or_turns_one_step_toward_the_point",
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::turn_to_pos_snaps_within_the_threshold_or_turns_one_step_toward_the_point",
         "crates/cyrus-script/tests/script_registry/turn_selected_player.rs::turn_to_pos_snaps_or_turns_the_selected_player"
       ],
       "evidence": [
@@ -3811,7 +3811,7 @@
       "scope": "Receiver facing task toward explicit heading",
       "caller": "native_task_call -> Task::FaceAngle -> PointHost::face -> face_ordinary_angle",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::face_angle_and_face_pos_turn_one_step_per_invocation_and_complete_on_arrival"
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::face_angle_and_face_pos_turn_one_step_per_invocation_and_complete_on_arrival"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -3827,7 +3827,7 @@
       "scope": "Receiver facing task toward X/Z point",
       "caller": "native_task_call -> Task::FacePos -> PointHost::face -> face_ordinary_point",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::face_angle_and_face_pos_turn_one_step_per_invocation_and_complete_on_arrival"
+        "crates/cyrus-script/tests/script_animation_host/facing_and_animation.rs::face_angle_and_face_pos_turn_one_step_per_invocation_and_complete_on_arrival"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -3843,7 +3843,7 @@
       "scope": "Elapsed-dependent selected-player facing continuation",
       "caller": "native_task_call -> Task::FacePlayerInertia -> spatial pose update",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::face_player_inertia_matches_the_original_routine"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/axis_and_facing.rs::face_player_inertia_matches_the_original_routine"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4037,7 +4037,7 @@
       "scope": "Per-invocation receiver displacement task",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::move_adds_each_operand_times_the_nominal_ticks_until_the_duration_elapses",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::a_zero_duration_has_no_successful_result"
       ],
@@ -4056,7 +4056,7 @@
       "scope": "Backward task with animation/counter lifetime",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::backward_attribute_ramp_survives_task_passes_and_world_restoration"
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::backward_attribute_ramp_survives_task_passes_and_world_restoration"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4072,7 +4072,7 @@
       "scope": "Left strafe admission and stepped movement",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::ordinary_strafes_step_a_quarter_turn_off_the_heading_when_the_check_passes"
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::ordinary_strafes_step_a_quarter_turn_off_the_heading_when_the_check_passes"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4088,7 +4088,7 @@
       "scope": "Right strafe admission and stepped movement",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::ordinary_strafes_step_a_quarter_turn_off_the_heading_when_the_check_passes"
+        "crates/cyrus-script/tests/script_animation_host/locomotion.rs::ordinary_strafes_step_a_quarter_turn_off_the_heading_when_the_check_passes"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4104,7 +4104,7 @@
       "scope": "Direct point wrapper with location selector",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4120,7 +4120,7 @@
       "scope": "Direct point wrapper with explicit Q8 destination",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4136,7 +4136,7 @@
       "scope": "Node point wrapper with explicit Q8 destination",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/point_tasks.rs::point_tasks_decode_their_operands_and_complete_when_the_host_step_returns_zero"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4152,7 +4152,7 @@
       "scope": "Timed marker interpolation task",
       "caller": "GameHost native_task_call -> Task variant -> receiver spatial/PointHost/locomotion owner",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_to_marker_matches_the_original_routine"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/facing_and_movement.rs::move_to_marker_matches_the_original_routine"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4276,7 +4276,7 @@
       "scope": "Per-invocation three-angle rotation",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::rotate_and_srotate_are_one_routine_that_stores_the_angle_unmasked",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::a_zero_duration_has_no_successful_result"
       ],
@@ -4295,7 +4295,7 @@
       "scope": "Scaled three-axis translation",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::smove_adds_the_quantised_step_whatever_the_tick_count",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::a_zero_duration_has_no_successful_result"
       ],
@@ -4314,7 +4314,7 @@
       "scope": "Scaled three-angle rotation",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::move_and_rotate_add_the_per_invocation_step_until_the_elapsed_input_reaches_the_duration",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::rotate_and_srotate_are_one_routine_that_stores_the_angle_unmasked",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::a_zero_duration_has_no_successful_result"
       ],
@@ -4333,7 +4333,7 @@
       "scope": "Scaled movement along rotated local axis",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::scaled_axis_movement_rotates_the_step_like_the_original_routine",
+        "crates/cyrus-script/src/script/tasks/persistence/tests/movement.rs::scaled_axis_movement_rotates_the_step_like_the_original_routine",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::smove_along_axis_spreads_the_step_over_the_duration_in_frames",
         "crates/cyrus-script/tests/script_registry/movement_tasks.rs::smove_along_axis_without_a_frame_scale_step_has_no_successful_result"
       ],
@@ -4352,7 +4352,7 @@
       "scope": "Elapsed relative-axis position",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::axis_movement_preserves_quantization_and_elapsed_position_contracts"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::axis_movement_preserves_quantization_and_elapsed_position_contracts"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4368,7 +4368,7 @@
       "scope": "Elapsed relative-axis angle",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::absolute_rotation_matches_original_angle_sequences_and_completion"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::absolute_rotation_matches_original_angle_sequences_and_completion"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4384,7 +4384,7 @@
       "scope": "Elapsed absolute-axis target angle",
       "caller": "GameHost::call/native_task_call -> Task spatial transform or receiver/selected-player helper",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::absolute_rotation_matches_original_angle_sequences_and_completion"
+        "crates/cyrus-script/tests/script_animation_host/rotation.rs::absolute_rotation_matches_original_angle_sequences_and_completion"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -4952,7 +4952,7 @@
         "crates/cyrus-script/tests/script_registry/lineup.rs::a_blocking_ramp_ends_the_lineup_with_return_state_six_without_moving_the_player",
         "crates/cyrus-script/tests/script_registry/lineup.rs::a_departed_source_ends_the_receivers_lineup_with_an_explicit_error",
         "crates/cyrus-script/tests/script_registry/lineup.rs::line_up_walks_the_receiver_to_the_retained_source_frame_and_the_caller_continues",
-        "crates/cyrus-script/src/script/tasks/persistence/tests.rs::line_up_retains_its_source_reference_across_a_snapshot"
+        "crates/cyrus-script/src/script/tasks/persistence/tests/lineup_tasks.rs::line_up_retains_its_source_reference_across_a_snapshot"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/17faabf/docs/engine/SOUP.md#lineup-mover",
@@ -5080,7 +5080,7 @@
       "scope": "Receiver-routed effect stop command and channel ownership filtering",
       "caller": "ScriptWorld::advance -> script/sound.rs::command -> ScriptSound::StopEffect -> cyrus-audio sound/script.rs -> channels.stop_matching",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_sound_commands_keep_receiver_and_authored_operands"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::routed_sound_commands_keep_receiver_and_authored_operands"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/sound.md",
@@ -5096,7 +5096,7 @@
       "scope": "Receiver-routed effect stop command and channel ownership filtering",
       "caller": "ScriptWorld::advance -> script/sound.rs::command -> ScriptSound::StopEffect -> cyrus-audio sound/script.rs -> channels.stop_matching",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_sound_commands_keep_receiver_and_authored_operands"
+        "crates/cyrus-script/tests/script_animation_host/sound.rs::routed_sound_commands_keep_receiver_and_authored_operands"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/sound.md",
@@ -5786,8 +5786,8 @@
       "scope": "Routed selected-player weapon validation: ownership, type, animation and shell gates",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs (receiver native dispatch) -> check_player_weapon",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_check_player_weapon_validates_the_selected_players_item_not_the_receivers",
-        "crates/cyrus-script/tests/script_animation_host.rs::selected_player_weapon_validation_uses_type_ownership_animation_and_shell"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_check_player_weapon_validates_the_selected_players_item_not_the_receivers",
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::selected_player_weapon_validation_uses_type_ownership_animation_and_shell"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5805,8 +5805,8 @@
       "scope": "Routed receiver carrying predicate: early attribute, gates and selected item type",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs (receiver native dispatch)",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_is_carrying_weapon_checks_the_selected_item_type_not_its_quantity",
-        "crates/cyrus-script/tests/script_animation_host.rs::is_carrying_weapon_without_the_item_owner_reports_a_contextual_error"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_is_carrying_weapon_checks_the_selected_item_type_not_its_quantity",
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::is_carrying_weapon_without_the_item_owner_reports_a_contextual_error"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5824,7 +5824,7 @@
       "scope": "Receiver torch action and animation predicates behind ordinary gates",
       "caller": "ScriptWorld::advance -> GameHost::receiver_torch_predicate",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5842,7 +5842,7 @@
       "scope": "Receiver torch action and animation predicates behind ordinary gates",
       "caller": "ScriptWorld::advance -> GameHost::receiver_torch_predicate",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5860,7 +5860,7 @@
       "scope": "Receiver torch action and animation predicates behind ordinary gates",
       "caller": "ScriptWorld::advance -> GameHost::receiver_torch_predicate",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
+        "crates/cyrus-script/tests/script_animation_host/activation.rs::routed_torch_predicates_use_receiver_action_then_animation_without_mutation"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5878,7 +5878,7 @@
       "scope": "Receiver-routed animation/weapon predicate with readiness and shell context",
       "caller": "ScriptWorld::advance -> GameHost -> receiver_weapon_predicates -> activation::weapon_predicates",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5896,7 +5896,7 @@
       "scope": "Receiver-routed animation/weapon predicate with readiness and shell context",
       "caller": "ScriptWorld::advance -> GameHost -> receiver_weapon_predicates -> activation::weapon_predicates",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -5914,7 +5914,7 @@
       "scope": "Receiver-routed animation/weapon predicate with readiness and shell context",
       "caller": "ScriptWorld::advance -> GameHost -> receiver_weapon_predicates -> activation::weapon_predicates",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
+        "crates/cyrus-script/tests/script_animation_host/weapons.rs::routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",
@@ -6219,7 +6219,7 @@
       "scope": "Empty one authored inventory count without dependent/flag processing",
       "caller": "ScriptWorld::advance -> GameHost -> ScriptHud::remove_item -> Inventory::clear",
       "tests": [
-        "crates/cyrus-script/tests/script_animation_host.rs::charge_weapon_swaps_the_weapon_items_and_remove_item_empties_one_count"
+        "crates/cyrus-script/tests/script_animation_host/inventory.rs::charge_weapon_swaps_the_weapon_items_and_remove_item_empties_one_count"
       ],
       "evidence": [
         "https://github.com/michidk/redguard-preservation/blob/d2e961a6/docs/engine/SOUP.md",

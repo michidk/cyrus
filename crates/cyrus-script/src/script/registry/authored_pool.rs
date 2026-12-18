@@ -34,7 +34,6 @@ pub(super) struct AuthoredPool {
     word_count: usize,
     authority: RuntimeAuthority,
     receiver_count: usize,
-    unbound_writer: Option<String>,
 }
 
 impl AuthoredPool {
@@ -77,11 +76,6 @@ impl AuthoredPool {
         Ok(owners)
     }
 
-    #[cfg(feature = "original-save-import")]
-    pub(super) fn validate_layout(scripts: &Scripts) -> Result<()> {
-        Self::layout(scripts).map(|_| ())
-    }
-
     pub(super) fn initialized(scripts: &Scripts) -> Result<Self> {
         let owners = Self::layout(scripts)?;
         let mut words = Vec::new();
@@ -114,7 +108,6 @@ impl AuthoredPool {
             content_id: scripts.content_id.clone(),
             word_count: words.len(),
             authority: RuntimeAuthority::Initialized,
-            unbound_writer: None,
             receiver_count: 0,
             owners,
             words,
@@ -175,11 +168,6 @@ impl AuthoredPool {
                     .iter()
                     .find(|r| r.index == index && r.name == name)
                 else {
-                    if !variables.is_empty() {
-                        self.unbound_writer = Some(format!(
-                            "actor {name} receiver {index}: execution lacks restored authored storage binding"
-                        ));
-                    }
                     return;
                 };
                 receiver.base
@@ -223,7 +211,6 @@ impl AuthoredPool {
             content_id: scripts.content_id.clone(),
             word_count: words.len(),
             authority: RuntimeAuthority::Restored(Vec::new()),
-            unbound_writer: None,
             receiver_count: 0,
             owners,
             words,
@@ -264,127 +251,6 @@ impl AuthoredPool {
         self.authority = RuntimeAuthority::Restored(receivers);
         Ok(())
     }
-
-    #[cfg(feature = "original-save-import")]
-    pub(super) fn current_words(
-        &self,
-        world: &super::ScriptWorld,
-        scripts: &Scripts,
-    ) -> Result<Vec<i32>> {
-        self.validate(scripts)?;
-        ensure!(
-            self.unbound_writer.is_none(),
-            "{}",
-            self.unbound_writer.as_deref().unwrap_or_default()
-        );
-        if let RuntimeAuthority::Restored(receivers) = &self.authority {
-            for receiver in receivers {
-                ensure!(
-                    world.actors.get(receiver.index).is_some_and(|actor| {
-                        actor.name() == receiver.name
-                            && actor.runtime_identifier == receiver.runtime_identifier
-                            && match receiver.runtime_identifier {
-                                Some(_) => !actor
-                                    .placement()
-                                    .is_some_and(|p| p.object_type.has_separate_record()),
-                                None => actor.placement().is_some_and(|p| {
-                                    p.object_type
-                                        == cyrus_assets::script::PlacementType::SCRIPT_ONLY
-                                }),
-                            }
-                    }),
-                    "restored authored receiver identity differs"
-                );
-            }
-        }
-        let mut words = self
-            .words
-            .iter()
-            .enumerate()
-            .map(|(index, value)| {
-                value.with_context(|| {
-                    format!("authored local word {index}: retained reference encoding unsupported")
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        for owner in &self.owners {
-            let receivers: Vec<_> = world
-                .actors
-                .iter()
-                .enumerate()
-                .filter(|(index, actor)| {
-                    let bound = match &self.authority {
-                        RuntimeAuthority::Initialized => {
-                            actor.pool_offsets.and_then(|p| p.locals) == Some(owner.base)
-                        }
-                        RuntimeAuthority::Restored(receivers) => receivers.iter().any(|r| {
-                            r.index == *index && r.name == owner.name && r.base == owner.base
-                        }),
-                    };
-                    bound && actor.name() == owner.name
-                })
-                .map(|(_, actor)| actor)
-                .collect();
-            ensure!(
-                receivers.len() <= 1,
-                "actor {} instance {}: expected one live pool owner, found {}",
-                owner.name,
-                owner.instance,
-                receivers.len()
-            );
-            if let Some(actor) = receivers.first() {
-                if actor.runtime.is_none()
-                    && matches!(self.authority, RuntimeAuthority::Restored(_))
-                {
-                    continue;
-                }
-                let runtime = actor
-                    .runtime
-                    .as_ref()
-                    .with_context(|| format!("actor {}: live variables unavailable", owner.name))?;
-                ensure!(
-                    runtime.variables().len() == owner.count,
-                    "actor {}: live variable count differs",
-                    owner.name
-                );
-                for (index, value) in runtime.variables().iter().enumerate() {
-                    words[owner.base as usize / 4 + index] =
-                        value.integer().with_context(|| {
-                            format!(
-                                "actor {} local {index}: original reference encoding unsupported",
-                                owner.name
-                            )
-                        })?;
-                }
-            }
-        }
-        Ok(words)
-    }
-}
-
-#[cfg(feature = "original-save-import")]
-pub(in crate::script) fn execution_ranges(
-    scripts: &Scripts,
-    pool: &rgpre::import::savegame::SaveScriptLocals,
-) -> Result<std::collections::BTreeMap<u32, (cyrus_soup::CodeOrigin, usize)>> {
-    let owners = AuthoredPool::layout(scripts)?;
-    let mut ranges = std::collections::BTreeMap::new();
-    for owner in owners {
-        pool.bind_offset(owner.base, owner.count).with_context(|| {
-            format!(
-                "actor {} instance {}: authored range missing",
-                owner.name, owner.instance
-            )
-        })?;
-        ranges.insert(
-            owner.base,
-            (
-                cyrus_soup::CodeOrigin(scripts.actors[&owner.name].code_origin),
-                owner.count,
-            ),
-        );
-    }
-    Ok(ranges)
 }
 
 #[cfg(test)]
@@ -412,7 +278,6 @@ mod tests {
                 runtime_identifier: Some(9),
             }]),
             receiver_count: 1,
-            unbound_writer: None,
         };
         let mut unknown = pool.clone();
         unknown.refresh(0, "LOGIC", 0, &[ScriptValue::Integer(999)]);
@@ -421,23 +286,15 @@ mod tests {
             [Some(-17)],
             "an initialization alias must not replace retained saved values"
         );
-        assert!(
-            unknown.unbound_writer.is_some(),
-            "unbound execution must make export unsupported"
-        );
         let restored: AuthoredPool =
             serde_json::from_slice(&serde_json::to_vec(&unknown).unwrap()).unwrap();
-        assert!(
-            restored.unbound_writer.is_some(),
-            "snapshot restore must not clear unsupported writes"
-        );
+        assert_eq!(restored.words, unknown.words);
         pool.refresh(4, "LOGIC", 16, &[ScriptValue::Integer(23)]);
         assert_eq!(
             pool.words,
             [Some(23)],
             "restored receiver uses its retained binding rather than a fresh allocation offset"
         );
-        assert!(pool.unbound_writer.is_none());
     }
 
     #[test]
@@ -454,7 +311,6 @@ mod tests {
             words: vec![Some(4)],
             word_count: 1,
             authority: RuntimeAuthority::Initialized,
-            unbound_writer: None,
             receiver_count: 0,
         };
         pool.refresh(0, "OTHER", 0, &[ScriptValue::Integer(99)]);

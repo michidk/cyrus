@@ -16,6 +16,11 @@ use cyrus_soup::program::{Call, CallKind, Operation};
 use cyrus_soup::{AnimationGroup, Attribute, Attributes, Property};
 use cyrus_world::heading::wrap;
 mod activation;
+mod admission;
+mod identity;
+mod session;
+mod task_host;
+pub(super) use session::prepare;
 mod actor_bounce;
 mod ai_progress;
 mod attack;
@@ -97,8 +102,6 @@ pub use persistence::{
     LogicalSessionSnapshot, WorldRestoreContext, WorldSnapshot, WorldSnapshotSources,
 };
 mod authored_pool;
-#[cfg(feature = "original-save-import")]
-pub(super) use authored_pool::execution_ranges;
 pub(super) mod player;
 pub(super) mod prevalidation;
 pub(super) mod queued;
@@ -264,9 +267,20 @@ impl std::fmt::Debug for AnimationData<'_> {
     }
 }
 
+/// Host callbacks borrowed for one stage. Missing services stay unavailable.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScriptServices<'a> {
+    pub ambient_sound: Option<&'a dyn cyrus_world::sound::AmbientSoundDriver>,
+    pub combat_taunts: Option<&'a dyn super::CombatTauntSource>,
+    pub dialogue_source: Option<&'a dyn super::DialogueSource>,
+    /// The camera pose update the location natives run in their first invocation.
+    pub camera_update: Option<super::camera::CameraUpdateHandle<'a>>,
+}
+
 /// Inputs supplied by the owning scheduler; missing values never imply a clock tick.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScriptInputs<'a> {
+    pub services: ScriptServices<'a>,
     pub hud: Option<&'a super::ScriptHud>,
     /// Caller-established shell context for item operations; absence is unknown.
     pub shell_execution: Option<bool>,
@@ -317,11 +331,8 @@ pub struct ScriptInputs<'a> {
     pub player_query: Option<super::QueryInputs>,
     /// Explicit selected-player keyboard admission for the ordinary traversal.
     pub player_controller: Option<player::PlayerControllerInput<'a>>,
-    pub ambient_sound: Option<&'a dyn cyrus_world::sound::AmbientSoundDriver>,
     /// Caller-admitted weapon and taunt gates for synchronous beginCombat.
     pub combat_entry: Option<CombatEntryInputs>,
-    pub combat_taunts: Option<&'a dyn super::CombatTauntSource>,
-    pub dialogue_source: Option<&'a dyn super::DialogueSource>,
     /// Explicit shared sample-reset flag from the owning engine update.
     pub sound_reset: Option<bool>,
     /// Explicit inspection input for MoveBackward combat stance without live geometry.
@@ -332,8 +343,6 @@ pub struct ScriptInputs<'a> {
     pub lateral_step_clear: Option<bool>,
     /// Live receiver-bound queries take precedence over caller-sampled checks.
     pub locomotion_geometry: Option<LocomotionGeometry<'a>>,
-    /// The camera pose update the location natives run in their first invocation.
-    pub camera_update: Option<super::camera::CameraUpdateHandle<'a>>,
     /// What preparing collision geometry bound to the selected player needs, for natives that
     /// move the player from another actor's script.
     pub player_collision: Option<PlayerCollisionSource<'a>>,
@@ -1438,325 +1447,6 @@ impl ScriptWorld {
         Ok(())
     }
 
-    pub fn prepare(scripts: &Scripts, generation: u64) -> Result<Self> {
-        Self::prepare_with_shells(scripts, generation, &scripts.shells)
-    }
-
-    fn prepare_with_shells(scripts: &Scripts, generation: u64, shells: &[String]) -> Result<Self> {
-        scripts.validate()?;
-        let programs: BTreeMap<_, _> = scripts
-            .actors
-            .iter()
-            .map(|(name, actor)| (name.as_str(), Arc::new(actor.program.clone())))
-            .collect();
-        let mut task_calls = BTreeMap::new();
-        for actor in scripts.actors.values() {
-            for (&instruction, step) in &actor.program.steps {
-                if let Operation::Call { call } | Operation::ObjectCall { call } = &step.operation {
-                    let key = (CodeOrigin(actor.code_origin), instruction);
-                    if let Some(existing) = task_calls.insert(key, call.clone()) {
-                        anyhow::ensure!(
-                            existing == *call,
-                            "world {}: aliased script call differs at origin {} instruction {instruction}",
-                            scripts.world,
-                            actor.code_origin
-                        );
-                    }
-                }
-            }
-        }
-        let shell_templates: BTreeMap<String, ShellTemplate> = scripts
-            .actors
-            .iter()
-            .filter_map(|(name, actor)| {
-                Some((
-                    name.clone(),
-                    ShellTemplate {
-                        program: Arc::clone(&programs[name.as_str()]),
-                        code_origin: actor.code_origin,
-                        locals: actor.instance_variables.first()?.clone(),
-                        namespace: actor.namespace.clone(),
-                        native_hook: actor.native_hook.clone(),
-                        combat_taunts: actor.combat_taunts.clone(),
-                        location_offsets: actor.location_offsets.clone(),
-                        attributes: actor.attributes.clone(),
-                    },
-                ))
-            })
-            .collect();
-        let mut allocations = BTreeMap::<String, usize>::new();
-        let mut allocate = |source: ScriptActorSource,
-                            runtime_identifier: Option<i16>,
-                            index: usize|
-         -> Result<ScriptActor> {
-            let name = source.name();
-            let context = format!(
-                "world {} instance {index} actor {name} script",
-                scripts.world
-            );
-            let metadata = scripts.actors.get(name);
-            let result = (|| {
-                let actor = metadata.context("program absent")?;
-                let allocated = allocations.entry(name.to_owned()).or_default();
-                let locals = actor
-                    .instance_variables
-                    .get(*allocated)
-                    .context("authored instance allocation exceeded")?
-                    .clone();
-                *allocated += 1;
-                Runtime::from_shared(
-                    Arc::clone(&programs[name]),
-                    CodeOrigin(actor.code_origin),
-                    locals,
-                    context.clone(),
-                )
-            })();
-            let (runtime, unavailable) = match result {
-                Ok(runtime) => (Some(runtime), None),
-                Err(error) => (None, Some(format!("{context}: {error:#}"))),
-            };
-            let control = match &source {
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    Some(ActorControlState::default())
-                }
-                ScriptActorSource::Player
-                | ScriptActorSource::AlternatePlayer
-                | ScriptActorSource::Camera => Some(ActorControlState::default()),
-                _ => None,
-            };
-            let separate = matches!(&source, ScriptActorSource::Map(placement) if placement.object_type.has_separate_record());
-            let light = match &source {
-                ScriptActorSource::Map(placement)
-                    if placement.object_type == PlacementType::COLOURED_LIGHT =>
-                {
-                    Some(light::LightState::authored(placement))
-                }
-                // A type-four object gets the same record with the placement's intensity and
-                // radius; its starting colour is unavailable to scripted dimming.
-                ScriptActorSource::Map(placement)
-                    if placement.object_type == PlacementType::LIGHT =>
-                {
-                    Some(light::LightState {
-                        rgb: [0; 3],
-                        ..light::LightState::authored(placement)
-                    })
-                }
-                _ => None,
-            };
-            // A type-three placement gets an enabled flat record showing the placement's texture.
-            let flat = match &source {
-                ScriptActorSource::Map(placement)
-                    if placement.object_type == PlacementType::FLAT =>
-                {
-                    Some(flat::FlatState::placed(placement.texture as u16))
-                }
-                _ => None,
-            };
-            let pool_offsets = metadata
-                .and_then(|actor| actor.pool_offsets)
-                .map(|offsets| {
-                    let ordinal = allocations
-                        .get(name)
-                        .copied()
-                        .and_then(|n| n.checked_sub(1))
-                        .context("script pool instance allocation unavailable")?;
-                    offsets.for_instance(
-                        ordinal,
-                        metadata.map_or(0, |actor| actor.program.variables.len()),
-                    )
-                })
-                .transpose()
-                .with_context(|| format!("{context}: pool binding"))?;
-            Ok(ScriptActor {
-                light,
-                flat,
-                message_read: 0,
-                broadcast_index: 0,
-                surface: (control.is_some()
-                    || matches!(
-                        &source,
-                        ScriptActorSource::Player | ScriptActorSource::AlternatePlayer
-                    ))
-                .then_some(Surface::UNKNOWN),
-                source,
-                control,
-                runtime_identifier,
-                namespace: metadata.and_then(|actor| actor.namespace.clone()),
-                native_hook: metadata.and_then(|actor| actor.native_hook.clone()),
-                combat_taunts: metadata
-                    .map(|actor| actor.combat_taunts.clone())
-                    .unwrap_or_default(),
-                runtime,
-                pool_offsets,
-                created_retired: false,
-                unavailable,
-                location_offsets: metadata
-                    .map(|actor| actor.location_offsets.clone())
-                    .unwrap_or_default(),
-                tasks: Default::default(),
-                native_commands: Default::default(),
-                unprepared_animation_default: 0,
-                animation: None,
-                model: Default::default(),
-                collision: None,
-                player_movement: None,
-                animation_failure: None,
-                update_failure: None,
-                attributes: (!separate)
-                    .then_some(metadata)
-                    .flatten()
-                    .map(|actor| actor.attributes.clone())
-                    .unwrap_or_default(),
-            })
-        };
-        let mut counter = scripts.actor_pool_capacity.wrapping_add(3);
-        let mut actors = Vec::new();
-        for (index, placement) in scripts.instances.iter().enumerate() {
-            let identifier = if placement.object_type.has_separate_record() {
-                None
-            } else {
-                if placement.active != 0 {
-                    counter = counter.wrapping_add(1);
-                }
-                counter = counter.wrapping_add(1);
-                Some(counter as i16)
-            };
-            actors.push(allocate(
-                ScriptActorSource::Map(placement.clone()),
-                identifier,
-                index,
-            )?);
-        }
-        // Shell scripts exist before the standalone roles; the original prepends each record to its
-        // list, so they run newest first (see `update_shells`).
-        for name in shells {
-            let index = actors.len();
-            actors.push(ScriptActor::shell(
-                scripts.world,
-                index,
-                name,
-                shell_templates.get(name),
-            ));
-        }
-        for (name, source, identifier) in [
-            ("CYRUS", ScriptActorSource::Player, 1),
-            ("GREMLIN", ScriptActorSource::AlternatePlayer, 1),
-            ("CAMERA", ScriptActorSource::Camera, 2),
-        ] {
-            if scripts.actors.contains_key(name) {
-                let index = actors.len();
-                actors.push(allocate(source, Some(identifier), index)?);
-            }
-        }
-        let mut names = BTreeMap::new();
-        for (index, actor) in actors.iter().enumerate() {
-            if let Some(identifier) = actor
-                .runtime_identifier
-                .filter(|_| actor.namespace.is_some())
-            {
-                names.entry(identifier).or_insert(index);
-            }
-        }
-        let mut globals = super::GameplayGlobals::default();
-        globals.prepare_dialogue(&scripts.dialogue)?;
-        globals.group_sync.register_actors(&actors);
-        let actor_id = |source: fn(&ScriptActorSource) -> bool| {
-            actors
-                .iter()
-                .position(|actor| source(&actor.source))
-                .map(|index| ScriptActorId { generation, index })
-        };
-        let camera = actor_id(|source| matches!(source, ScriptActorSource::Player))
-            .zip(actor_id(|source| {
-                matches!(source, ScriptActorSource::Camera)
-            }))
-            .map(|(player, camera)| {
-                super::camera::CameraState::new(
-                    &scripts.camera,
-                    player,
-                    camera,
-                    actors[player.index].attributes[Attribute::PlayerType],
-                )
-                .with_context(|| format!("world {} camera initialization", scripts.world))
-            })
-            .transpose()?;
-        Ok(Self {
-            authored_pool: authored_pool::AuthoredPool::initialized(scripts).ok(),
-            map_updates: Default::default(),
-            updates: scripts.updates,
-            animation_strict: None,
-            player_distance_override: scripts.player_distance_override,
-            world: scripts.world,
-            content_id: scripts.content_id.clone(),
-            generation,
-            flag_state: super::flags::Flags::prepare(&scripts.definition)
-                .with_context(|| format!("world {} global flag initialization", scripts.world))?,
-            flags: scripts
-                .definition
-                .flags
-                .iter()
-                .map(|flag| flag.initial_value)
-                .collect(),
-            actors,
-            shell_templates,
-            task_calls,
-            routed_caller: None,
-            player_tuning: Default::default(),
-            player_requests: Default::default(),
-            player_tempo: (1.0, 0.0),
-            native_watch: BTreeSet::new(),
-            native_calls: Vec::new(),
-            damage: Default::default(),
-            defence_pacing: Default::default(),
-            lifecycle: Default::default(),
-            weapons: scripts.weapons.clone(),
-            torches: scripts.torches.clone(),
-            combat_attacks: scripts.combat_attacks.clone(),
-            combat_defenses: scripts.combat_defenses.clone(),
-            in_combat_threshold: scripts.in_combat_threshold,
-            lineup_distance: scripts.lineup_distance,
-            view_distance: scripts.view_distance,
-            consumed_letters: 0,
-            texture_frames: scripts.texture_frames.clone(),
-            non_engaged_spacing: scripts.non_engaged_spacing,
-            combat_clank_effects: scripts.combat_clank_effects,
-            node_timer: scripts.node_timer,
-            references: scripts.definition.references.clone(),
-            names,
-            actor_lists: None,
-            markers: None,
-            walk_nodes: None,
-            next_combat_index: 0,
-            ordinary_prepared: false,
-            ordinary_updates: 0,
-            selected_wall_contacts: Default::default(),
-            actor_prelighting: None,
-            retained_candidates: Default::default(),
-            display_attachments: Vec::new(),
-            surface_veto: None,
-            pending_surface_transitions: Vec::new(),
-            rolled_back: false,
-            ground_bypass_toggle: false,
-            insert_camera_flag: false,
-            camera,
-            camera_glide: scripts.camera.glide.into(),
-            camera_limits: scripts.camera.limits,
-            camera_settings: scripts.camera.clone(),
-            standing_height: None,
-            gxa_overlay: None,
-            pending_player_placement: None,
-            effects: None,
-            ropes: Vec::new(),
-            player_rope: Default::default(),
-            follow_heading: None,
-            model_admission: None,
-            spatial: None,
-            activation: Default::default(),
-            globals,
-        })
-    }
     /// Prepare ordinary-world markers from the matching sidecar before script execution.
     /// Preparation is atomic and cannot replace marker state within a world generation.
     pub fn prepare_markers(&mut self, data: &Animations) -> Result<()> {
@@ -2662,9 +2352,6 @@ impl ScriptWorld {
         Ok(())
     }
 
-    pub fn generation(&self) -> u64 {
-        self.generation
-    }
     /// Prepares one actor's animation without granting update eligibility.
     /// The default group is supplied by an established caller, not inferred from placement.
     pub fn bind_animation(
@@ -3457,30 +3144,6 @@ impl ScriptWorld {
         Ok(overlay)
     }
 
-    fn resolve(&self, actor: ScriptActorId) -> Result<usize> {
-        anyhow::ensure!(
-            actor.generation == self.generation,
-            "stale script actor generation {} in world {} generation {}",
-            actor.generation,
-            self.world,
-            self.generation
-        );
-        anyhow::ensure!(
-            actor.index < self.actors.len(),
-            "world {} instance {} absent",
-            self.world,
-            actor.index
-        );
-        let receiver = &self.actors[actor.index];
-        anyhow::ensure!(
-            !receiver.created_retired,
-            "world {} retired created receiver {} {} is unsupported",
-            self.world,
-            actor.index,
-            receiver.name()
-        );
-        Ok(actor.index)
-    }
     /// Bounded diagnostics carry logical state, never installed bytecode.
     pub fn inspect(&self, offset: usize, limit: usize) -> serde_json::Value {
         serde_json::json!({
@@ -3807,9 +3470,6 @@ impl ScriptWorld {
         }
         Ok(())
     }
-    pub fn actors(&self) -> &[ScriptActor] {
-        &self.actors
-    }
     /// Retained game main-loop counter, including its saved continuation.
     /// Unlike diagnostic ordinary updates, restoring a world does not restart it.
     pub fn world_loop_frame(&self) -> u32 {
@@ -3841,19 +3501,6 @@ impl ScriptWorld {
             .iter()
             .copied()
             .find(|update| *update > after))
-    }
-    /// Handle for an indexed record, including records retained for diagnostics after cleanup.
-    /// Operations on a retired created receiver return an unsupported error.
-    pub fn id(&self, index: usize) -> Result<ScriptActorId> {
-        anyhow::ensure!(
-            index < self.actors.len(),
-            "world {} instance {index} absent",
-            self.world
-        );
-        Ok(ScriptActorId {
-            generation: self.generation,
-            index,
-        })
     }
     pub fn invoke(
         &mut self,
@@ -3899,65 +3546,6 @@ pub struct ScriptActors {
     globals: super::GameplayGlobals,
     pub(super) error: Option<String>,
 }
-impl Default for ScriptActors {
-    fn default() -> Self {
-        Self {
-            world_loop_outcome: None,
-            current: None,
-            visited: BTreeMap::new(),
-            discard_current_on_release: false,
-            retained_flags: None,
-            retained_health: None,
-            restored_generation: None,
-            generation: 0,
-            requested: None,
-            globals: super::GameplayGlobals::new_session(),
-            error: None,
-        }
-    }
-}
-impl ScriptActors {
-    /// Whether the active world is a published saved continuation, rather than a
-    /// fresh world that still needs its initial ordinary updates. Diagnostic update
-    /// counters restart at zero on load and cannot distinguish those two cases.
-    pub fn current_is_restored(&self) -> bool {
-        self.current
-            .as_ref()
-            .is_some_and(|world| self.restored_generation == Some(world.generation()))
-    }
-
-    /// Restore a no-world checkpoint after rejected preliminary world entry.
-    /// Preserve the generation high-water mark so retired actor bindings cannot
-    /// alias the next world even when the checkpoint predates that entry.
-    pub fn restore_empty_checkpoint(&mut self, mut checkpoint: Self) -> Result<()> {
-        anyhow::ensure!(
-            checkpoint.current.is_none(),
-            "startup rollback checkpoint contains a current world"
-        );
-        checkpoint.generation = checkpoint.generation.max(self.generation);
-        checkpoint.requested = None;
-        *self = checkpoint;
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod startup_checkpoint_tests {
-    use super::*;
-    #[test]
-    fn restoring_empty_checkpoint_preserves_retired_generation_high_water() {
-        let mut retired = ScriptActors {
-            generation: 73,
-            ..Default::default()
-        };
-        retired
-            .restore_empty_checkpoint(ScriptActors::default())
-            .unwrap();
-        assert!(retired.current.is_none());
-        assert_eq!(retired.generation, 73);
-        assert!(retired.requested.is_none());
-    }
-}
 
 /// Animation commands capture the receiver's own local Q8 position.
 /// Unlike script Sound, they do not substitute linked or attached positions.
@@ -3985,238 +3573,6 @@ fn apply_player_lockout(
             actor.attributes[Attribute::LockPos] = 0;
         }
         activation.clear_prompt_override();
-    }
-}
-
-impl ScriptActors {
-    /// SYSTEM.INI `[debug] final_version` of the current world, which enables the gameplay book
-    /// shortcuts (preservation engine/menu.md).
-    pub fn final_version(&self) -> bool {
-        self.current
-            .as_ref()
-            .is_some_and(|world| world.updates.final_version)
-    }
-
-    /// Run after death confirmation or the book returns, before loading another game. Clear only
-    /// hit inhibition, retaining the override group, death progress and falling timer.
-    /// A replacement session must not apply this operation to its restored state.
-    pub fn finish_death_book(&mut self) -> Result<()> {
-        let globals = self
-            .current
-            .as_mut()
-            .map_or(&mut self.globals, |world| &mut world.globals);
-        globals
-            .selected_health
-            .as_mut()
-            .context("death book return: selected health unavailable")?
-            .set_hit_inhibited(false);
-        self.world_loop_outcome = None;
-        Ok(())
-    }
-
-    /// Apply New Game's lockout cleanup, combat-queue reset and selected-player reset (CYRUS selected,
-    /// as the session initializer clears the swap state) before world replacement.
-    /// Ordinary world reloads retain globals and must not call this operation.
-    pub fn begin_new_game(&mut self) {
-        self.world_loop_outcome = None;
-        self.retained_flags = None;
-        self.retained_health = None;
-        if let Some(world) = self.current.as_mut() {
-            let player = world.selected_player_index();
-            let lockout = world.globals.lockout_player(0);
-            apply_player_lockout(&mut world.actors, &mut world.activation, player, lockout);
-            world.globals.combat_messages.reset();
-            world.globals.player_swapped = false;
-        } else {
-            self.globals.lockout_player(0);
-            self.globals.combat_messages.reset();
-            self.globals.player_swapped = false;
-        }
-        self.discard_current_on_release = self.current.is_some();
-        self.visited.clear();
-    }
-
-    fn release_world(&mut self) {
-        self.restored_generation = None;
-        if let Some(mut world) = self.current.take() {
-            let teardown_error = if self.discard_current_on_release {
-                world
-                    .cancel_native_tasks()
-                    .err()
-                    .map(|error| format!("world {} native task teardown: {error:#}", world.world))
-            } else {
-                None
-            };
-            self.globals = std::mem::take(&mut world.globals);
-            // The original's world teardown clears every dialogue record, so a line active at the
-            // switch must not keep a speaker from the released world.
-            if let Some(dialogue) = self.globals.dialogue.as_mut() {
-                dialogue.clear_world_lines();
-            }
-            if !self.discard_current_on_release {
-                self.retained_flags = Some(world.snapshot_flags());
-                // shortcut: read at release; the original mirrors it at each health change, so a raw
-                // SetAttribute(3) from a script persists here but not there. Upgrade with evidence.
-                self.retained_health = world
-                    .selected_player_index()
-                    .map(|player| world.actors[player].attributes[Attribute::Health]);
-                // An unfinished revisit must not overwrite its retained actor state.
-                self.visited.entry(world.world).or_insert(world);
-            }
-            self.discard_current_on_release = false;
-            if let Some(error) = teardown_error {
-                self.error.get_or_insert(error);
-            }
-        }
-    }
-
-    /// Record a host failure without replacing the first failure in this world.
-    /// World preparation clears it alongside the logical registry.
-    pub fn report_runtime_error(&mut self, error: String) {
-        if self.error.is_none() {
-            log::error!(
-                "script updates stopped in world {:?}: {error}",
-                self.current.as_ref().map(|world| world.world)
-            );
-            self.error = Some(error);
-        }
-    }
-}
-
-pub(super) fn prepare(
-    prepared: Res<PreparedWorld>,
-    assets: Res<Assets<Scripts>>,
-    animations: Res<Assets<Animations>>,
-    mut actors: ResMut<ScriptActors>,
-    clock: Option<Res<crate::clock::SimulationClock>>,
-    mut commands: Commands,
-) {
-    // A replacement registry adopts its already validated world without entry work.
-    if actors.restored_generation.is_some() && actors.requested.is_none() {
-        let (Some(scripts), Some(animation_data)) = (
-            assets.get(&prepared.scripts),
-            animations.get(&prepared.animations),
-        ) else {
-            return;
-        };
-        let compatible = actors.current.as_ref().is_some_and(|world| {
-            world.world == scripts.world
-                && world.content_id == scripts.content_id
-                && prepared.world.is_none_or(|id| id == world.world)
-                && animation_data.world == world.world
-                && animation_data.metadata["script_content_id"].as_str()
-                    == Some(world.content_id.as_str())
-        });
-        if compatible {
-            actors.requested = Some(prepared.scripts.clone());
-        } else {
-            actors.report_runtime_error(
-                "restored registry does not match prepared world assets".into(),
-            );
-        }
-        return;
-    }
-    if prepared.is_changed() {
-        actors.error = None;
-        actors.release_world();
-        actors.requested = Some(prepared.scripts.clone());
-        let Some(generation) = actors.generation.checked_add(1) else {
-            actors.error = Some("script world generation exhausted".into());
-            actors.requested = None;
-            return;
-        };
-        actors.generation = generation;
-    }
-    if actors.current.is_some() || actors.requested.as_ref() != Some(&prepared.scripts) {
-        return;
-    }
-    let Some(scripts) = assets.get(&prepared.scripts) else {
-        return;
-    };
-    let Some(animation_data) = animations.get(&prepared.animations) else {
-        return;
-    };
-    let expected_world = prepared.world.unwrap_or(animation_data.world);
-    let result = (|| {
-        anyhow::ensure!(
-            expected_world == scripts.world && animation_data.world == scripts.world,
-            "world {} script identity differs from prepared world {}",
-            scripts.world,
-            expected_world
-        );
-        anyhow::ensure!(
-            animation_data.metadata["script_content_id"].as_str() == Some(&scripts.content_id),
-            "world {} animation/script cache generation mismatch; re-export the world",
-            scripts.world
-        );
-        if let Some(clock) = &clock {
-            anyhow::ensure!(
-                clock.settings() == scripts.clock,
-                "world {} clock settings differ from the active game's installed settings",
-                scripts.world
-            );
-        }
-        actors.globals.prepare_dialogue(&scripts.dialogue)?;
-        let mut world = ScriptWorld::prepare(scripts, actors.generation)?;
-        if let Some(snapshot) = actors.retained_flags.clone() {
-            world.restore_flags(snapshot)?;
-        }
-        if let Some(health) = actors.retained_health {
-            for actor in world.actors.iter_mut().filter(|actor| {
-                matches!(
-                    actor.source,
-                    ScriptActorSource::Player | ScriptActorSource::AlternatePlayer
-                )
-            }) {
-                actor.attributes[Attribute::Health] = health;
-            }
-        }
-        world.prepare_markers(animation_data)?;
-        world.prepare_navigation(animation_data)?;
-        world.prepare_ropes(animation_data)?;
-        if clock.is_none() {
-            commands.insert_resource(crate::clock::SimulationClock::new(scripts.clock)?);
-        }
-        Ok(world)
-    })();
-    let result = result.and_then(|mut world| {
-        world.globals = std::mem::take(&mut actors.globals);
-        // A retained swap state rebinds the world's camera to the selected role, as the swap
-        // itself does; the fresh camera starts bound to CYRUS.
-        let has_alternate = world
-            .actors
-            .iter()
-            .any(|actor| matches!(actor.source, ScriptActorSource::AlternatePlayer));
-        if world.globals.player_swapped()
-            && has_alternate
-            && let Err(error) = world.select_player(true)
-        {
-            actors.globals = std::mem::take(&mut world.globals);
-            return Err(error);
-        }
-        Ok(world)
-    });
-    match result {
-        Ok(mut world) => {
-            actors.retained_flags = None;
-            actors.retained_health = None;
-            // A retained swap state excludes the other role before the first update, including
-            // the model presentation that runs ahead of the first world-loop admission.
-            reassert_player_update_exclusion(&mut world.actors, &world.globals);
-            world.globals.sound_maintenance.enter_world();
-            world.globals.world_loop_frame = 0;
-            world.globals.group_sync = Default::default();
-            world.globals.group_sync.register_actors(&world.actors);
-            actors.world_loop_outcome = None;
-            actors.current = Some(world);
-        }
-        Err(error) => {
-            actors.error = Some(format!(
-                "world {} script preparation: {error:#}",
-                scripts.world
-            ));
-            actors.requested = None;
-        }
     }
 }
 
@@ -4389,318 +3745,10 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             }))
     }
 
-    fn native_task_call(
-        &mut self,
-        (function, mode): (Native, super::tasks::NativeTaskMode),
-        arguments: &[Argument],
-        invocation: cyrus_soup::Invocation,
-    ) -> Result<Option<CallResult>> {
-        let kind = mode.kind();
-        let alignment_flag = (function == Native::WaitLineUp)
-            .then(|| self.argument_alignment_flag(arguments))
-            .transpose()?;
-        if matches!(mode, super::tasks::NativeTaskMode::Script(_))
-            && super::tasks::NativeTasks::is_lineup_function(function)
-        {
-            return self.lineup_call(function, kind, arguments, invocation);
-        }
-        if matches!(mode, super::tasks::NativeTaskMode::Script(_))
-            && super::tasks::NativeTasks::is_bounce_function(function)
-        {
-            return self.bounce_call(function, kind, arguments, invocation);
-        }
-        if matches!(mode, super::tasks::NativeTaskMode::Script(_))
-            && super::tasks::NativeTasks::is_point_function(function)
-        {
-            return self.point_call(function, kind, arguments, invocation);
-        }
-        let id = ScriptActorId {
-            generation: self.generation,
-            index: self.index,
-        };
-        let ambient = self.ambient_call();
-        let player_dialogue = self.player_dialogue_call();
-        let frame_wait = self.frame_wait_call();
-        let operation = match mode {
-            super::tasks::NativeTaskMode::SynchronousMovement(operation) => Some(operation),
-            super::tasks::NativeTaskMode::Script(_)
-                if kind != CallKind::Function
-                    && arguments.len() == 1
-                    && arguments[0].integer().is_ok() =>
-            {
-                super::tasks::LocomotionOperation::named(function)
-            }
-            super::tasks::NativeTaskMode::Script(_) => None,
-        };
-        let locomotion_admission = self.locomotion_probes(operation)?;
-        let locomotion_state = self.locomotion_state();
-        let player_face_requested = function == Native::PlayerFaceObj;
-        let player_face = player_face_requested.then(|| self.player_face_state());
-        let mut player_face_outcome = super::tasks::PlayerFaceOutcome::default();
-        let camera_update_handle = self.inputs.camera_update;
-        let camera_inputs = super::tasks::NativeTasks::camera_function(function).then(|| {
-            (
-                self.camera_slot_request(),
-                self.camera_bound_pose(),
-                self.camera_targets(),
-            )
-        });
-        let position = animation_sound_position(self.registry.spatial.as_ref(), self.index);
-        let surface = self.registry.actors[self.index].surface;
-        // RTXpAnim animates the selected player, who emits animation sounds under their own identity.
-        let player_slot = self.selected_player().filter(|player| {
-            player.generation == self.generation
-                && player.index != self.index
-                && player.index < self.registry.actors.len()
-        });
-        let player_sound = player_slot.map(|player| {
-            (
-                player,
-                animation_sound_position(self.registry.spatial.as_ref(), player.index),
-                self.registry.actors[player.index].surface,
-            )
-        });
-        let animation_waits = self.registry.animation_waits();
-        let actor_events = effects::ActorEventContext::capture(self.registry, id);
-        let player_events =
-            player_slot.map(|player| effects::ActorEventContext::capture(self.registry, player));
-        // Camera tasks own the camera instead of animation playback; animation tasks
-        // share these local dispatch borrows between receiver and selected-player cursors.
-        let (event_camera, task_camera) = if camera_inputs.is_some() {
-            (None, self.registry.camera.as_mut())
-        } else {
-            (self.registry.camera.as_mut(), None)
-        };
-        let event_services = std::cell::RefCell::new((event_camera, &mut self.registry.effects));
-        let sound_handler = std::cell::RefCell::new(&mut self.sounds);
-        let mut emit = |sound| {
-            if let cyrus_world::animation::AnimationSound::Event { flags } = sound {
-                let (camera, effects) = &mut *event_services.borrow_mut();
-                return actor_events.dispatch(flags, camera.as_deref_mut(), effects);
-            }
-            match &mut **sound_handler.borrow_mut() {
-                Some(sounds) => sounds(
-                    id,
-                    super::ScriptSound::Animation {
-                        sound,
-                        surface,
-                        position,
-                    },
-                ),
-                None => anyhow::bail!("world actor {}: animation sound handler absent", id.index),
-            }
-        };
-        let mut emit_player = |sound| {
-            if let cyrus_world::animation::AnimationSound::Event { flags } = sound {
-                let context = player_events
-                    .as_ref()
-                    .context("selected player actor event unavailable")?;
-                let (camera, effects) = &mut *event_services.borrow_mut();
-                return context.dispatch(flags, camera.as_deref_mut(), effects);
-            }
-            match (&mut **sound_handler.borrow_mut(), player_sound) {
-                (Some(sounds), Some((player, position, surface))) => sounds(
-                    player,
-                    super::ScriptSound::Animation {
-                        sound,
-                        surface,
-                        position,
-                    },
-                ),
-                _ => anyhow::bail!("selected player animation sound handler absent"),
-            }
-        };
-        let user_channel = self.registry.actors[self.index].attributes[Attribute::User];
-        let user_has_active = self
-            .registry
-            .globals
-            .group_sync
-            .user_has_active(&self.registry.actors, user_channel);
-        let (actor, player_actor) = match player_slot.and_then(|player| {
-            self.registry
-                .actors
-                .get_disjoint_mut([self.index, player.index])
-                .ok()
-        }) {
-            Some([actor, player]) => (actor, Some(player)),
-            None => (&mut self.registry.actors[self.index], None),
-        };
-        let light_position = actor
-            .placement()
-            .map(|placement| placement.map_position.map(|value| value as i32))
-            .unwrap_or_default();
-        let mut animation =
-            actor
-                .animation
-                .as_mut()
-                .zip(self.inputs.nominal_ticks)
-                .map(|(animation, ticks)| super::tasks::AnimationCall {
-                    animation: &mut animation.playback,
-                    ticks,
-                    frame: &mut animation.frame,
-                    sounds: Some(&mut emit),
-                });
-        let player_animation = player_actor
-            .and_then(|player| player.animation.as_mut())
-            .zip(self.inputs.nominal_ticks)
-            .map(|(animation, ticks)| super::tasks::AnimationCall {
-                animation: &mut animation.playback,
-                ticks,
-                frame: &mut animation.frame,
-                sounds: Some(&mut emit_player),
-            });
-        let player_position = self
-            .inputs
-            .player_query
-            .as_ref()
-            .and_then(|query| query.player.as_ref())
-            .map(|player| player.position);
-        let mut spatial_call = self
-            .registry
-            .spatial
-            .as_mut()
-            .and_then(|spatial| spatial.actor_mut(self.index).ok())
-            .zip(self.inputs.frame_scale.zip(self.inputs.nominal_ticks))
-            .map(
-                |(spatial, (frame_scale, nominal_ticks))| super::tasks::SpatialCall {
-                    matrix: spatial.local.matrix,
-                    locations: &spatial.locations,
-                    markers: self.registry.markers.as_ref(),
-                    effective_position: spatial.effective.map(|pose| pose.position),
-                    player_position,
-                    slave: actor.attributes[Attribute::Slave] != 0,
-                    actor_index: self.index,
-                    map_updates: &mut self.registry.map_updates,
-                    position: &mut spatial.local.position,
-                    angles: &mut spatial.local.angles,
-                    frame_scale,
-                    turn: self.registry.globals.turn.delta(frame_scale),
-                    nominal_ticks,
-                    tick: self.inputs.combat_clock_sample,
-                },
-            );
-        let menu_input = menu_input(&self.inputs, self.registry.globals.dialogue.as_ref());
-        let mut gxa_words = {
-            let command = &self.registry.globals.native_command;
-            (command.continuation, command.continuation_direction as i32)
-        };
-        let gxa_before = gxa_words;
-        let mut light_effect = |function, arguments: &[Argument]| {
-            light::LightState::effect(
-                &mut actor.light,
-                light_position,
-                function,
-                arguments,
-                &mut self.registry.globals.native_command,
-                self.inputs.nominal_ticks,
-                self.random.as_deref_mut(),
-            )
-        };
-        let services = super::tasks::NativeServices {
-            light_effect: Some(&mut light_effect),
-            animation_requests_enabled: self.animation_system
-                && !actor
-                    .control
-                    .as_ref()
-                    .is_some_and(|control| control.object_update_excluded),
-            ambient: Some(&ambient),
-            dialogue: self.registry.globals.dialogue.as_mut(),
-            activation: Some(&mut self.registry.activation),
-            menu: Some(super::tasks::MenuCall {
-                state: &mut self.registry.globals.menu,
-                active: &mut self.registry.globals.menu_state,
-                input: menu_input,
-            }),
-            player_dialogue: Some(player_dialogue),
-            player_animation,
-            group_sync: Some(super::tasks::GroupSyncCall {
-                state: &mut self.registry.globals.group_sync,
-                actor_index: self.index,
-                channel: actor.attributes[Attribute::Group],
-                user_channel,
-                user_has_active,
-            }),
-            frame_wait: Some(frame_wait),
-            locomotion: Some(super::tasks::LocomotionCall {
-                state: locomotion_state,
-                admission: locomotion_admission,
-                animation_system: animation_waits,
-                motion: actor
-                    .control
-                    .as_mut()
-                    .map(|control| super::tasks::MotionCall {
-                        classification: &mut control.motion_classification,
-                        direction: &mut control.motion_direction,
-                        counters: &mut control.move_counter,
-                    }),
-                called: &mut self.registry.globals.locomotion_called,
-            }),
-            camera: camera_inputs.and_then(
-                |(requested_slot, bound_pose, (receiver, selected_player))| {
-                    task_camera.map(|state| super::tasks::CameraCall {
-                        state,
-                        requested_slot,
-                        bound_pose,
-                        receiver,
-                        selected_player,
-                        update: camera_update_handle,
-                    })
-                },
-            ),
-            player_face: player_face.map(|state| super::tasks::PlayerFaceCall {
-                state,
-                outcome: &mut player_face_outcome,
-            }),
-            lineup: None,
-            bounce: None,
-            point: None,
-            gxa_overlay: Some(&mut self.registry.gxa_overlay),
-            alignment_flag,
-            gxa_animation: self
-                .inputs
-                .nominal_ticks
-                .map(|ticks| super::tasks::GxaAnimation {
-                    resource: &mut gxa_words.0,
-                    progress: &mut gxa_words.1,
-                    ticks,
-                }),
-        };
-        let result = match mode {
-            super::tasks::NativeTaskMode::Script(kind) => actor.tasks.call(
-                (function, kind),
-                arguments,
-                invocation,
-                &mut animation,
-                &mut spatial_call,
-                services,
-            ),
-            super::tasks::NativeTaskMode::SynchronousMovement(operation) => {
-                actor.tasks.call_synchronous_movement(
-                    operation,
-                    arguments,
-                    invocation,
-                    &mut animation,
-                    &mut spatial_call,
-                    services,
-                )
-            }
-        };
-        if gxa_words != gxa_before {
-            let command = &mut self.registry.globals.native_command;
-            command.continuation = gxa_words.0;
-            command.continuation_direction = gxa_words.1 as u32;
-        }
-        self.finish_camera_update(result.is_ok())?;
-        if result.is_ok() && player_face_requested {
-            self.apply_player_face(player_face_outcome)?;
-        }
-        result
-    }
-
     /// Apply the logical camera actor positions the location natives' pose update published, once
     /// the native succeeded; a failed native discards them.
     fn finish_camera_update(&mut self, succeeded: bool) -> Result<()> {
-        let Some(service) = self.inputs.camera_update else {
+        let Some(service) = self.inputs.services.camera_update else {
             return Ok(());
         };
         let published = service.take_published();
@@ -4709,7 +3757,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         }
         let camera_updated = !published.is_empty();
         self.registry.apply_camera_publication(published)?;
-        if camera_updated && let Some(driver) = self.inputs.ambient_sound {
+        if camera_updated && let Some(driver) = self.inputs.services.ambient_sound {
             self.registry.publish_sound_listener(driver);
         }
         Ok(())
@@ -4786,7 +3834,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             }
         });
         super::tasks::AmbientCall {
-            driver: self.inputs.ambient_sound,
+            driver: self.inputs.services.ambient_sound,
             reset: self.inputs.sound_reset,
             position,
             excluded: actor
@@ -5492,7 +4540,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         };
         let player = self.selected_player();
         super::tasks::PlayerDialogueCall {
-            source: self.inputs.dialogue_source,
+            source: self.inputs.services.dialogue_source,
             player,
             reset: self.inputs.sound_reset,
             speaker: ScriptActorId {
@@ -6356,10 +5404,6 @@ impl Host for GameHost<'_, '_, '_, '_> {
         invocation: cyrus_soup::Invocation,
         _: &mut [i32],
     ) -> Result<bool> {
-        let id = ScriptActorId {
-            generation: self.generation,
-            index: self.index,
-        };
         let alignment_flag = if self.registry.actors[self.index]
             .tasks
             .is_wait_lineup_task(token)
@@ -6377,267 +5421,16 @@ impl Host for GameHost<'_, '_, '_, '_> {
         if self.registry.actors[self.index].tasks.is_point_task(token) {
             return self.point_poll(token, arguments, invocation);
         }
-        let ambient = self.ambient_call();
-        let player_dialogue = self.player_dialogue_call();
-        let frame_wait = self.frame_wait_call();
-        let operation = self.registry.actors[self.index]
-            .tasks
-            .locomotion_operation(token);
-        let locomotion_admission = self.locomotion_probes(operation)?;
-        let locomotion_state = self.locomotion_state();
-        let player_face_requested = self.registry.actors[self.index]
-            .tasks
-            .is_player_face_task(token);
-        let player_face = player_face_requested.then(|| self.player_face_state());
-        let mut player_face_outcome = super::tasks::PlayerFaceOutcome::default();
-        let camera_update_handle = self.inputs.camera_update;
-        let camera_inputs = self.registry.actors[self.index]
-            .tasks
-            .is_camera_task(token)
-            .then(|| {
-                (
-                    self.camera_slot_request(),
-                    self.camera_bound_pose(),
-                    self.camera_targets(),
-                )
-            });
-        let position = animation_sound_position(self.registry.spatial.as_ref(), self.index);
-        let surface = self.registry.actors[self.index].surface;
-        // RTXpAnim animates the selected player, who emits animation sounds under their own identity.
-        let player_slot = self.selected_player().filter(|player| {
-            player.generation == self.generation
-                && player.index != self.index
-                && player.index < self.registry.actors.len()
-        });
-        let player_sound = player_slot.map(|player| {
-            (
-                player,
-                animation_sound_position(self.registry.spatial.as_ref(), player.index),
-                self.registry.actors[player.index].surface,
-            )
-        });
-        let animation_waits = self.registry.animation_waits();
-        let actor_events = effects::ActorEventContext::capture(self.registry, id);
-        let player_events =
-            player_slot.map(|player| effects::ActorEventContext::capture(self.registry, player));
-        // Camera tasks own the camera instead of animation playback; animation tasks
-        // share these local dispatch borrows between receiver and selected-player cursors.
-        let (event_camera, task_camera) = if camera_inputs.is_some() {
-            (None, self.registry.camera.as_mut())
-        } else {
-            (self.registry.camera.as_mut(), None)
-        };
-        let event_services = std::cell::RefCell::new((event_camera, &mut self.registry.effects));
-        let sound_handler = std::cell::RefCell::new(&mut self.sounds);
-        let mut emit = |sound| {
-            if let cyrus_world::animation::AnimationSound::Event { flags } = sound {
-                let (camera, effects) = &mut *event_services.borrow_mut();
-                return actor_events.dispatch(flags, camera.as_deref_mut(), effects);
-            }
-            match &mut **sound_handler.borrow_mut() {
-                Some(sounds) => sounds(
-                    id,
-                    super::ScriptSound::Animation {
-                        sound,
-                        surface,
-                        position,
-                    },
-                ),
-                None => anyhow::bail!("world actor {}: animation sound handler absent", id.index),
-            }
-        };
-        let mut emit_player = |sound| {
-            if let cyrus_world::animation::AnimationSound::Event { flags } = sound {
-                let context = player_events
-                    .as_ref()
-                    .context("selected player actor event unavailable")?;
-                let (camera, effects) = &mut *event_services.borrow_mut();
-                return context.dispatch(flags, camera.as_deref_mut(), effects);
-            }
-            match (&mut **sound_handler.borrow_mut(), player_sound) {
-                (Some(sounds), Some((player, position, surface))) => sounds(
-                    player,
-                    super::ScriptSound::Animation {
-                        sound,
-                        surface,
-                        position,
-                    },
-                ),
-                _ => anyhow::bail!("selected player animation sound handler absent"),
-            }
-        };
-        let user_channel = self.registry.actors[self.index].attributes[Attribute::User];
-        let user_has_active = self
-            .registry
-            .globals
-            .group_sync
-            .user_has_active(&self.registry.actors, user_channel);
-        let (actor, player_actor) = match player_slot.and_then(|player| {
-            self.registry
-                .actors
-                .get_disjoint_mut([self.index, player.index])
-                .ok()
-        }) {
-            Some([actor, player]) => (actor, Some(player)),
-            None => (&mut self.registry.actors[self.index], None),
-        };
-        let light_position = actor
-            .placement()
-            .map(|placement| placement.map_position.map(|value| value as i32))
-            .unwrap_or_default();
-        let mut animation =
-            actor
-                .animation
-                .as_mut()
-                .zip(self.inputs.nominal_ticks)
-                .map(|(animation, ticks)| super::tasks::AnimationCall {
-                    animation: &mut animation.playback,
-                    ticks,
-                    frame: &mut animation.frame,
-                    sounds: Some(&mut emit),
-                });
-        let player_animation = player_actor
-            .and_then(|player| player.animation.as_mut())
-            .zip(self.inputs.nominal_ticks)
-            .map(|(animation, ticks)| super::tasks::AnimationCall {
-                animation: &mut animation.playback,
-                ticks,
-                frame: &mut animation.frame,
-                sounds: Some(&mut emit_player),
-            });
-        let player_position = self
-            .inputs
-            .player_query
-            .as_ref()
-            .and_then(|query| query.player.as_ref())
-            .map(|player| player.position);
-        let mut spatial_call = self
-            .registry
-            .spatial
-            .as_mut()
-            .and_then(|spatial| spatial.actor_mut(self.index).ok())
-            .zip(self.inputs.frame_scale.zip(self.inputs.nominal_ticks))
-            .map(
-                |(spatial, (frame_scale, nominal_ticks))| super::tasks::SpatialCall {
-                    matrix: spatial.local.matrix,
-                    locations: &spatial.locations,
-                    markers: self.registry.markers.as_ref(),
-                    effective_position: spatial.effective.map(|pose| pose.position),
-                    player_position,
-                    slave: actor.attributes[Attribute::Slave] != 0,
-                    actor_index: self.index,
-                    map_updates: &mut self.registry.map_updates,
-                    position: &mut spatial.local.position,
-                    angles: &mut spatial.local.angles,
-                    frame_scale,
-                    turn: self.registry.globals.turn.delta(frame_scale),
-                    nominal_ticks,
-                    tick: self.inputs.combat_clock_sample,
-                },
-            );
-        let menu_input = menu_input(&self.inputs, self.registry.globals.dialogue.as_ref());
-        let mut gxa_words = {
-            let command = &self.registry.globals.native_command;
-            (command.continuation, command.continuation_direction as i32)
-        };
-        let gxa_before = gxa_words;
-        let mut light_effect = |function, arguments: &[Argument]| {
-            light::LightState::effect(
-                &mut actor.light,
-                light_position,
-                function,
-                arguments,
-                &mut self.registry.globals.native_command,
-                self.inputs.nominal_ticks,
-                self.random.as_deref_mut(),
-            )
-        };
-        let result = actor.tasks.poll(
-            token,
-            arguments,
-            invocation,
-            &mut animation,
-            &mut spatial_call,
-            super::tasks::NativeServices {
-                light_effect: Some(&mut light_effect),
-                animation_requests_enabled: self.animation_system
-                    && !actor
-                        .control
-                        .as_ref()
-                        .is_some_and(|control| control.object_update_excluded),
-                ambient: Some(&ambient),
-                dialogue: self.registry.globals.dialogue.as_mut(),
-                activation: Some(&mut self.registry.activation),
-                menu: Some(super::tasks::MenuCall {
-                    state: &mut self.registry.globals.menu,
-                    active: &mut self.registry.globals.menu_state,
-                    input: menu_input,
-                }),
-                player_dialogue: Some(player_dialogue),
-                player_animation,
-                group_sync: Some(super::tasks::GroupSyncCall {
-                    state: &mut self.registry.globals.group_sync,
-                    actor_index: self.index,
-                    channel: actor.attributes[Attribute::Group],
-                    user_channel,
-                    user_has_active,
-                }),
-                frame_wait: Some(frame_wait),
-                locomotion: Some(super::tasks::LocomotionCall {
-                    state: locomotion_state,
-                    admission: locomotion_admission,
-                    animation_system: animation_waits,
-                    motion: actor
-                        .control
-                        .as_mut()
-                        .map(|control| super::tasks::MotionCall {
-                            classification: &mut control.motion_classification,
-                            direction: &mut control.motion_direction,
-                            counters: &mut control.move_counter,
-                        }),
-                    called: &mut self.registry.globals.locomotion_called,
-                }),
-                camera: camera_inputs.and_then(
-                    |(requested_slot, bound_pose, (receiver, selected_player))| {
-                        task_camera.map(|state| super::tasks::CameraCall {
-                            state,
-                            requested_slot,
-                            bound_pose,
-                            receiver,
-                            selected_player,
-                            update: camera_update_handle,
-                        })
-                    },
-                ),
-                player_face: player_face.map(|state| super::tasks::PlayerFaceCall {
-                    state,
-                    outcome: &mut player_face_outcome,
-                }),
-                lineup: None,
-                bounce: None,
-                point: None,
-                gxa_overlay: Some(&mut self.registry.gxa_overlay),
-                alignment_flag,
-                gxa_animation: self
-                    .inputs
-                    .nominal_ticks
-                    .map(|ticks| super::tasks::GxaAnimation {
-                        resource: &mut gxa_words.0,
-                        progress: &mut gxa_words.1,
-                        ticks,
-                    }),
+        let tasks = &self.registry.actors[self.index].tasks;
+        self.with_task_services(
+            alignment_flag,
+            tasks.locomotion_operation(token),
+            tasks.is_player_face_task(token),
+            tasks.is_camera_task(token),
+            |tasks, animation, spatial, services| {
+                tasks.poll(token, arguments, invocation, animation, spatial, services)
             },
-        );
-        if gxa_words != gxa_before {
-            let command = &mut self.registry.globals.native_command;
-            command.continuation = gxa_words.0;
-            command.continuation_direction = gxa_words.1 as u32;
-        }
-        self.finish_camera_update(result.is_ok())?;
-        if result.is_ok() && player_face_requested {
-            self.apply_player_face(player_face_outcome)?;
-        }
-        result
+        )
     }
     fn cancel(&mut self, token: u64) -> Result<()> {
         self.registry.actors[self.index].tasks.cancel(token)
@@ -7112,6 +5905,3 @@ pub use original_composition::OriginalWorldAllocations;
 mod original_session;
 #[cfg(feature = "original-save-import")]
 pub use original_session::OriginalSessionImport;
-
-#[cfg(feature = "original-save-import")]
-mod original_export;

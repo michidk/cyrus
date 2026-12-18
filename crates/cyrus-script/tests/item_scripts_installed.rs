@@ -127,7 +127,10 @@ fn installed_item_scripts_run_to_completion() {
                 nominal_ticks: Some(1),
                 frame_scale: Some(256),
                 sound_reset: Some(false),
-                dialogue_source: Some(&NoLines),
+                services: cyrus_script::script::ScriptServices {
+                    dialogue_source: Some(&NoLines),
+                    ..Default::default()
+                },
                 animations: Some(AnimationData(&animations)),
                 ..Default::default()
             };
@@ -245,7 +248,10 @@ fn installed_flask_second_use_ends_the_throw_loop() {
         nominal_ticks: Some(1),
         frame_scale: Some(256),
         sound_reset: Some(false),
-        dialogue_source: Some(&NoLines),
+        services: cyrus_script::script::ScriptServices {
+            dialogue_source: Some(&NoLines),
+            ..Default::default()
+        },
         animations: Some(AnimationData(&animations)),
         ..Default::default()
     };

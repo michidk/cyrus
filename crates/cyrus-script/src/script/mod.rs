@@ -115,7 +115,7 @@ mod journal;
 pub mod original_save;
 pub use hud::{CompassUse, ScriptHud, ScriptHudSnapshot};
 pub use inventory::{Inventory, InventorySnapshot, InventoryView};
-pub use journal::{Journal, JournalSnapshot, OriginalJournalTags};
+pub use journal::{Journal, JournalSnapshot};
 pub mod locomotion;
 pub use locomotion::{MotionDirection, StepDirection};
 mod maintenance;
@@ -214,8 +214,8 @@ pub use registry::{
     ActorControlState, CombatEntryInputs, LocomotionGeometry, LogicalSessionCandidate,
     LogicalSessionRestoreInputs, LogicalSessionRestorePlan, LogicalSessionSnapshot,
     PlayerCollisionSource, ScriptActor, ScriptActorId, ScriptActorSource, ScriptActors,
-    ScriptInputs, ScriptStage, ScriptWorld, WeaponInputs, WorldRestoreContext, WorldSnapshot,
-    WorldSnapshotSources,
+    ScriptInputs, ScriptServices, ScriptStage, ScriptWorld, WeaponInputs, WorldRestoreContext,
+    WorldSnapshot, WorldSnapshotSources,
 };
 pub use spatial::{ActorSpatial, PlayerQuery, Pose, QueryInputs, rounded_distance};
 pub use status::{PlaybackDiagnostic, PlaybackDiagnostics, ScriptStatus};

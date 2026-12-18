@@ -8,6 +8,12 @@ the random stream and application state from `cyrus-game`. It does not render,
 play audio, store files or talk to the outside world: the hosts (`cyrus`, `cyrus-web`) and the render, audio, session and
 debug crates do that on top of it.
 
+Ordinary updates validate the animation asset identity, nominal ticks and Q8
+frame scale before applying system switches or consuming an update. Zero is a
+valid sample. Individual script stages can still omit timing they do not use.
+Supply camera, audio, dialogue and taunt callbacks through `ScriptInputs.services`
+using `ScriptServices`. Missing callbacks remain unavailable.
+
 ## Modules
 
 | Module | Responsibility |
@@ -16,6 +22,11 @@ debug crates do that on top of it.
 | [player](src/player.rs) | Player scene preparation, held input, controller rules and logical movement |
 | [script](src/script/mod.rs) | Game-owned SOUP hosts, logical actors, native functions and ordinary updates |
 | [script/registry](src/script/registry.rs) | `ScriptWorld`: logical instances in authored order and the ordinary update stages |
+| [registry/admission](src/script/registry/admission.rs) | World construction and authored actor allocation |
+| [registry/identity](src/script/registry/identity.rs) | Actor handles, bounds and retirement checks |
+| [registry/session](src/script/registry/session.rs) | World replacement, checkpoints and new-game reset |
+| [registry/task_host](src/script/registry/task_host.rs) | Shared services and completion effects for native calls and polls |
+| [registry/ordinary](src/script/registry/ordinary.rs) | Frame admission, ordered traversal and end-of-frame work |
 | [script/tasks](src/script/tasks.rs) | Actor-owned native task tokens, waits and their persistence |
 | [script/tasks/completion](src/script/tasks/completion.rs) | Private completion families selected by the exhaustive task-variant dispatcher |
 | [script/sound_dispatch](src/script/sound_dispatch.rs) | Ordered animation-sound admission before actors have presentation bindings |
@@ -358,92 +369,16 @@ ordinary-owner census before replacing lists, clears cached traversal and retain
 independent persistent/separate lists. Changed persistent membership rejects
 explicitly. This follows preservation's [full object load](https://github.com/michidk/redguard-preservation/commit/e799ac8d1107f34217c984d3f7fc6b595a4cbbf4).
 
-Original authored-local export is a record-level API under `original-save-import`.
-`ScriptWorld::export_original_authored_locals` maps installed instance ranges to
-a retained complete authored pool, including COMMON allocation state distinct
-from its shell execution context and words outside receiver ranges. Original
-import replaces the entire pool; native snapshots retain
-its installed owner/range identity and current values. Export overlays current
-live integer variables and rejects missing retained state, ambiguous receivers,
-overlapping ranges, unsupported references and inconsistent temporary-source
-aliases. Older native snapshots remain loadable, but cannot
-export an original pool without retained state.
-Restored pools retain the explicit SMOB/SMCO receiver bindings separately from
-fresh initialization contexts. Only those restored bindings can overlay the
-saved pool; a separate light context with the same initial local range is not
-another restored owner. Receiver identity, range and complete binding census
-remain validated through native snapshots. Execution from an unbound context
-makes export explicitly unsupported rather than replacing retained values.
-It emits only the SVRG payload and performs no filesystem writes. Complete slot
-assembly, atomic publication and confirmed replacement remain tracked by Cyrus
-#419; native config-directory saves remain available.
-
-`GlobalFlagsSnapshot::export_original` encodes one SVGF record under
-`original-save-import`, using the exact installed flag schema and current signed
-values. The unlatched runtime kinds follow preservation's SOUP global-flag rules;
-latched states reject explicitly until their encoding is supported. Schema,
-version and latch validation finish before any bytes are returned, without
-changing the source snapshot. The record is not a complete slot and performs no
-filesystem writes.
-
 `InventorySnapshot::from_original_load` stages one SVIT against an explicitly
 supplied installed item allocation and current native snapshot, retaining the
-unsaved terminal item without acquisition callbacks or default substitution. SVIT has no item IDs;
-the enclosing session must establish that allocation identity. Native snapshots
-retain the original visibility/push byte representations and selection identity.
-Existing PushItem/PopItem writes update the retained pushed byte; repeated pushes
-retain an already nonzero byte, following preservation's SOUP item rules.
-`InventorySnapshot::export_original` validates the exact installed definitions and
-saved item census, then encodes current limits, counts, use history, push history
-and selection. The unsaved final item remains in the native snapshot. Missing
-metadata/history, unsupported signed counts or noncanonical flag changes reject
-without mutating the source or returning partial bytes. Older native snapshots
-remain loadable but cannot synthesize original encoding metadata. Both record
-operations require `original-save-import`; neither enables complete slot export
-or performs filesystem writes.
+unsaved terminal item without acquisition callbacks or default substitution. SVIT
+has no item IDs; the enclosing session must establish that allocation identity.
+Native snapshots retain item counts, selection, use and push/pop continuation;
+original packed flag representations are not part of the native format. Older
+native documents with optional original encoding metadata remain readable.
+Conversion requires `original-save-import` and performs no filesystem writes.
 
-`OriginalOwnerContinuation::export_code_execution` stages SMCO interpreter and
-six native task-slot fields against an independently supplied code-owner binding.
-It validates exact installed source content and native token/source identities,
-retains all six invocation-word sets, and rejects temporary Anchor or pause state
-without changing the VM or original record. This semantic inverse uses
-preservation 0.20.9. Packed record replacement requires the separately published
-0.20.11 `SaveCodeOwner::replace_execution` API and its dependency acceptance;
-this API returns no packed bytes and establishes no complete-slot readiness.
-
-`OriginalOwnerContinuation::export_actor_execution` stages SMOB execution against
-an independent `OriginalActorExecutionBinding`, exact installed source programs,
-native task identities and the separately staged current SVRG pool. It rejects
-owner, range, source, task or current-local disagreement before returning state.
-All six task slots retain status, timers and invocation words, including empty
-and paused slots. Ordinary actors retain Anchor and pause bytes. Object-private
-locals remain unsupported. The output excludes pose, animation, attachments and
-native service ownership; it is neither packed SMOB bytes nor a complete object
-or slot inverse. The enclosing assembler must validate those remaining fields.
-
-`OriginalExecutionSet::validate` combines the complete scripted SMOB/SMCO native
-population with the same current SVRG pool. It derives source programs internally
-from the installed `Scripts`, reuses the authored allocator's complete layout,
-and checks world/content identity, record census, installed code allocations,
-source/range/count ownership and current locals/tasks before returning any result.
-The independent current native pool validates all SVRG values and its complete
-census; range ends do not determine it. Gaps and receiverless words remain. Read-only getters expose
-admitted actor/code execution and the complete SVRG bytes. Shells, other object
-fields and native services still require the enclosing assembler's validation;
-this result neither contains packed SMOB/SMCO bytes nor admits a complete slot.
-
-`ScriptWorld::export_original_actor_spatial` exports current SMOB local/effective
-positions, angles, home, previous/water rollback and stable-position histories
-against retained ordinary object/runtime identities. Missing histories, duplicate
-owners, stale generations, attached ownership and a retained noncanonical stable
-validity byte reject atomically. Model transforms, references, controller fields
-and packed SMOB bytes remain outside this partial inverse; complete export stays
-guarded. The mapping uses preservation's exact current-release semantic types.
-
-`export_original_actor_model_transform` supplies the separately cached embedded
-SMOB model translation and matrix as exact finite float bits. It validates native
-generation and ordinary object/runtime identity and rejects unavailable caches;
-logical angles do not synthesize or refresh the retained matrix. Controller,
-reference and packed-object admission remain separate requirements.
-
-`JournalSnapshot::original_tags` validates the installed RTX owner and captures the current AddLog duplicate history as typed `OriginalJournalTags`. It preserves ordered signed-word bits and fills unused original slots with zero without reading storage, writing text or consuming notification. This projection does not supply a LOGBOOK text inverse.
+Original authored-local import replaces the complete retained pool. Native
+snapshots preserve installed owner/range identities and current values, including
+words outside receiver ranges. Receiver identity, range and binding census remain
+validated during native restoration.

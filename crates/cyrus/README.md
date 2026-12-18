@@ -10,7 +10,10 @@ loading and menu transitions. Presentation receipts include the active world-ent
 
 The native Load list also discovers original `SAVEGAME.NNN` slots under the
 selected install's `SAVEGAME` directory through published rgpre parsing. These
-entries are read-only. The native adapter retains the complete typed slot, including
+entries are read-only. Saving uses only the native Cyrus format in the config-directory
+store. Import automatically converts original records into an off-live native
+session candidate before shared validation and restoration; it does not write
+a converted save or modify the original slot. The native adapter retains the complete typed slot, including
 visited worlds and journal, and prepares every interpreter, native service,
 allocation and host binding off-live. The shared complete-session boundary
 validates all resource owners before publishing the replacement together.
@@ -25,105 +28,6 @@ Rejection cancels pending preparation and restores the checkpoint, with slot/wor
 context retained in the error.
 Original entries cannot overwrite or delete an installed save. Install-backed listing tests
 use `REDGUARD_ORIGINAL_SAVE_INSTALL=/path/to/Redguard` and report a skip when absent.
-
-The native library's `original_slot` module is a separate complete-slot filesystem
-boundary. `CompleteSlot::validate` requires an explicit `CompleteSlotValidator`
-with the exact world/file/ordered-record census and semantic validation of every
-record, cross-file reference and journal. It encodes all bytes in memory before
-publication can touch the filesystem. Container parsing or the supported SVRG
-record exporter alone cannot establish a complete slot. No production complete
-validator or gameplay save routing is enabled while inverse mappings remain open;
-native config-directory saves remain available.
-
-`original_slot::assembly::SavedImages::decode` admits a nonempty SCR3/THMB pair
-using preservation's typed fixed-size image decoder. `assemble_with_images`
-places that pair into the current world's complete record order, filling only
-missing image placeholders. It freezes the required census once, retains visited
-TSG snapshots and optional LOGBOOK bytes, and rejects duplicate/extra/missing
-records, invalid snapshot images and a capture from a different world. Every
-non-image record and all cross-file/journal semantics still require the supplied
-complete-session validator; none is provided by default. The resulting
-`CompleteSlot` feeds `ExportRequest` without relaxing replacement consent. This
-is the saved-image assembler group, not a framebuffer colour conversion or a
-complete native inverse mapper. Installed tests replace only image records in
-retained authentic slots and preserve all other bytes; original Load continuation
-and multi-world gameplay export remain separate acceptance requirements.
-
-`original_slot::capture::capture_images` packs an opaque encoded RGBA8 readback
-into little-endian RGB565 screen and preview records. Both sample the source
-independently using preservation's saved-image sampling rule. It rejects missing
-readback, world mismatch, malformed dimensions/byte counts, transparency and
-non-4:3 views. `CapturedImages::admit` supplies the pair to the typed assembler
-only for a matching current-world document. Native book entry shares its existing PNG
-readback with packed-image capture, freezes the prepared source,
-and rejects callbacks after source replacement or book exit. The control state's
-`original_saved_images` reports pending, captured world and rejection. Headless
-hosts explicitly report unavailable readback. The read-only control command
-`read_saved_images {savegame_path}` returns the actual retained RGB565 bytes
-only during that ready book visit and after `CapturedImages::admit` accepts the
-explicit SAVEGAME.SAV metadata. Missing/pending capture, replacement source,
-wrong-world metadata and malformed documents reject. This diagnostic neither
-recaptures nor writes storage and does not validate any non-image inverse mapping. Only encoded RGBA8/BGRA8 sRGB
-screenshot formats are supported; HDR/linear readbacks remain unsupported.
-This resource supplies the image group, not complete-slot export readiness;
-production menu routing still requires all other inverse mappings and the full
-validator. Native PNG thumbnails and config saves remain available. Installed
-world1/world20 tests reconstruct native readback from authentic packed screen
-words and verify lossless screen repacking and world admission. Those tests do
-not establish original Load continuation or native/original pixel parity.
-
-`original_slot::production::NativeSlotProducer` binds its complete file/world
-layout and independently admitted world documents to one immutable
-`RuntimeSessionSnapshot`. Its mandatory `NativeSlotValidator` receives that exact
-snapshot for every record and the final cross-file/journal check. Current images
-are installed before admission, then complete private documents are frozen.
-Assembly rejects missing, duplicate, foreign or stale-capture proofs. An externally
-assembled proposal must also match every admitted document exactly; its journal
-still needs native validation. All records are revalidated before the immutable
-`CompleteSlot` reaches `ExportRequest`. No destination is read or written during
-this production step.
-
-The producer supplies the snapshot/proposal binding, not the remaining inverse
-semantics. There is no default native residual validator. Packed execution proofs
-still do not certify remaining controllers, references, native services or journal
-state, and no production menu export is enabled by this API. Installed tests use
-an explicitly fixture-only witness to check changed native compass state against
-re-encoded SVG2 and exact active/retained documents; they do not establish original
-Load or changed-state continuation for unsupported fields.
-
-`original_slot::request::ExportRequest` is the application caller for a supplied
-complete-payload producer. `prepare` runs that producer once before reading the
-destination, then exposes a `Create` or `Replace` prompt without filesystem writes
-or a retained lock. `respond` consumes the request: `SaveNew` only creates,
-`ConfirmReplacement` only replaces the version shown to the player, and `Cancel`
-discards the held payload. Wrong-prompt decisions, changed existing slots and
-newly occupied destinations reject. Producer errors retain the slot/path and
-underlying file/world/record context. A confirmed request publishes its prepared
-payload rather than recapturing later live state. This is a tested caller seam,
-not a menu export action: the full native slot assembler and production complete
-validator remain prerequisites. Native menu, quick-save and autosave routing
-continue to use the config-directory store. Caller tests use synthetic validators
-and temporary directories; macOS filesystem execution remains unverified.
-
-`original_slot::publish` takes an existing real SAVEGAME directory and a numeric
-three-digit slot identity. It stages every resource in a temporary directory on
-that filesystem. Linux and macOS use an atomic no-replace rename for new slots
-and an atomic directory exchange for replacements. Replacing a slot requires
-`Replacement::ConfirmedByPlayer(existing)`, supplied only after explicit player confirmation.
-Capture `existing` with `ExistingSlot::inspect` before that confirmation. Its opaque
-token binds the canonical root, selected slot, exact directory identity and all
-resource names/contents, including unknown regular files. A changed version or
-wrong root/slot rejects before staging and is checked again before commit.
-Publishers serialize through an advisory SAVEGAME directory lock; external writers
-must not save concurrently without honoring that lock.
-Unsupported platforms or filesystem operations reject without a delete/rename
-fallback. Resource names cannot escape the slot, duplicate case aliases and
-symlinks reject, and failed staging removes the operation's temporary files.
-After the commit point, cleanup or directory-sync errors are returned separately
-in the successful `Publication`; callers must not retry them as failed saves.
-This promises atomic visibility of a complete directory, not crash recovery or
-original-game export acceptance. The filesystem tests use synthetic validators
-and temporary directories, never installed save destinations.
 
 The public adapter regression uses an existing replay-controlled native process:
 `python3 dev/scripts/verify-original-slot.py --port 7117 --slot SLOT --world WORLD
@@ -469,27 +373,3 @@ acknowledgement. Actual decision observations and the final sample must establis
 equivalence to the recording separately. Ordinary gameplay retains its existing
 clock path; the replay timeline does not replace effective intervals with sample
 gaps or alter RNG, combat state or inputs.
-
-`original_slot::worlds::WorldFiles` binds complete-slot assembly to the native
-current/retained-world census and installed `WORLD.INI`. Native callers use
-`from_session`; off-live adapters can resolve an explicit complete census.
-`assemble` requires exactly the active world's `SAVEGAME.SAV` and the configured
-map-name TSG for every other retained world. Missing, extra, renamed, ambiguous
-or misidentified resources reject before `ExportRequest` inspects a destination.
-Colliding retained map filenames remain unsupported; world IDs are never rebound
-by map stem. This validation supplements saved images and the mandatory remaining
-record/journal inverse validator. It supplies no missing records and does not
-make complete native export available by itself.
-
-`original_slot::execution::ExecutionRecords::validate` binds proposed SMOB,
-SMCO and SVRG to installed scripts and an independently retained native execution
-population using `OriginalExecutionSet`. Packed continuation/task fields must
-already equal admitted current execution. The immutable proof rejects later
-record changes. `ExecutionValidator` requires one proof per world in the complete
-file census and composes with the residual inverse validator. Every record still
-reaches that validator, including the unproved packed object/code fields, shells,
-native services and journal references. Use it with `WorldFiles::assemble` and
-`ExportRequest`; it grants no replacement consent and cannot enable partial
-export. Native config saves remain available.
-
-`original_slot::journal::NativeJournalValidator` binds the current SVG2 journal tag table to the exact borrowed runtime snapshot. `replace_current` decodes a unique SVG2 record before replacing only its tag table; malformed, missing, duplicate or foreign-world inputs leave the supplied document unchanged. Record and final-slot checks reject stale tags, while every record and LOGBOOK still reaches the mandatory residual validator. Use this adapter with `NativeSlotProducer`; it supplies no remaining SVG2, text, actor or native-service inverse and does not enable partial export.
