@@ -36,6 +36,8 @@
     },
     {
       "description": "Keep preservation on the latest stable published crate, including minor and major releases.",
+      "groupName": "redguard-preservation",
+      "groupSlug": "redguard-preservation",
       "matchManagers": [
         "cargo"
       ],
