@@ -188,12 +188,24 @@ pub(crate) fn request_slots(world: &mut World, operation: SlotOperation) -> Resu
                 plan.thumbnail = world
                     .get_resource::<cyrus_startup::GameplayThumbnail>()
                     .and_then(|capture| capture.0.clone());
+                plan.mods = Some(cyrus_mods::active_mods(world));
                 retain_selection(world, plan.slot, plan.description.clone())?;
                 world.resource_mut::<SessionBoundary>().capture_live()?;
                 state.capture = Some(plan);
             }
             SlotOperation::Load { slot, revision } => {
                 let metadata = store.metadata(slot, Some(&revision))?;
+                if let Some(saved) = &metadata.mods {
+                    let differences =
+                        cyrus_mods::mod_differences(saved, &cyrus_mods::active_mods(world));
+                    if !differences.is_empty() {
+                        bevy::log::warn!(
+                            "save slot {slot} was made with different mods: {}",
+                            differences.join("; ")
+                        );
+                        cyrus_mods::notify_save_mods(world, differences);
+                    }
+                }
                 let install = world
                     .get_resource::<GameInstall>()
                     .context("native session install unavailable")?

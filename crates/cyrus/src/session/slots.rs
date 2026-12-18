@@ -36,6 +36,8 @@ pub(crate) struct SlotMetadata {
     pub modified_ms: u64,
     pub revision: String,
     pub thumbnail: Option<Vec<u8>>,
+    /// The mods active when the slot was saved; absent in saves from before mods were recorded.
+    pub mods: Option<Vec<cyrus_mods::ModIdentity>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -48,6 +50,8 @@ struct Header {
     #[serde(default)]
     thumbnail_bytes: u32,
     document_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mods: Option<Vec<cyrus_mods::ModIdentity>>,
 }
 
 pub(super) struct SavePlan {
@@ -55,6 +59,7 @@ pub(super) struct SavePlan {
     pub description: String,
     revision: Option<String>,
     pub thumbnail: Option<Vec<u8>>,
+    pub mods: Option<Vec<cyrus_mods::ModIdentity>>,
 }
 
 fn description(value: &str) -> Result<()> {
@@ -145,6 +150,7 @@ impl SlotStore {
                     modified_ms,
                     revision: header.revision,
                     thumbnail,
+                    mods: header.mods,
                 },
                 header.document_bytes,
             )))
@@ -187,6 +193,7 @@ impl SlotStore {
                     description: description.into(),
                     revision: self.open(slot)?.map(|(_, metadata, _)| metadata.revision),
                     thumbnail: None,
+                    mods: None,
                 })
             }
             SlotOperation::Create { description: value } => {
@@ -203,6 +210,7 @@ impl SlotStore {
                     description: value,
                     revision: None,
                     thumbnail: None,
+                    mods: None,
                 })
             }
             SlotOperation::Overwrite {
@@ -221,6 +229,7 @@ impl SlotStore {
                     description: value,
                     revision: Some(revision),
                     thumbnail: None,
+                    mods: None,
                 })
             }
             _ => anyhow::bail!("slot operation does not prepare a save"),
@@ -260,6 +269,7 @@ impl SlotStore {
                 revision,
                 thumbnail_bytes: thumbnail.len() as u32,
                 document_bytes: document.len() as u64,
+                mods: plan.mods.clone(),
             })?;
             ensure!(
                 header.len() <= HEADER_LIMIT,
@@ -442,6 +452,7 @@ mod tests {
                     description: "Quick Save Game".into(),
                     revision: None,
                     thumbnail: None,
+                    mods: None,
                 },
                 b"quick",
             )
@@ -508,6 +519,31 @@ mod tests {
         store.0.discard_auto_save().unwrap();
         let slots: Vec<_> = store.0.list().unwrap().iter().map(|s| s.slot).collect();
         assert_eq!(slots, [0]);
+    }
+
+    #[test]
+    fn recorded_mods_survive_reopen_and_older_saves_have_none() {
+        let store = Store::new();
+        let older = store.create("OLDER", b"document");
+        assert_eq!(older.mods, None);
+        let mut plan = store
+            .0
+            .plan(SlotOperation::Create {
+                description: "MODDED".into(),
+            })
+            .unwrap();
+        let flycam = cyrus_mods::ModIdentity {
+            id: "flycam".into(),
+            version: Some("0.3.0".into()),
+        };
+        plan.mods = Some(vec![flycam.clone()]);
+        let saved = store.0.publish(plan, b"document").unwrap();
+        let reopened = store.reopen().metadata(saved.slot, None).unwrap();
+        assert_eq!(reopened.mods, Some(vec![flycam]));
+        assert_eq!(
+            store.reopen().metadata(older.slot, None).unwrap().mods,
+            None
+        );
     }
 
     #[test]

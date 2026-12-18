@@ -139,6 +139,112 @@ pub fn ini_patches() -> Vec<cyrus_assets::ini_patch::IniPatch> {
         .collect()
 }
 
+/// One active mod as a native save records it: its folder id and `mod.toml` version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModIdentity {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// The active mods in id order. Empty without [`ModsPlugin`]: headless runs load no mods.
+pub fn active_mods(world: &bevy::prelude::World) -> Vec<ModIdentity> {
+    let Some(catalog) = world.get_resource::<Catalog>() else {
+        return Vec::new();
+    };
+    let mut mods: Vec<_> = catalog
+        .entries
+        .iter()
+        .filter(|entry| entry.active && !entry.gone)
+        .map(|entry| ModIdentity {
+            id: entry.id.clone(),
+            version: entry.manifest.version.clone(),
+        })
+        .collect();
+    mods.sort_by(|a, b| a.id.cmp(&b.id));
+    mods
+}
+
+/// Seconds the mod differences of a loaded save stay on screen.
+const SAVE_NOTICE_SECONDS: f64 = 10.0;
+
+/// The mod differences of the save just loaded, shown over the game for a few seconds.
+#[derive(Resource, Default)]
+struct SaveModNotice {
+    lines: Vec<String>,
+    shown_at: Option<f64>,
+}
+
+/// Shows `lines` (from [`mod_differences`]) over the game; without [`ModsPlugin`] it does nothing.
+pub fn notify_save_mods(world: &mut bevy::prelude::World, lines: Vec<String>) {
+    if let Some(mut notice) = world.get_resource_mut::<SaveModNotice>() {
+        *notice = SaveModNotice {
+            lines,
+            shown_at: None,
+        };
+    }
+}
+
+fn save_mod_notice(
+    mut contexts: EguiContexts,
+    mut notice: ResMut<SaveModNotice>,
+    time: Res<Time<Real>>,
+) -> Result {
+    if notice.lines.is_empty() {
+        return Ok(());
+    }
+    let now = time.elapsed_secs_f64();
+    if now - *notice.shown_at.get_or_insert(now) > SAVE_NOTICE_SECONDS {
+        notice.lines.clear();
+        return Ok(());
+    }
+    egui::Area::new(egui::Id::new("save mod notice"))
+        .anchor(egui::Align2::CENTER_TOP, [0.0, 12.0])
+        .interactable(false)
+        .show(contexts.ctx_mut()?, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.label("This save was made with different mods:");
+                for line in &notice.lines {
+                    ui.label(line);
+                }
+            });
+        });
+    Ok(())
+}
+
+/// How the mods a save recorded differ from the active ones, one line per mod; empty when
+/// they match.
+pub fn mod_differences(saved: &[ModIdentity], active: &[ModIdentity]) -> Vec<String> {
+    let version = |version: &Option<String>| version.as_deref().unwrap_or("unversioned").to_owned();
+    let mut lines = Vec::new();
+    for saved in saved {
+        match active.iter().find(|active| active.id == saved.id) {
+            None => lines.push(format!(
+                "{} {} is not active",
+                saved.id,
+                version(&saved.version)
+            )),
+            Some(active) if active.version != saved.version => lines.push(format!(
+                "{} was {}, now {}",
+                saved.id,
+                version(&saved.version),
+                version(&active.version)
+            )),
+            Some(_) => {}
+        }
+    }
+    for active in active {
+        if !saved.iter().any(|saved| saved.id == active.id) {
+            lines.push(format!(
+                "{} {} was not active when saved",
+                active.id,
+                version(&active.version)
+            ));
+        }
+    }
+    lines
+}
+
 pub struct ModsPlugin;
 
 impl Plugin for ModsPlugin {
@@ -162,6 +268,7 @@ impl Plugin for ModsPlugin {
             .register_type::<Vec<f32>>()
             .insert_resource(catalog)
             .insert_resource(settings)
+            .init_resource::<SaveModNotice>()
             .init_resource::<cyrus_render::hooks::WorldFacts>()
             .init_resource::<cyrus_render::hooks::EffectSlots>()
             .init_resource::<cyrus_render::hooks::Scenery>()
@@ -209,6 +316,7 @@ impl Plugin for ModsPlugin {
                 EguiPrimaryContextPass,
                 (
                     hud,
+                    save_mod_notice,
                     window.run_if(|menu: Res<cyrus_debug::DebugMenu>| menu.open),
                 ),
             );
@@ -759,6 +867,33 @@ fn window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_mod_differences_name_missing_changed_and_added_mods() {
+        let id = |id: &str, version: Option<&str>| ModIdentity {
+            id: id.into(),
+            version: version.map(Into::into),
+        };
+        let saved = [
+            id("flycam", Some("0.2.0")),
+            id("grass", None),
+            id("same", Some("1")),
+        ];
+        let active = [
+            id("flycam", Some("0.3.0")),
+            id("new", None),
+            id("same", Some("1")),
+        ];
+        assert_eq!(
+            mod_differences(&saved, &active),
+            [
+                "flycam was 0.2.0, now 0.3.0",
+                "grass unversioned is not active",
+                "new unversioned was not active when saved",
+            ]
+        );
+        assert!(mod_differences(&active, &active).is_empty());
+    }
 
     #[test]
     fn a_late_shader_stops_retrying_after_installation() {

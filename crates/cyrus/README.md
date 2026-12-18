@@ -114,6 +114,9 @@ opens the cheat console in a world. See [Playing](../../docs/PLAYING.md) for con
   New Game, loading a save, or an explicit launch shortcut.
 - Save slots hold cyrus session documents. Original `SAVEGAME.SAV` and `.TSG`
   files are not load inputs ([#93](https://github.com/michidk/cyrus/issues/93)).
+  Each native slot records the active mods (id and version). Loading a slot whose
+  mods differ logs the differences and shows them for ten seconds, then loads anyway.
+  Older slots without the list load without a check.
 - Control commands and their wire contract, including frame and mixer capture
   (`CYRUS_MIXER_CAPTURE_DIR`), are documented in [cyrus-control](../cyrus-control/README.md).
 - `--headless --new-game --skip-movies` starts the installed New Game world without
