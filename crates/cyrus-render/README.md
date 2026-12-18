@@ -67,6 +67,10 @@ The check requires a strict reduction in RGB error against the original screensh
 
 ## Notes
 
+Restored view cameras use the same single-sample rendering as newly spawned
+cameras, so Modern depth effects and ambient occlusion remain available after
+session replacement.
+
 The sky retires when its requested environment asset is unavailable and rebuilds
 from that asset when it becomes available again, including under the same handle.
 
