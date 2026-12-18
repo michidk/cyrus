@@ -39,7 +39,8 @@ blake3.workspace = true
 clap.workspace = true
 # Load libwayland at runtime instead of linking it, so the binary starts on hosts without it.
 winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
-wgpu-types = { version = "31", default-features = false }
+# AdapterInfo and DeviceType must match the wgpu types carried by Bevy 0.20.
+wgpu-types = { version = "=30.0.2", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

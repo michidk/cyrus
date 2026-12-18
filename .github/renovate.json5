@@ -5,6 +5,12 @@
   ],
   "packageRules": [
     {
+      "description": "AdapterInfo and DeviceType must match Bevy 0.20; upgrade GPU types only with the engine.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["wgpu-types"],
+      "allowedVersions": "<31"
+    },
+    {
       "description": "The installed-test bundle producer needs the Ubuntu 22.04 glibc baseline; changing it requires matching host/runtime acceptance.",
       "matchManagers": ["github-actions"],
       "matchDatasources": ["github-runners"],
