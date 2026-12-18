@@ -16,14 +16,18 @@ test('an existing capture label fails before invoking any game', async () => {
   const { tmpdir } = await import('node:os');
   const { capture } = await import('./matched-capture.mjs');
   const before = process.cwd();
+  const previousState = process.env.CYRUS_DEV_DIR;
   const directory = mkdtempSync(`${tmpdir()}/cyrus-capture-test-`);
   try {
     process.chdir(directory);
     writeFileSync('fixture.json', JSON.stringify({version: 1, world: 'TEST', view: [0, 0, 0, 0, 0, 0, 1], viewport: [640, 480], settle_ms: 0}));
-    mkdirSync('magic/captures/existing', {recursive: true});
+    process.env.CYRUS_DEV_DIR = `${directory}/state`;
+    mkdirSync('state/captures/existing', {recursive: true});
     await assert.rejects(capture('fixture.json', 'existing'), /capture already exists/);
   } finally {
     process.chdir(before);
+    if (previousState === undefined) delete process.env.CYRUS_DEV_DIR;
+    else process.env.CYRUS_DEV_DIR = previousState;
     rmSync(directory, {recursive: true, force: true});
   }
 });
@@ -129,4 +133,38 @@ test('failed or malformed static sky admission cannot submit offsets', async () 
     await assert.rejects(synchronizeStaticSky(direction, offset, send));
   }
   assert.equal(calls.length, 1);
+});
+
+test('original adapters may be external or ignored, but tracked sources and their aliases reject', async () => {
+  const {mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, realpathSync} = await import('node:fs');
+  const {tmpdir} = await import('node:os');
+  const {execFileSync} = await import('node:child_process');
+  const path = await import('node:path');
+  const {localOriginalAdapter} = await import('./matched-capture.mjs');
+  const temporary = mkdtempSync(path.join(tmpdir(), 'cyrus-adapter-'));
+  const checkout = path.join(temporary, 'source');
+  mkdirSync(checkout);
+  try {
+    execFileSync('git', ['init', '-q', checkout]);
+    const tracked = path.join(checkout, 'tracked.py');
+    writeFileSync(tracked, '# fixture\n');
+    execFileSync('git', ['-C', checkout, 'add', 'tracked.py']);
+    const ignored = path.join(checkout, 'local-tools');
+    mkdirSync(ignored);
+    writeFileSync(path.join(checkout, '.gitignore'), 'local-tools/\n');
+    const adapter = path.join(ignored, 'adapter.py');
+    writeFileSync(adapter, '# fixture\n');
+    const outside = path.join(temporary, 'outside.py');
+    writeFileSync(outside, '# fixture\n');
+    assert.equal(localOriginalAdapter(adapter, checkout), realpathSync(adapter));
+    assert.equal(localOriginalAdapter(outside, checkout), realpathSync(outside));
+    assert.throws(() => localOriginalAdapter(tracked, checkout), /must remain untracked/);
+    const untracked = path.join(checkout, 'untracked.py');
+    writeFileSync(untracked, '# fixture\n');
+    assert.throws(() => localOriginalAdapter(untracked, checkout), /must be ignored/);
+    symlinkSync(tracked, path.join(ignored, 'alias.py'));
+    assert.throws(() => localOriginalAdapter(path.join(ignored, 'alias.py'), checkout), /must remain untracked/);
+  } finally {
+    rmSync(temporary, {recursive: true, force: true});
+  }
 });

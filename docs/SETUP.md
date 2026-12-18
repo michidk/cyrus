@@ -16,6 +16,17 @@ To play a downloaded package, start with [Playing cyrus](PLAYING.md#start). This
 | Capture and compare presentation | [Native startup](#native-startup-capture), [world captures](#world-audit-and-matched-captures) |
 | Recover interrupted checks | [Runtime probes](#interrupted-runtime-probes), [completed stages](#retaining-completed-acceptance-stages), [native compilation](#recovering-native-compilation-after-a-reset) |
 
+## Local developer files
+
+Developer tooling uses `CYRUS_DEV_DIR`, defaulting to
+`${XDG_CACHE_HOME:-$HOME/.cache}/cyrus/dev`. Set it to an existing local directory
+to reuse toolchains, reference checkouts, retained runtimes and captures. Keep
+that directory outside tracked source; if it is inside a checkout, exclude it
+through your local Git configuration. Source `dev/scripts/dev-paths.sh` to use
+`$CYRUS_DEV_DIR` in the command examples below. `CYRUS_TOOLCHAIN_DIR` can override
+the rootless Rust toolchain location independently. Neither setting changes the
+inherited Cargo target directory.
+
 ## You need
 
 - The GOG release of *The Elder Scrolls Adventures: Redguard*. Buy it; the
@@ -37,7 +48,7 @@ To play a downloaded package, start with [Playing cyrus](PLAYING.md#start). This
   Linux libraries (alsa, udev, wayland, xkbcommon dev headers).
 - Docker only for the original-game and virtual-display runners. Native source runs do not require it.
 
-Original scenario runs resolve the writable run directory and shared `magic/`
+Original scenario runs resolve the writable run directory and shared local research storage
 root before passing bind sources to Docker. A checkout-local symlink can name
 retained host state even when the Docker daemon cannot see the checkout alias.
 Run-local map validation and per-run ownership still apply to the resolved paths.
@@ -341,8 +352,9 @@ python3 dev/scripts/test_bundle.py runtime-mounts <linked-install> <workspace_ro
 
 Create empty destination mountpoints in the archived source before mounting it
 read-only. Bind each planned source read-only at its destination; do not copy
-these game files into the archive or artifact. Mount writable host directories at `<workspace_root>/magic` and
-`<workspace_root>/game-config`. Set `CYRUS_CONFIG_DIR` to the latter and mount a writable host directory at
+these game files into the archive or artifact. Mount writable host directories at `<workspace_root>/developer-state` and
+`<workspace_root>/game-config`. Set `CYRUS_DEV_DIR` to the former and
+`CYRUS_CONFIG_DIR` to the latter, and mount a writable host directory at
 `TMPDIR` for subprocess test logs. Do not copy
 the install into the source tree or artifact. Preserve a per-run lock and logs.
 
@@ -463,8 +475,8 @@ Fetch an uploaded standard Linux executable from a specific PR workflow run with
 its full head SHA, without a local build:
 
 ```sh
-python3 -B dev/scripts/download-main-replay.py <full-head-sha> magic/bin/cyrus-<sha> \
-  --run <workflow-run-id> --receipt magic/bin/cyrus-<sha>.json
+python3 -B dev/scripts/download-main-replay.py <full-head-sha> ${CYRUS_DEV_DIR}/bin/cyrus-<sha> \
+  --run <workflow-run-id> --receipt ${CYRUS_DEV_DIR}/bin/cyrus-<sha>.json
 ```
 
 Explicit run selection requires the artifact workflow's reported head to match,
@@ -502,9 +514,9 @@ Pass that receipt into the paired runner:
 ```sh
 python3 -B dev/scripts/compare-segment.py <segment.json> \
   --original-backend <local-original.py> --native-backend <local-native.py> \
-  --native-executable magic/bin/cyrus-<sha> --native-receipt magic/bin/cyrus-<sha>.json \
+  --native-executable ${CYRUS_DEV_DIR}/bin/cyrus-<sha> --native-receipt ${CYRUS_DEV_DIR}/bin/cyrus-<sha>.json \
   --native-head <full-head-sha> --native-source-tree <expected-git-tree-sha> \
-  --out magic/artifacts/<comparison>
+  --out ${CYRUS_DEV_DIR}/artifacts/<comparison>
 ```
 
 These four native options are required together. Before either backend runs, the
@@ -684,7 +696,7 @@ just run-web --install /path/to/Redguard # supplies files automatically to game 
 Before compiling, the browser build checks the bindgen CLI against the exact
 `wasm-bindgen` version in `Cargo.lock`. A matching CLI on PATH wins. If PATH
 contains an older CLI after a restart, the build can reuse an already retained
-`magic/build-tools/wasm-bindgen-VERSION/wasm-bindgen` executable after checking
+`${CYRUS_DEV_DIR}/build-tools/wasm-bindgen-VERSION/wasm-bindgen` executable after checking
 its reported version. If neither matches, it stops before Cargo and requests
 `just toolchain`. It does not change dependencies or replace the active CLI.
 Run `python3 dev/scripts/test-resolve-wasm-bindgen.py` for selection and
@@ -991,7 +1003,7 @@ just retro               # DOSBox-X + Voodoo emulation in dev/docker/retro, Vibe
 ```
 
 The retro runner needs a writable copy of the GOG `app/` directory (the game
-writes saves); `dev/scripts/run-retro.sh` makes one under `magic/retro-run/` and
+writes saves); `dev/scripts/run-retro.sh` makes one under `${CYRUS_DEV_DIR}/retro-run/` and
 copies DOSBox-X's `glide2x_emu.ovl` next to `RGFX.EXE` so the 3dfx build
 renders through the emulated Voodoo. Sound is off in the container.
 For independent original audio captures, `original-audio-capture.sh` repairs missing
@@ -1046,7 +1058,7 @@ reads a cue sheet only by its `.cue` extension, and without the disc every movie
 The default copy keeps `final_version=0`, which makes the original skip the Introduction and start in the first
 world; `final_version=1` plays it, with or without the debug-text flags (**Verified**, Linux, 2026-10-18).
 `RETRO_PRISTINE=1 just retro` uses the install's own `SYSTEM.INI` and an empty `SAVEGAME`
-(under `magic/retro-pristine/`), so the original starts as a player sees it: title, Introduction,
+(under `${CYRUS_DEV_DIR}/retro-pristine/`), so the original starts as a player sees it: title, Introduction,
 then the book menu, where Movies plays the cinematics. From the first world, Escape
 did not open the menu; the book menu appeared once the opening duel played out. Preservation
 `engine/menu.md` says Escape opens the book with `final_version=1` (the install's own value), which
@@ -1057,7 +1069,7 @@ Save page showed the 256x192 gameplay thumbnail; `--scene` launches have no book
 `--new-game --skip-movies` or the menu). F2 and F3 open the Save and Load pages (same `final_version` gate; their entry camera, from the settled main page, is **Inferred**). F4, F5 and F6 open Display, Sound and Controls on the page's settled pose from preservation `engine/menu.md` (**Verified** as the documented end state; their own transition is not documented and none is played). **Verified** in the native build: each key opens its page on that pose and Escape returns through Options to the main page without leaving a depth shift behind. Quit from a world prepares the `Redguard AutoSave` slot when a gameplay snapshot exists, or removes it while the death override is active (preservation `engine/menu.md`). **Verified** in the native build: F3 opens the Load page, a save made from the open book stores its thumbnail and the Load page previews it, loading it returns to the world, and Quit wrote slot one with a thumbnail before exiting. **Verified** in the native build: a fatal death opens the Last Game dialog when a save exists, choosing Yes restores the saved world with death override and hit inhibition cleared, and controls resume; without a save it opens the death book. The original and browser both reach the inhibited death-book outcome, while retained-save browser readback remains unavailable. **Verified** in the native build: after a pirate kill in START the death book opens, and Quit from it removes the `Redguard AutoSave` slot and exits; Quit from the world book with an unwritable autosave target shows the slot path and OS error, keeps the game running, and the retry after the fault is cleared writes the slot and exits. **Verified** in the native build: a save made in START after a console `load 1,0` and `load 0,0` round trip (ISLAND visited) survives a process restart, and the restored session holds START as current with 36 actors and ISLAND as visited with 976. A save refuses with a contextual error while a dialogue speech export is still pending. **Verified** in the browser build: a save from the paused book persists in IndexedDB, and after a page reload the Load page lists it with its thumbnail and loading restores the world. **Verified** in the browser build: loading a slot whose stored document is malformed shows the decoding error on the book, stays on the Load page and leaves the running world intact.
 
 For bounded retail-entry preparation, use `original-scenario.py --retail-slot SLOT
---name NAME --out OUTPUT.json` with `CYRUS_MAGIC` pointing at host storage.
+--name NAME --out OUTPUT.json` with `CYRUS_DEV_DIR` pointing at host storage.
 This stages the slot in the private run copy and uses the pristine retail
 configuration. **Verified:** the Introduction runs before the initial START
 world; its gameplay frame counter remains zero. The driver reads movie readiness
@@ -1521,7 +1533,7 @@ events (a software-rendered tab runs at about 2 frames per second, so its key ho
 
 `dev/scripts/original-duel.py` plays the same duel in the original under DOSBox-X with the same bot
 policy (xdotool keys; positions, yaw and health read from the emulator's memory by a reader kept
-under `magic/tools/`, because it holds executable addresses). The
+under `${CYRUS_DEV_DIR}/tools/`, because it holds executable addresses). The
 container is started with `--cap-add SYS_PTRACE`, and the run copy's `maps` link is replaced by a
 real directory: the game saves `MAPS\\<world>.TSG` when it leaves a world and hangs if the
 emulator cannot create that file. `dev/scripts/compare-duel.py ORIGINAL.log NATIVE.log` compares
@@ -1881,7 +1893,7 @@ paths are resolved by the game's process; `--screenshot-dir` defaults to
 request acknowledgement is not proof that its asynchronous PNG write finished.
 Keep the process alive until the requested files exist before collecting them.
 The observer exits nonzero on an incomplete or unexpected startup sequence.
-Keep timelines and images under ignored `magic/` and compare the same install,
+Keep timelines and images under ignored local research storage and compare the same install,
 splash variant, autosave state and launch options in the original and native.
 Wall times alone do not establish game-clock transition parity.
 
@@ -1889,7 +1901,7 @@ Wall times alone do not establish game-clock transition parity.
 
 `cargo run -p cyrus -- --audit-worlds` scans every installed WORLD.INI entry
 without opening a window. Its text and stable JSON reports live under
-`magic/artifacts/world-audit/`. They reuse parser coverage, normal scene export,
+`<Cyrus cache directory>/world-audit/`. They reuse parser coverage, normal scene export,
 and script preparation. Reports distinguish skipped placements, referenced asset
 failures, script decoding/preparation, and observed runtime failures. Uninitialized
 animations are counted explicitly; an unexercised operation is not verified.
@@ -1898,7 +1910,7 @@ See [cyrus](../crates/cyrus/README.md) for the report's scope and exit behavior.
 [Replay fixtures](../dev/fixtures/README.md) define matching original/native/browser
 worlds, viewpoints and capture timing. `just run-native --fixture <fixture.json>`
 launches the native view; `just replay <fixture.json> <new-label>` validates the
-views and writes the triplet under `magic/captures/`. Original instrumentation and
+views and writes the triplet under `${CYRUS_DEV_DIR}/captures/`. Original instrumentation and
 all copyrighted captures remain local. Legacy JSONL fixtures still work but do
 not establish a matching original camera.
 
@@ -1920,10 +1932,10 @@ after restarting; an interrupted adapter's saved dump is not a new observation.
 **Unknown:** reconstruction of the recorded debugger-enabled emulator from source
 and original CD/audio parity. Static captures do not verify either.
 
-After copying the guarded bundle under `magic/`, restore without launching:
+After copying the guarded bundle under local research storage, restore without launching:
 
 ```sh
-python3 magic/original-tools/restore-original.py \
+python3 ${CYRUS_DEV_DIR}/original-tools/restore-original.py \
   --snapshot /absolute/path/to/research/supplements/2026-10-13-stage0-tooling \
   --install /absolute/path/to/Redguard \
   --emulator /absolute/path/to/recorded/dosbox-x \
@@ -1946,7 +1958,7 @@ then supply the adapter:
 
 ```sh
 export CYRUS_ORIGINAL_CONTAINER=cyrus-original-runtime
-export CYRUS_ORIGINAL_CAPTURE=/home/vibepod/workspaces/cyrus-original-runtime/magic/instruments/original-capture.py
+export CYRUS_ORIGINAL_CAPTURE="$CYRUS_DEV_DIR/instruments/original-capture.py"
 just retro --fixture dev/fixtures/island.json island-original-check
 ```
 
@@ -3229,7 +3241,7 @@ live-game lock; it prints the runtime image name. The name includes a hash of th
 Dockerfile, entry point, emulator configuration and both interposer sources.
 A Dockerfile-specific allowlist keeps the build context limited to the capture
 sources and emulator configuration. The helper retains the completed image under
-`magic/build-tools/` and restores
+`${CYRUS_DEV_DIR}/build-tools/` and restores
 it after a Docker reset instead of pulling an unavailable local tag. Build and
 restore diagnostics go to stderr so stdout remains usable as an image argument.
 The capture image removes the packaged DOSBox network capability so non-root
@@ -3664,7 +3676,7 @@ Use a separate checkpoint directory for test runs and executable builds.
 
 
 `just run-native` uses this recovery path and mounts the retained executable
-read-only. Its default is `magic/build-tools/native/cyrus`; set
+read-only. Its default is `${CYRUS_DEV_DIR}/build-tools/native/cyrus`; set
 `CYRUS_NATIVE_EXECUTABLE` consistently for launch and matched capture to change
 it. Every successful build or restore writes adjacent capture provenance.
 Capture verifies the current source and executable hash against the running
@@ -3676,7 +3688,7 @@ container, so an old executable cannot borrow a new build record.
 in an already running original-game container. Use a separate writable run copy,
 a host-mounted config/output directory and a per-run lock. Its local-only state
 reader must return `frame`, `suspended`, `log_binding`, `log_list` and `keys`.
-Executable-specific memory layouts stay under `magic/`.
+Executable-specific memory layouts stay under local research storage.
 
 The tool waits for gameplay clock progress, writes `7,RASTER REFERENCE` into the
 run copy's journal after New Game has cleared it, refreshes the emulator's drive

@@ -1,7 +1,7 @@
 # Original-game debugger
 
 Use this when observations and published preservation facts leave a behavior
-unresolved. Keep dumps, traces, tool builds, and research notes under `magic/`.
+unresolved. Keep dumps, traces, tool builds, and research notes under local research storage.
 Publish engine facts in preservation before implementing them, following the
 local research methodology's analyst and implementation sessions.
 
@@ -11,7 +11,7 @@ Read the preservation [console reference](https://github.com/michidk/redguard-pr
 for the complete command and subcommand catalog, and the
 [cheat reference](https://github.com/michidk/redguard-preservation/blob/main/docs/engine/cheats.md)
 for activation conditions. Keep new traces and
-open questions under `magic/` and archive them according to `AGENTS.md`.
+open questions under local research storage and archive them according to `AGENTS.md`.
 
 **Verified:** the following console rules apply to the analyzed Glide build.
 Recheck executable identity before applying them to another build.
@@ -33,7 +33,7 @@ Recheck executable identity before applying them to another build.
    four bytes rather than evaluating a string or expression.
 5. Run file-writing commands only in the writable runtime copy. Check the
    catalog for side effects first. `console write` saves retained output to
-   `CONSOLE.LOG`; preserve it under `magic/` before another run overwrites it.
+   `CONSOLE.LOG`; preserve it under local research storage before another run overwrites it.
 
 ### Select the intended object
 

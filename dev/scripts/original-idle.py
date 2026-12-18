@@ -3,7 +3,7 @@
 
 Sets `start_world` in the run copy's WORLD.INI (reset to 0, START, afterwards), starts the original in the
 retro container as original-duel.py does (same requirements, state reader under
-$CYRUS_MAGIC/tools), sends no input unless --hold names keys, and prints one JSON line per sample (wall seconds, the engine's
+$CYRUS_DEV_DIR/tools), sends no input unless --hold names keys, and prints one JSON line per sample (wall seconds, the engine's
 game seconds, engine frame, player health, hit inhibition, current and pending animation group, drawn-weapon byte, [sliding, falling, queued, living, motion byte, surface], position, actor count, nearby combat
 actors as [id, health, group, death selector, distance]) for
 --seconds. Compare with the same world's native idle run: a player that dies or loses health in
@@ -19,11 +19,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from dev_paths import development_dir
 
 from harness import exclusive_lock
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC = Path(os.environ.get("CYRUS_MAGIC", ROOT / "magic"))
+DEV_DIR = development_dir()
 
 
 def sh(*cmd, check=True):
@@ -39,7 +40,7 @@ def main():
     parser.add_argument("--all", action="store_true", help="also list every actor as [id, group, x, z, health, death selector]")
     parser.add_argument("--interval", type=float, default=2.0, help="seconds between samples (each read takes about 0.3)")
     args = parser.parse_args()
-    run = MAGIC / "retro-run"
+    run = DEV_DIR / "retro-run"
     with exclusive_lock(run.with_suffix(".lock")):
         return observe(args, run)
 
@@ -48,13 +49,13 @@ def observe(args, run):
     ini = run / "Redguard/WORLD.INI"
     original = re.sub(r"(?m)^start_world=\d+", "start_world=0", ini.read_text(errors="surrogateescape"))  # the install's START
     name = "retro-idle"
-    reader = MAGIC / "tools/original-state.py"
+    reader = DEV_DIR / "tools/original-state.py"
     if not reader.exists():
         sys.exit(f"{reader} is missing; restore the local original-game tooling bundle")
     try:
         ini.write_text(re.sub(r"(?m)^start_world=\d+", f"start_world={args.world}", original), errors="surrogateescape")
         import original_scenario as scenario
-        scenario.start_original_runtime(name, run, 'cyrus-retro:dev', command=sh, magic=MAGIC)
+        scenario.start_original_runtime(name, run, 'cyrus-retro:dev', command=sh, state_root=DEV_DIR)
 
         def state():
             out = sh("docker", "exec", name, "python3", "/tmp/original-state.py", check=False)

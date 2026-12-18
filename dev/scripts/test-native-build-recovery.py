@@ -19,7 +19,7 @@ class Recovery(unittest.TestCase):
         self.root = Path(temporary.name)
         scripts = self.root / 'dev/scripts'
         scripts.mkdir(parents=True)
-        for name in ('build-native-recovery.sh', 'build-native.sh', 'run-game.sh', 'web-build-checkpoint.py',
+        for name in ('dev-paths.sh', 'build-native-recovery.sh', 'build-native.sh', 'run-game.sh', 'web-build-checkpoint.py',
                      'web-compile-checkpoint.py', 'build-provenance.py', 'cargo-cyrus-native-recovery'):
             shutil.copyfile(SCRIPTS / name, scripts / name)
         (scripts / 'toolchain.sh').write_text('export PATH="$PWD/bin:$PATH"\n')
@@ -216,6 +216,7 @@ if (root/'source-race').exists(): (root/'crates/cyrus/src/main.rs').write_text('
         self.assertFalse((self.root / 'target').exists(), 'public build overrode the inherited target')
 
     def test_public_launcher_mounts_the_retained_executable(self):
+        self.env['CYRUS_DEV_DIR'] = str(self.root / 'developer state')
         self.env['CYRUS_NATIVE_EXECUTABLE'] = str(self.output)
         self.env['REDGUARD_DIR'] = str(self.root / 'install')
         (self.root / 'install').mkdir()
@@ -230,6 +231,9 @@ if (root/'source-race').exists(): (root/'crates/cyrus/src/main.rs').write_text('
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = (self.root / 'docker.log').read_text().splitlines()
         self.assertIn(str(self.output) + ':/app/cyrus:ro', calls)
+        captures = self.root / 'developer state/captures'
+        self.assertIn(f'{captures}:{captures}', calls)
+        self.assertTrue(captures.is_dir())
         self.assertIn('/app/cyrus', calls)
         self.assertIn(str(self.root / 'install/../game.gog') + ':/game.gog:ro', calls)
         self.assertIn(str(self.root / 'install/../game.ins') + ':/game.ins:ro', calls)

@@ -98,7 +98,7 @@ and report a skip when neither is available; `tests/software_edition.rs` uses
 `REDGUARD_SOFTWARE_DIR` for a software-only install. Exported content stays in the
 ignored local cache.
 
-Examples (all need `--features native` and an install; keep output under `magic/`):
+Examples (all need `--features native` and an install; keep output under local research storage):
 
 - `soup_inventory` prints a JSON census of SOUP instructions and native calls
   across every world.

@@ -46,7 +46,7 @@ finally:
     def test_build_restore_and_source_changes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            inputs = ['dev/docker/retro/Dockerfile.capture',
+            inputs = ['dev/scripts/dev-paths.sh', 'dev/docker/retro/Dockerfile.capture',
                       'dev/docker/retro/Dockerfile.capture.dockerignore',
                       'dev/docker/retro/contact-entrypoint.sh', 'dev/docker/retro/dosbox-x.conf',
                       'dev/scripts/sdl-frame-capture.c', 'dev/scripts/sdl-mixer-capture.c',
@@ -77,7 +77,7 @@ else
 fi
 ''')
             ensure.chmod(0o755)
-            env = {**os.environ, 'PATH': str(tools) + ':' + os.environ['PATH']}
+            env = {**os.environ, 'CYRUS_DEV_DIR': str(root / 'state'), 'PATH': str(tools) + ':' + os.environ['PATH']}
 
             def run():
                 result = subprocess.run(['bash', 'dev/scripts/ensure-retro-capture-runtime.sh'],

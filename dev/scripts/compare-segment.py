@@ -838,7 +838,7 @@ def main():
     parser.add_argument('--native-source-tree', help='expected actual checkout tree SHA')
     parser.add_argument('--restoration-history', type=Path,
                         help='observed original RNG write/boundary stream for no-input phase gates')
-    parser.add_argument('--out', required=True, help='host directory under magic/')
+    parser.add_argument('--out', required=True, help='host directory in local developer storage')
     args = parser.parse_args()
     binding = [args.native_executable, args.native_receipt, args.native_head, args.native_source_tree]
     if any(binding) and not all(binding):

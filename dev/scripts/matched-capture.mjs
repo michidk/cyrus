@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Matched captures validate live poses; original instrumentation stays under magic/.
+// Matched captures validate live poses; original instrumentation remains outside tracked source.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,6 +8,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { nativeProvenance } from './capture-provenance.mjs';
+import { developmentDirectory } from './dev-paths.mjs';
 import { connectCdp } from './capture-cdp.mjs';
 import { observeBrowserBuild } from './browser-provenance.mjs';
 import { directoryURL } from '../web/install.js';
@@ -163,11 +164,24 @@ export async function captureNativeFrame(state, generation, filename, send = com
   if (expectedPlayer !== null) checkPlayerPose(expectedPlayer, b.player);
   return result;
 }
+// Resolve symlinks before checking ownership so an ignored alias cannot hide tracked tooling.
+export function localOriginalAdapter(filename, checkout = process.cwd()) {
+  const adapter = realpathSync(filename);
+  const root = run('git', ['-C', checkout, 'rev-parse', '--show-toplevel']);
+  const relative = path.relative(realpathSync(root), adapter);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return adapter;
+  const tracked = spawnSync('git', ['-C', root, 'ls-files', '--error-unmatch', '--', relative], {encoding: 'utf8'});
+  assert([0, 1].includes(tracked.status), `cannot check original adapter ownership: ${tracked.stderr || tracked.error}`);
+  assert.equal(tracked.status, 1, `original instrumentation must remain untracked: ${adapter}`);
+  const ignored = spawnSync('git', ['-C', root, 'check-ignore', '-q', '--', relative], {encoding: 'utf8'});
+  assert.equal(ignored.status, 0, `original instrumentation inside the checkout must be ignored: ${adapter}`);
+  return adapter;
+}
+
 async function original(fixture, f, directory) {
   const adapter = process.env.CYRUS_ORIGINAL_CAPTURE;
   assert(adapter, 'set CYRUS_ORIGINAL_CAPTURE to the local original-game capture adapter documented in dev/fixtures/README.md');
-  assert(realpathSync(adapter).split(path.sep).includes('magic'), 'original instrumentation must live under magic/');
-  run(realpathSync(adapter), [path.resolve(fixture), path.resolve(directory)]);
+  run(localOriginalAdapter(adapter), [path.resolve(fixture), path.resolve(directory)]);
   const observation = JSON.parse(readFileSync(path.join(directory, 'original.json'), 'utf8'));
   assert.equal(observation.world, f.world, 'original world');
   checkView(f.view, observation.view);
@@ -177,7 +191,7 @@ async function original(fixture, f, directory) {
 export async function capture(fixture, label, originalOnly = false) {
   assert.match(label, /^[A-Za-z0-9_-]+$/, 'label must be a filename stem');
   const f = fixtureAt(fixture);
-  const directory = path.join('magic', 'captures', label);
+  const directory = path.join(developmentDirectory(), 'captures', label);
   assert(!existsSync(directory), `capture already exists: ${directory}; choose a new label`);
   const nativeBuild = originalOnly ? null : nativeProvenance();
   let webBuild;

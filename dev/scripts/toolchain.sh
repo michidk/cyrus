@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rootless Rust toolchain for containers without sudo, kept under
-# magic/build-tools (untracked): rustup, the wasm target, wasm-bindgen and
+# CYRUS_TOOLCHAIN_DIR (local developer data): rustup, wasm targets, wasm-bindgen and
 # Bevy's Linux libraries unpacked from Debian packages.
 #
 #   dev/scripts/toolchain.sh install   # `just toolchain`: install or update it
@@ -9,7 +9,8 @@
 #
 # A system-wide cargo on PATH always wins; this only fills the gap.
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-tools="$(realpath -m "$root/magic/build-tools")"
+source "$root/dev/scripts/dev-paths.sh"
+tools="$(realpath -m "$CYRUS_TOOLCHAIN_DIR")"
 sysdeps="$tools/sysdeps"
 arch_lib="usr/lib/x86_64-linux-gnu"
 

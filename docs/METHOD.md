@@ -18,7 +18,7 @@ with evidence, in one small piece, with the gates green. Evidence means one of:
 
 Do not guess. When the evidence above leaves behavior uncertain, inspect the
 original game's decompilation and publish recovered facts in preservation's
-docs. Keep raw decompilation and research under `magic/`; implement from the
+docs. Keep raw decompilation and research under local research storage; implement from the
 documented facts. If uncertainty remains, leave the behavior explicitly
 unsupported. An `// unverified` comment or Modern mode does not authorize a guess.
 
@@ -270,7 +270,7 @@ For original per-update recordings, run
 `python3 dev/scripts/original-update-recorder.py --backend <local-backend.py> --elapsed <clock-units>`.
 The Linux x86-64 backend `dev/scripts/original-update-watchpoint.py` uses
 `ORIGINAL_UPDATE_CONFIG` to bind an ignored original state reader and a verified
-ordinary-update-start write watchpoint. Executable bindings stay under `magic/`.
+ordinary-update-start write watchpoint. Executable bindings stay under local research storage.
 At this stopped boundary the previous ordinary update has completed. The recorder
 reads twice without resuming, requires contiguous update counters, and checks the
 clock difference against the preceding update's consumed step. It emits a baseline
@@ -318,7 +318,7 @@ are gated with `in_mode(area, mode)`. Rules:
   `docs/engine`, the parsers). cyrus does not re-document formats.
 - cyrus behaviour and architecture: `docs/` here, kept short, present tense.
 - History: git. No changelogs, no status narratives in the tree.
-- Working notes, research, journals: `magic/` (untracked).
+- Working notes, research, journals: local research storage (untracked).
 
 ## Gates
 

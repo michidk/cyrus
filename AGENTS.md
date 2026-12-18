@@ -14,18 +14,18 @@ from the original), then the `README.md` of the crate you touch.
 [Delivery issues](https://github.com/michidk/cyrus/issues/92) and
 [SOUP #4](https://github.com/michidk/cyrus/issues/4) own remaining work,
 acceptance, status and session claims. The maintainer's agents also follow
-`docs/WORKFLOW.md` (direct commits, issue ownership, `magic/` artifacts, handoff). The root
+`docs/WORKFLOW.md` (direct commits, issue ownership, local research storage artifacts, handoff). The root
 `README.md` is for players, `CONTRIBUTING.md` for human contributors.
 
 ## Hard rules
 
-1. **Nothing from the install, and nothing from `magic/`, enters a tracked file in cyrus.**
+1. **Nothing from the install, and nothing from local research storage, enters a tracked file in cyrus.**
    Game assets, extracted archives, screenshots of copyrighted art, save games,
    working notes and research journals live under the ignored research and
    local-state directories. `git add -f` is never the answer. The one exception is the title artwork
    (`crates/cyrus-assets/assets/title.png`), a higher-resolution redraw of the original
    title that the maintainer chose to ship. If unsure
-   whether something counts, it does: leave it in `magic/` and say so.
+   whether something counts, it does: leave it in local research storage and say so.
 2. **The install is read-only,** with two exceptions: `REDGUARD.CHT`, the original
    game's own cheat file, is read and written in place by the game and the launcher;
    complete original `SAVEGAME/SAVEGAME.nnn` slot exports are permitted by #419.
@@ -60,7 +60,7 @@ acceptance, status and session claims. The maintainer's agents also follow
    them per issue rather than per change, and land them before the issue
    closes. Until then, cite the evidence in the issue. If evidence is still
    incomplete, leave the behavior explicitly unsupported. Neither `// unverified` nor Modern mode authorizes
-   invented behavior. Keep raw decompilation and research under `magic/`;
+   invented behavior. Keep raw decompilation and research in local research storage;
    implement from documented facts, never copied decompiled code.
    **Use installed data as the source of truth.** Before implementing content,
    look for its original configuration or asset definition. Read menu entries,
@@ -115,13 +115,13 @@ Research documentation and decompiler output must be committed and pushed to
 the private research archive before a research task is handed over. Archive
 once per issue or handoff, not after every change. Archive new or updated
 specifications, journals, task notes, handoffs, text observations, decompiled
-C-like exports, and supporting analysis records from `magic/`. A local-only
+C-like exports, and supporting analysis records from local research storage. A local-only
 copy does not complete the handoff.
 
 Use a separate checkout, read its `AGENTS.md`, preserve source paths and hashes,
 and add a dated snapshot for changed evidence. Update its research index,
 commit to `main`, push, and verify the remote commit. Record the archive commit
-in the local task handoff. Keep the working files under gitignored `magic/`;
+in the local task handoff. Keep the working files in untracked local research storage;
 do not stage them in cyrus.
 
 Game executables, installers, assets, extracted game scripts, screenshots,
@@ -137,7 +137,7 @@ from the sources (`just genmap`) and the gates fail when it is stale. Beyond
 the crates: `dev/docker/retro` runs the original game under DOSBox-X,
 `dev/docker/dev` runs cyrus on a virtual display; `dev/scripts/` holds the
 gates, `publish-check`, `genmap`, the run and compare scripts; `dev/fixtures/`
-the replay fixtures; `.agents/skills/` the project skills; `magic/` is the
+the replay fixtures; `.agents/skills/` the project skills; local research storage is the
 untracked working memory. Each crate has a `README.md` with its commands.
 
 ## Changes
@@ -280,13 +280,13 @@ not been released, treat the missing release as a dependency blocker.
 
 Use the installed game, original-game observations, and redguard-preservation
 for evidence. Put raw decompilation, traces, screenshots, and working notes in
-`magic/`. Put durable format and engine facts in redguard-preservation. Keep
+local research storage. Put durable format and engine facts in redguard-preservation. Keep
 implementation status in issues, task artifacts, and crate documentation.
 
 The original renders through the 3dfx Glide 2 library, loaded at run time;
 preservation's `docs/engine/glide.md` lists the calls it makes and the state it
 sets. `just reference` also clones the Glide 2.x/3.x source
-([sezero/glide](https://github.com/sezero/glide)) into `magic/reference/glide`.
+([sezero/glide](https://github.com/sezero/glide)) into `${CYRUS_DEV_DIR}/reference/glide`.
 Read `glide2x/sst1` there for the exact rules behind those calls: fog tables,
 depth, texture filtering, color combination and dithering, and the DOS
 splash. The source is release 2.46, while the GOG overlay is 2.42 and players'

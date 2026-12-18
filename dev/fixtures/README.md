@@ -2,8 +2,8 @@
 
 Fixtures for repeatable comparisons between the original game, native cyrus
 and the browser build. No capture, install file, emulator state or debugger
-instrument belongs in Git: captures go under `magic/captures/`, and
-executable-specific tooling stays under `magic/`. Background on comparisons is
+instrument belongs in Git: captures go under `${CYRUS_DEV_DIR}/captures/`, and
+executable-specific tooling stays under local research storage. Background on comparisons is
 in [docs/METHOD.md](../../docs/METHOD.md) and
 [docs/SETUP.md](../../docs/SETUP.md).
 
@@ -23,7 +23,7 @@ in [docs/METHOD.md](../../docs/METHOD.md) and
 A JSON fixture describes a world, a scene-space camera position and quaternion,
 the viewport and a settling time. `just replay <fixture.json> <new-label>`
 produces `original.png`, `native.png`, `browser.png` and a manifest under
-`magic/captures/<new-label>/`. Existing labels are rejected.
+`${CYRUS_DEV_DIR}/captures/<new-label>/`. Existing labels are rejected.
 
 These are scene and viewpoint comparisons. Animation and gameplay updates are
 not synchronized, and settling times are host milliseconds, not original
@@ -33,7 +33,7 @@ ticks. **Unknown:** complete original/native/browser gameplay equivalence.
    `--static-capture`, which disables the task and animation systems in a
    writable runtime copy. Keep the install read-only. Check that F12 `oracle`
    reports task 0 and animation 0.
-2. Set `CYRUS_ORIGINAL_CAPTURE` to your original-game adapter under `magic/`
+2. Set `CYRUS_ORIGINAL_CAPTURE` to your original-game adapter under local research storage
    (contract below). A missing adapter fails the replay.
 3. Run `just run-native --fixture dev/fixtures/<world>.json`, which loads the
    fixture's world and view and sizes the window. `CYRUS_CONTROL_ADDR` and
@@ -71,7 +71,7 @@ measurement method and setup observations. It returns nonzero when loading or
 measurement fails, releases held keys when resuming, and never writes to the
 linked install. Copied screenshots and emulator save states are not live
 captures. Measure the view with the `cyrus-playtest` skill's debugger
-procedure; keep probes and raw measurements under `magic/`.
+procedure; keep probes and raw measurements under local research storage.
 
 For selected-player comparisons, the adapter can also provide `player_pose`:
 `{"name":"CYRUS","frame_reference":412,"position":[100,-200,300],"angles":[0,512,0]}`.
@@ -112,7 +112,7 @@ server only. Stop the container with `docker stop cyrus-capture-browser`.
 ## Build records
 
 `dev/scripts/build-native.sh` (called by `run-game.sh`) writes
-`magic/build-tools/native/cyrus.provenance.json`; `build-web.sh` writes
+`${CYRUS_DEV_DIR}/build-tools/native/cyrus.provenance.json`; `build-web.sh` writes
 `target/web/build-provenance.json`. Each holds artifact hashes, the Git
 revision and a fingerprint of the build inputs. Replay rejects missing records,
 changed sources or artifacts, a different running native binary, and browser
@@ -122,7 +122,7 @@ identify inputs and outputs; they do not claim a reproducible build.
 retained native binary and its recovery directory.
 
 ```sh
-python3 dev/scripts/build-provenance.py verify magic/build-tools/native/cyrus.provenance.json
+python3 dev/scripts/build-provenance.py verify ${CYRUS_DEV_DIR}/build-tools/native/cyrus.provenance.json
 python3 dev/scripts/build-provenance.py verify target/web/build-provenance.json
 ```
 
@@ -130,7 +130,7 @@ python3 dev/scripts/build-provenance.py verify target/web/build-provenance.json
 
 `.jsonl` fixtures send control commands and sleeps to a running native game,
 then call `compare.sh`, writing current-view screenshots under
-`magic/captures/legacy/`. They do not establish a matched original viewpoint.
+`${CYRUS_DEV_DIR}/captures/legacy/`. They do not establish a matched original viewpoint.
 `CYRUS_COMPARE_TOLERANCE` sets the baseline image tolerance.
 
 ## Acceptance drivers
@@ -274,11 +274,12 @@ replay format (`input` and `checkpoint` steps), original first, and writes one
 `comparison.json` with both snapshots and signed per-field checkpoint deltas:
 
 ```sh
-CYRUS_MAGIC=/absolute/host/path/magic python3 -B dev/scripts/compare-segment.py \
-  magic/comparison/favis-inputs.replay.json \
-  --original-backend magic/comparison/original_backend.py \
-  --native-backend magic/comparison/native_backend.py \
-  --out magic/comparison/favis
+export CYRUS_DEV_DIR=/absolute/host/path/developer-state
+python3 -B dev/scripts/compare-segment.py \
+  ${CYRUS_DEV_DIR}/comparison/favis-inputs.replay.json \
+  --original-backend ${CYRUS_DEV_DIR}/comparison/original_backend.py \
+  --native-backend ${CYRUS_DEV_DIR}/comparison/native_backend.py \
+  --out ${CYRUS_DEV_DIR}/comparison/favis
 ```
 
 The two adapters provide `open_session(segment, output_directory)`, a context
@@ -286,7 +287,7 @@ manager yielding `snapshot()`, `advance_to(relative_frame)` and
 `input(KeyCode, "press" | "release")`. They prepare matching start states, set
 frame zero after preparation, release keys and stop the owned process on exit.
 Original adapters use `original-scenario.py`'s `Original` and the streaming reader
-from `original-fight.py`; executable bindings remain under ignored `magic/`.
+from `original-fight.py`; executable bindings remain under ignored local research storage.
 The reader should batch all requested actors and flags in each observation.
 `original-scenario.py` also provides `FrameSession(game, project)` for real key
 input and frame-counted waits over that stream; `project(raw)` normalizes the
@@ -355,8 +356,8 @@ Run `dev/scripts/ensure-retro-runtime.sh`. It fingerprints the Dockerfile,
 entrypoint and DOSBox configuration, checks the exact image, restores its retained
 host archive when absent, or builds and retains it once when no archive exists.
 Concurrent recovery calls share a build lock. The image name is printed on stdout.
-Set `CYRUS_MAGIC` to the shared host research root to reuse its cache across
-worktrees; archives live in `magic/build-tools/`, outside ephemeral Docker storage.
+Set `CYRUS_DEV_DIR` to the shared host research root to reuse its cache across
+worktrees; archives live in `${CYRUS_DEV_DIR}/build-tools/`, outside ephemeral Docker storage.
 `run-retro.sh`, `original-scenario.py`, `original-fight.py` and the paired runner
 perform this preflight before each launch. Changes to runtime sources select a
 new cache key. This image contains tools only, never an installed game.

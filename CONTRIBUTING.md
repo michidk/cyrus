@@ -38,7 +38,7 @@ Never attach files from your install, extracted assets or save games.
   request titles follow Conventional Commits, e.g. `fix(player): …`.
 
 [AGENTS.md](AGENTS.md) holds the rules every change follows. [docs/WORKFLOW.md](docs/WORKFLOW.md) and the
-untracked `magic/` folder describe the maintainer's own agent setup; you do
+untracked research directory describe the maintainer's own agent setup; you do
 not need them.
 
 ## Game data

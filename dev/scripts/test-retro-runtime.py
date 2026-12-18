@@ -16,6 +16,7 @@ class RetroRecovery(unittest.TestCase):
             scripts = root / 'dev/scripts'
             scripts.mkdir(parents=True)
             shutil.copy2(Path(__file__).with_name('ensure-retro-runtime.sh'), scripts)
+            shutil.copy2(Path(__file__).with_name('dev-paths.sh'), scripts)
             archive = root / 'retained.tar.gz'
             archive.write_bytes(b'retained compressed runtime')
             helper = scripts / 'ensure-runtime-image.sh'
@@ -36,6 +37,7 @@ class RetroRecovery(unittest.TestCase):
             scripts = root / 'dev/scripts'
             scripts.mkdir(parents=True)
             shutil.copy2(Path(__file__).with_name('ensure-retro-runtime.sh'), scripts)
+            shutil.copy2(Path(__file__).with_name('dev-paths.sh'), scripts)
             inputs = root / 'dev/docker/retro'
             inputs.mkdir(parents=True)
             for filename in ('Dockerfile', 'entrypoint.sh', 'dosbox-x.conf'):
@@ -55,7 +57,7 @@ class RetroRecovery(unittest.TestCase):
             helper = scripts / 'ensure-runtime-image.sh'
             helper.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_CALLS"\n')
             helper.chmod(0o755)
-            env = dict(os.environ, CYRUS_MAGIC=str(root/'magic'), CYRUS_RETRO_HEADLESS='1',
+            env = dict(os.environ, CYRUS_DEV_DIR=str(root/'state'), CYRUS_RETRO_HEADLESS='1',
                        TEST_CALLS=str(root/'calls'))
             env.pop('CYRUS_RETRO_LAYER_BYTES', None)
             image = subprocess.check_output([str(scripts/'ensure-retro-runtime.sh')], env=env, text=True).strip()
@@ -69,13 +71,14 @@ class RetroRecovery(unittest.TestCase):
             scripts = root / 'dev/scripts'
             scripts.mkdir(parents=True)
             shutil.copy2(Path(__file__).with_name('ensure-retro-runtime.sh'), scripts)
+            shutil.copy2(Path(__file__).with_name('dev-paths.sh'), scripts)
             inputs = root / 'dev/docker/retro'
             inputs.mkdir(parents=True)
             for name in ('Dockerfile', 'entrypoint.sh', 'dosbox-x.conf'):
                 (inputs / name).write_text('fixture')
             import hashlib
             tag = 'cyrus-retro:' + hashlib.sha256(b'fixture' * 3).hexdigest()
-            cache = root / 'magic/build-tools'
+            cache = root / 'state/build-tools'
             cache.mkdir(parents=True)
             source = cache / (tag.replace(':', '-') + '.tar')
             source.write_bytes(b'source archive')
@@ -88,7 +91,7 @@ class RetroRecovery(unittest.TestCase):
             helper = scripts / 'ensure-runtime-image.sh'
             helper.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_CALLS"\n')
             helper.chmod(0o755)
-            env = dict(os.environ, CYRUS_MAGIC=str(root/'magic'), CYRUS_RETRO_LAYER_BYTES='1024',
+            env = dict(os.environ, CYRUS_DEV_DIR=str(root/'state'), CYRUS_RETRO_LAYER_BYTES='1024',
                        TEST_CALLS=str(root/'calls'))
             image = subprocess.check_output([str(scripts/'ensure-retro-runtime.sh')], env=env, text=True).strip()
             self.assertEqual(image, tag + '-layered-1024')
@@ -112,6 +115,7 @@ class RetroRecovery(unittest.TestCase):
             scripts = root / 'dev/scripts'
             scripts.mkdir(parents=True)
             shutil.copy2(Path(__file__).with_name('ensure-retro-runtime.sh'), scripts)
+            shutil.copy2(Path(__file__).with_name('dev-paths.sh'), scripts)
             docker_inputs = root / 'dev/docker/retro'
             docker_inputs.mkdir(parents=True)
             for name in ('Dockerfile', 'entrypoint.sh', 'dosbox-x.conf'):
@@ -128,7 +132,7 @@ case "$1" in
 esac
 """)
             docker.chmod(0o755)
-            env = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}', CYRUS_MAGIC=str(root / 'host'))
+            env = dict(os.environ, PATH=f'{tools}:{os.environ["PATH"]}', CYRUS_DEV_DIR=str(root / 'host'))
             env.pop('CYRUS_RETRO_IMAGE', None)
             env.pop('CYRUS_RETRO_IMAGE_ARCHIVE', None)
             result = subprocess.run([str(scripts / 'ensure-retro-runtime.sh')],
@@ -149,6 +153,7 @@ esac
             scripts = root / 'dev/scripts'
             scripts.mkdir(parents=True)
             shutil.copy2(Path(__file__).with_name('ensure-retro-runtime.sh'), scripts)
+            shutil.copy2(Path(__file__).with_name('dev-paths.sh'), scripts)
             docker = root / 'dev/docker/retro'
             docker.mkdir(parents=True)
             for name in ('Dockerfile', 'entrypoint.sh', 'dosbox-x.conf'):
@@ -173,7 +178,7 @@ if [ "$1" = --retain ]; then echo archive > "$3"; else touch "$TEST_ROOT/present
 ''')
             runtime.chmod(0o755)
             env = dict(os.environ, TEST_ROOT=str(root), PATH=f'{binary}:{os.environ["PATH"]}',
-                       CYRUS_MAGIC=str(root / 'host'))
+                       CYRUS_DEV_DIR=str(root / 'host'))
             env.pop('CYRUS_RETRO_IMAGE', None)
             env.pop('CYRUS_RETRO_IMAGE_ARCHIVE', None)
             def run():

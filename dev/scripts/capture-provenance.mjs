@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { nativeExecutable } from './dev-paths.mjs';
 
 function run(program, args) {
   const result = spawnSync(program, args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -24,7 +25,7 @@ export function verifyNative(record, container, address, executableHash) {
 }
 
 export function nativeProvenance() {
-  const executable = process.env.CYRUS_NATIVE_EXECUTABLE || 'magic/build-tools/native/cyrus';
+  const executable = nativeExecutable();
   const filename = `${executable}.provenance.json`;
   run('python3', ['dev/scripts/build-provenance.py', 'verify', filename]);
   const record = JSON.parse(readFileSync(filename, 'utf8'));

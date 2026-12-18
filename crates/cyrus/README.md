@@ -127,7 +127,7 @@ and temporary directories, never installed save destinations.
 
 The public adapter regression uses an existing replay-controlled native process:
 `python3 dev/scripts/verify-original-slot.py --port 7117 --slot SLOT --world WORLD
---frame-scale MEASURED_Q8 --output magic/slot-acceptance`. It advances a
+--frame-scale MEASURED_Q8 --output ${CYRUS_DEV_DIR}/slot-acceptance`. It advances a
 replay-held initial entry to an acknowledged ordinary boundary, then selects the
 original slot through the book and captures complete admission state without
 advancing the world. It then admits one explicit measured update and retains
@@ -231,7 +231,7 @@ opens the cheat console in a world. See [Playing](../../docs/PLAYING.md) for con
 `cargo run -p cyrus -- --audit-worlds` loads every numeric WORLD.INI identity,
 including palette variants, through the normal preload, scene export and script
 preparation, and writes `report.json` (schema version 1, sorted, no timestamps)
-and `report.txt` under `magic/artifacts/world-audit/`. Each diagnostic names its
+and `report.txt` under `<Cyrus cache directory>/world-audit/`. Each diagnostic names its
 world, source file, field, reason and count. Categories can describe the same
 request, so do not add them up as independent defects; an absent failure does
 not prove an unexercised operation works. A failed world is recorded, the rest
@@ -256,7 +256,7 @@ Verify a packaged executable's install errors, world listing and CLI precedence 
 opening a window or exporting assets:
 
 ```sh
-python3 dev/scripts/smoke-cli-install.py --binary /path/to/cyrus --install /path/to/Redguard --output magic/artifacts/cli-install-run
+python3 dev/scripts/smoke-cli-install.py --binary /path/to/cyrus --install /path/to/Redguard --output ${CYRUS_DEV_DIR}/artifacts/cli-install-run
 ```
 
 Use a fresh output directory. Each child uses its own host configuration directory
@@ -401,8 +401,8 @@ The install-backed nightly runs in the maintainer's VibePod on `julian` through 
 command scheduler at `0 3 * * *` (03:00 UTC), named `Cyrus nightly replay chain`.
 Its command invokes `bash dev/scripts/nightly-replay.sh` with `REDGUARD_DIR` pointing
 to the shared read-only install and `CYRUS_CONFIG_DIR` pointing to persistent
-`magic/nightly-replay-chain` state. The schedule uses its own clean worktree at
-`magic/nightly-replay-checkout`, tracking main independently of agent worktrees.
+`${CYRUS_DEV_DIR}/nightly-replay-chain` state. The schedule uses its own clean worktree at
+`${CYRUS_DEV_DIR}/nightly-replay-checkout`, tracking main independently of agent worktrees.
 The wrapper refuses a dirty checkout before pulling, pulls main, and downloads
 the Linux executable from that exact commit's push build in `pr-artifacts.yml`.
 It fails clearly if the artifact is unavailable and never substitutes an older

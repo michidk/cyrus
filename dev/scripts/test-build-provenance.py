@@ -36,8 +36,8 @@ class BuildProvenance(unittest.TestCase):
 
     def test_verifies_unchanged_build_and_ignores_capture_outputs(self):
         self.build()
-        (self.root / "magic").mkdir()
-        (self.root / "magic/capture.png").write_bytes(b"untracked art")
+        (self.root / "captures").mkdir()
+        (self.root / "captures/capture.png").write_bytes(b"untracked art")
         self.run_command("verify", "record.json")
         record = json.loads((self.root / "record.json").read_text())
         self.assertEqual(record["artifacts"]["artifact"],

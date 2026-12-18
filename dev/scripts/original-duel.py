@@ -2,10 +2,10 @@
 """Play the START pirate duel in the original game with the same bot policy as start-duel.py.
 
 Starts the original under DOSBox-X in the retro container (needs retro-run, gog and the extracted
-GOG app under $CYRUS_MAGIC, default ./magic, as run-retro.sh does). The container gets
+GOG app under $CYRUS_DEV_DIR, as run-retro.sh does). The container gets
 --cap-add SYS_PTRACE so the state reader can read the emulator's guest RAM; it must not run in a
 tracked file because it holds executable addresses, so it lives in the gitignored
-$CYRUS_MAGIC/tools/original-state.py. The bot turns toward, approaches and
+$CYRUS_DEV_DIR/tools/original-state.py. The bot turns toward, approaches and
 attacks the nearest living pirate with installed keys sent through xdotool, reading positions,
 yaw and health from the original's own memory. Prints one JSON line per sample (wall seconds,
 the original's game seconds, engine frame counters, player and pirate health), then the story
@@ -25,11 +25,12 @@ import sys
 import time
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
+from dev_paths import development_dir
 
 from harness import exclusive_lock
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC = Path(os.environ.get("CYRUS_MAGIC", ROOT / "magic"))  # holds retro-run and gog
+DEV_DIR = development_dir()  # holds retro-run and gog
 
 
 def sh(*cmd, check=True):
@@ -44,7 +45,7 @@ def main():
     args = parser.parse_args()
     with ExitStack() as resources:
         if not args.attach:
-            resources.enter_context(exclusive_lock((MAGIC / "retro-run").with_suffix(".lock")))
+            resources.enter_context(exclusive_lock((DEV_DIR / "retro-run").with_suffix(".lock")))
             resources.callback(sh, "docker", "rm", "-f", "retro-duel", check=False)
         with open(args.log, "w") if args.log else nullcontext(None) as log:
             return drive(args, log)
@@ -54,7 +55,7 @@ def prepare_original(args):
     import original_scenario as scenario
     name = args.attach or "retro-duel"
     if not args.attach:
-        run = MAGIC / "retro-run"
+        run = DEV_DIR / "retro-run"
         ini = run / "Redguard/WORLD.INI"  # an interrupted original-idle.py can leave another start world
         ini.write_text(re.sub(r"(?m)^start_world=\d+", "start_world=0", ini.read_text(errors="surrogateescape")), errors="surrogateescape")
         # Leaving a world saves MAPS\\<world>.TSG, and the game hangs if that write fails. The run copy
@@ -67,9 +68,9 @@ def prepare_original(args):
             shutil.copytree(source, maps)
             for path in [maps, *maps.rglob("*")]:
                 path.chmod(0o777 if path.is_dir() else 0o666)
-        scenario.start_original_runtime(name, run, 'cyrus-retro:dev', command=sh, magic=MAGIC)
+        scenario.start_original_runtime(name, run, 'cyrus-retro:dev', command=sh, state_root=DEV_DIR)
     else:
-        scenario.install_original_reader(name, command=sh, magic=MAGIC)
+        scenario.install_original_reader(name, command=sh, state_root=DEV_DIR)
     return name
 
 

@@ -13,7 +13,7 @@ setup:
     printf '# Loaded only for a trusted project.\n[mcp_servers.cyrus]\ncommand = "dev/scripts/mcp.sh"\nenv = { CYRUS_CONTROL_ADDR = "127.0.0.1:7117" }\n' > .codex/config.toml
     dev/scripts/setup-hauler.sh
 
-# rootless Rust toolchain, wasm target, wasm-bindgen and Bevy's Linux libraries under magic/build-tools (no sudo)
+# rootless Rust toolchain, wasm target, wasm-bindgen and Bevy's Linux libraries in local developer storage (no sudo)
 toolchain:
     dev/scripts/toolchain.sh install
 
@@ -89,7 +89,7 @@ smoke-mcp:
     dev/scripts/smoke-mcp.sh
 
 
-# current views from cyrus and the original into magic/captures/legacy/
+# current views from cyrus and the original into local developer capture storage
 compare LABEL:
     dev/scripts/compare.sh {{LABEL}}
 
@@ -101,16 +101,16 @@ replay FIXTURE LABEL:
 replay-chain *FIXTURES:
     dev/scripts/replay-chain.sh {{FIXTURES}}
 
-# reference clones under magic/reference (untracked): format docs and the Unity reimplementation
+# Local reference checkouts: format docs and the Unity reimplementation
 reference:
-    mkdir -p magic/reference
-    [ -d magic/reference/redguard-preservation ] || git clone -q https://github.com/michidk/redguard-preservation magic/reference/redguard-preservation
-    [ -d magic/reference/redguard-unity ] || git clone -q https://github.com/RGUnity/redguard-unity magic/reference/redguard-unity
-    [ -d magic/reference/glide ] || git clone -q https://github.com/sezero/glide magic/reference/glide
-    git -C magic/reference/redguard-preservation pull -q --ff-only
-    git -C magic/reference/redguard-unity pull -q --ff-only
-    git -C magic/reference/glide pull -q --ff-only
-    @echo "docs: magic/reference/redguard-preservation/docs  code: magic/reference/redguard-unity/Assets/Scripts"
+    mkdir -p "$CYRUS_DEV_DIR/reference"
+    [ -d "$CYRUS_DEV_DIR/reference/redguard-preservation" ] || git clone -q https://github.com/michidk/redguard-preservation "$CYRUS_DEV_DIR/reference/redguard-preservation"
+    [ -d "$CYRUS_DEV_DIR/reference/redguard-unity" ] || git clone -q https://github.com/RGUnity/redguard-unity "$CYRUS_DEV_DIR/reference/redguard-unity"
+    [ -d "$CYRUS_DEV_DIR/reference/glide" ] || git clone -q https://github.com/sezero/glide "$CYRUS_DEV_DIR/reference/glide"
+    git -C "$CYRUS_DEV_DIR/reference/redguard-preservation" pull -q --ff-only
+    git -C "$CYRUS_DEV_DIR/reference/redguard-unity" pull -q --ff-only
+    git -C "$CYRUS_DEV_DIR/reference/glide" pull -q --ff-only
+    @echo "reference checkouts: $CYRUS_DEV_DIR/reference"
 
 # Independent asset viewer; native launches accept --install or discover an install.
 viewer *ARGS:
