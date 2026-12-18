@@ -223,8 +223,8 @@ impl WaterPlayback {
                 terrain.source.prepared.clone()
             } else {
                 ensure!(
-                    saved.visible && !saved.admitted,
-                    "terrain {}: unprojected admission or visibility invalid",
+                    saved.visible,
+                    "terrain {}: unprojected visibility invalid",
                     terrain.entity
                 );
                 let mut mesh = original.clone();
@@ -744,6 +744,44 @@ mod tests {
                 .contains(&staged)
         );
         assert_eq!(app.world().get::<Mesh3d>(staged).unwrap().0, live_mesh);
+    }
+
+    #[test]
+    fn modern_terrain_restores_unprojected_texture_admission() -> Result<()> {
+        use cyrus_game::fidelity::{Area, Mode};
+        for surface in [Surface::Original, Surface::Shader] {
+            let (mut live, _, _) = fixture(surface, true);
+            live.world_mut()
+                .resource_mut::<Fidelity>()
+                .set(Area::Lighting, Mode::Modern);
+            live.update();
+            let saved = snapshot(&live);
+            assert!(
+                saved
+                    .meshes
+                    .iter()
+                    .all(|mesh| { mesh.view.is_none() && mesh.visible && mesh.admitted })
+            );
+            let (mut fresh, _, entity) = fresh_fixture(surface, true);
+            let prepared = fresh
+                .world_mut()
+                .remove_resource::<WaterPlayback>()
+                .unwrap();
+            let candidate = WaterPlayback::from_snapshot(
+                prepared,
+                environment(&fresh),
+                saved.clone(),
+                &[entity],
+                fresh.world().resource(),
+            )?;
+            publish(&mut fresh, candidate);
+            assert_eq!(mesh_state(&fresh), mesh_state(&live));
+            assert_eq!(
+                serde_json::to_value(snapshot(&fresh))?,
+                serde_json::to_value(saved)?
+            );
+        }
+        Ok(())
     }
 
     #[test]
