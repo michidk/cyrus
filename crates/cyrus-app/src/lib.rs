@@ -1,4 +1,5 @@
 //! Shared window, cache source, egui and progress presentation for Cyrus applications.
+#![deny(clippy::unwrap_used)]
 use bevy::{asset::io::AssetSourceBuilder, prelude::*};
 
 pub use bevy_egui;

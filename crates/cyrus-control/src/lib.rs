@@ -2,6 +2,7 @@
 //!
 //! Request: `{"id":1,"cmd":{"type":"teleport","x":0,"y":0,"z":0}}`
 //! Response: `{"id":1,"ok":true,"result":{...}}` or `{"id":1,"ok":false,"error":"..."}`.
+#![deny(clippy::unwrap_used)]
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -3012,14 +3012,16 @@ impl ScriptWorld {
                 .unwrap_or_else(|| "program absent".into())
         })?;
         let mut flags = std::mem::take(&mut host.registry.flags);
+        // Checked here so a missing input fails the stage without losing the taken runtime.
+        let frame_scale = inputs
+            .frame_scale
+            .context("script main and task stages require frame_scale");
         let result = match stage {
-            ScriptStage::OrdinaryMain | ScriptStage::SeparateMain => runtime.invoke_main_stage(
-                &mut host,
-                &mut flags,
-                inputs.frame_scale.unwrap(),
-                budget,
-                bypass_tasks,
-            ),
+            ScriptStage::OrdinaryMain | ScriptStage::SeparateMain => {
+                frame_scale.and_then(|scale| {
+                    runtime.invoke_main_stage(&mut host, &mut flags, scale, budget, bypass_tasks)
+                })
+            }
             ScriptStage::NativeHook | ScriptStage::OrdinaryHook | ScriptStage::SeparateHook => {
                 match native_hook {
                     Some(call) => runtime
@@ -3030,9 +3032,8 @@ impl ScriptWorld {
             }
             ScriptStage::Entry => runtime.invoke_entry(&mut host, &mut flags, budget),
             ScriptStage::Body(thread) => runtime.invoke_body(thread, &mut host, &mut flags, budget),
-            ScriptStage::Tasks => {
-                runtime.invoke_tasks_timed(&mut host, &mut flags, inputs.frame_scale.unwrap())
-            }
+            ScriptStage::Tasks => frame_scale
+                .and_then(|scale| runtime.invoke_tasks_timed(&mut host, &mut flags, scale)),
             ScriptStage::Animation => unreachable!(),
         };
         host.registry.flags = flags;
@@ -3324,7 +3325,10 @@ impl ScriptWorld {
             if self.actors[index].animation.is_none() {
                 self.bind_animation(id, data, record.default)?;
             }
-            let animation = self.actors[index].animation.as_mut().unwrap();
+            let animation = self.actors[index]
+                .animation
+                .as_mut()
+                .context("original animation import: animation not bound")?;
             let result = animation.playback.restore_original(&record.playback)?;
             let OriginalPlaybackRestore::Restored { frame } = result else {
                 log::warn!(
@@ -3361,7 +3365,10 @@ impl ScriptWorld {
             if let Some(group) = record.panic_group {
                 self.actors[index].attributes[Attribute::PanicGroup] = group;
             }
-            let animation = self.actors[index].animation.as_mut().unwrap();
+            let animation = self.actors[index]
+                .animation
+                .as_mut()
+                .context("original animation import: animation not bound")?;
             animation.playback.set_stored_default(record.default);
             animation.playback.set_last_frame(frame);
             animation.frame = frame;

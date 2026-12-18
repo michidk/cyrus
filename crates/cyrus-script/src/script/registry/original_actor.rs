@@ -201,7 +201,7 @@ impl ScriptWorld {
         for (index, (spatial, retained, attributes, support, translation, matrix)) in replacements {
             self.spatial
                 .as_mut()
-                .unwrap()
+                .expect("original actor preparation requires spatial state")
                 .replace_original_actor(index, spatial);
             let actor = &mut self.actors[index];
             actor.attributes = attributes;
@@ -209,7 +209,10 @@ impl ScriptWorld {
             actor.message_read = retained.controller.message_index;
             actor.broadcast_index = retained.controller.broadcast_index;
             apply_controller(
-                actor.control.as_mut().unwrap(),
+                actor
+                    .control
+                    .as_mut()
+                    .expect("original actor preparation requires control"),
                 retained.controller,
                 retained.spatial,
             );
@@ -220,22 +223,14 @@ impl ScriptWorld {
                 static_placement: None,
             };
             if let Some(current) = actor.model.current.as_mut() {
-                current.pose.position = self
+                let local = &self
                     .spatial
                     .as_ref()
-                    .unwrap()
-                    .actor(index)
-                    .unwrap()
-                    .local
-                    .position;
-                current.pose.angles = self
-                    .spatial
-                    .as_ref()
-                    .unwrap()
-                    .actor(index)
-                    .unwrap()
-                    .local
-                    .angles;
+                    .and_then(|spatial| spatial.actor(index).ok())
+                    .expect("the spatial actor was replaced above")
+                    .local;
+                current.pose.position = local.position;
+                current.pose.angles = local.angles;
                 current.pose.matrix = cyrus_world::transform::Matrix(matrix);
                 current.position = translation;
             }

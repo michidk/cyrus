@@ -1,4 +1,5 @@
 //! Effects, speech and CD music playback, independent of rendering and menu presentation.
+#![deny(clippy::unwrap_used)]
 pub mod music;
 pub mod persistence;
 mod resampling;

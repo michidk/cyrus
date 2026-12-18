@@ -1,6 +1,7 @@
 //! Redguard FNT text: glyph lookup, advance, wrapping and pixel output, following
 //! redguard-preservation's FNT and subtitle documentation. Callers own where pixels
 //! go (an RGBA overlay, a palette-indexed page, a movie frame) and their colours.
+#![deny(clippy::unwrap_used)]
 
 use serde::{Deserialize, Serialize};
 

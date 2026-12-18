@@ -247,10 +247,10 @@ fn speed(In(command): In<Invocation>, world: &mut World) -> Result<Vec<String>> 
     world
         .resource_mut::<Assets<Environment>>()
         .get_mut(&handle)
-        .unwrap()
+        .context("console sky speed: environment asset absent")?
         .sky
         .as_mut()
-        .unwrap()
+        .context("console sky speed: environment has no sky")?
         .speed = value as u8;
     output.push(format!("fxskyspeed = {value}"));
     Ok(output)

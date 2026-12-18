@@ -387,7 +387,11 @@ impl ScriptWorld {
             actor.native_commands = commands;
             actor.unavailable = None;
             if let Some(navigation) = navigation {
-                actor.control.as_mut().unwrap().navigation = navigation;
+                actor
+                    .control
+                    .as_mut()
+                    .expect("navigation is imported only for actors with control")
+                    .navigation = navigation;
             }
         }
         self.authored_pool = Some(authored_pool);

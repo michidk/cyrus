@@ -388,7 +388,9 @@ fn begin_quit(menu: &mut MenuState, commands: &mut Commands) {
     commands.write_message(super::QuitRequest);
     #[cfg(not(target_arch = "wasm32"))]
     {
-        menu.motion.as_mut().unwrap().close();
+        if let Some(motion) = menu.motion.as_mut() {
+            motion.close();
+        }
         menu.closing = true;
     }
 }
@@ -709,14 +711,19 @@ pub(super) fn drive(
         return;
     }
     let mut moving = menu.motion.as_ref().is_some_and(BookMotion::busy);
-    if moving && menu_tick {
-        menu.motion.as_mut().unwrap().tick(|effect| {
+    if moving
+        && menu_tick
+        && let Some(motion) = menu.motion.as_mut()
+    {
+        motion.tick(|effect| {
             output.2.write(flat_sound(effect));
         });
     }
     if menu_tick {
         clock.advance(sample);
-        menu.timing.as_mut().unwrap().last_tick = sample;
+        if let Some(timing) = menu.timing.as_mut() {
+            timing.last_tick = sample;
+        }
     }
     if menu.closing && !moving && menu_tick {
         output.0.write(AppExit::Success);
@@ -730,8 +737,11 @@ pub(super) fn drive(
             let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
             if keys.just_pressed(KeyCode::Escape) {
                 menu.dirty = true;
-            } else if keys.just_pressed(KeyCode::Enter) && !shift && editor.request().is_some() {
-                if let Err(error) = save_load.start(editor.request().unwrap()) {
+            } else if keys.just_pressed(KeyCode::Enter)
+                && !shift
+                && let Some(request) = editor.request()
+            {
+                if let Err(error) = save_load.start(request) {
                     menu.unavailable = Some(error);
                 }
                 menu.dirty = true;
@@ -817,10 +827,10 @@ pub(super) fn drive(
                     if captured.reserved() {
                         menu.unavailable = Some("That key is reserved.".into());
                         output.2.write(flat_sound(18));
-                    } else {
-                        let mut preferences = menu.preferences.clone().unwrap();
-                        preferences
-                            .rebind((menu.capturing.unwrap() - 710) as usize, captured.into());
+                    } else if let (Some(mut preferences), Some(capturing)) =
+                        (menu.preferences.clone(), menu.capturing)
+                    {
+                        preferences.rebind((capturing - 710) as usize, captured.into());
                         if persist(&mut menu, preferences, &mut preferences_state) {
                             menu.capturing = None;
                             apply_bindings(&menu, &mut bindings);
@@ -1032,7 +1042,9 @@ fn activate(
 impl MenuState {
     fn open(&mut self, book: &MenuAsset, page: MenuPageId) {
         if !self.entries.is_empty() {
-            if let Err(error) = self.motion.as_mut().unwrap().navigate(self.page, page) {
+            if let Some(motion) = self.motion.as_mut()
+                && let Err(error) = motion.navigate(self.page, page)
+            {
                 self.unavailable = Some(error);
                 return;
             }

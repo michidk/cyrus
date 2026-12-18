@@ -301,18 +301,17 @@ pub(super) fn drive(
         let previous = presentation.selected;
         presentation.selected = core.choice();
         presentation.ready = core.accepting_input() && !presentation.returned;
-        if presentation.backdrop.is_none() {
-            presentation.backdrop = Some(
-                captured
-                    .clone()
-                    .try_into_dynamic()
-                    .map_err(|error| {
-                        anyhow::anyhow!("last-game confirmation: captured image: {error}")
-                    })?
-                    .to_rgba8(),
-            );
-        }
-        let backdrop = presentation.backdrop.as_ref().unwrap();
+        let backdrop = match presentation.backdrop.take() {
+            Some(backdrop) => backdrop,
+            None => captured
+                .clone()
+                .try_into_dynamic()
+                .map_err(|error| {
+                    anyhow::anyhow!("last-game confirmation: captured image: {error}")
+                })?
+                .to_rgba8(),
+        };
+        let backdrop = &*presentation.backdrop.insert(backdrop);
         let dimensions = windows.single().map_or(backdrop.dimensions(), |window| {
             (window.physical_width(), window.physical_height())
         });

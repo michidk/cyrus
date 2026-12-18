@@ -1809,7 +1809,13 @@ impl ScriptActors {
             replacement.actor_prelighting = None;
             replacement.prepare_actor_prelighting()?;
         }
-        let mut globals = std::mem::take(&mut self.current.as_mut().unwrap().globals);
+        let mut globals = std::mem::take(
+            &mut self
+                .current
+                .as_mut()
+                .with_context(|| format!("world {world_id}: revisit without a current world"))?
+                .globals,
+        );
         let mut maintenance = std::mem::take(&mut globals.sound_maintenance);
         let result = maintenance.restore_world(&mut |stage| cleanup(stage, &mut globals), || {
             self.world_loop_outcome = None;
@@ -1817,7 +1823,10 @@ impl ScriptActors {
             Ok(())
         });
         globals.sound_maintenance = maintenance;
-        self.current.as_mut().unwrap().globals = globals;
+        self.current
+            .as_mut()
+            .expect("restoration keeps a current world")
+            .globals = globals;
         result?;
         self.visited.remove(&world_id);
         Ok(true)

@@ -1,5 +1,6 @@
 //! Each tool opens a fresh connection to the game's control port, so the server
 //! can start before the game and survives game restarts.
+#![deny(clippy::unwrap_used)]
 
 use base64::Engine;
 use cyrus_control::{Client, Command, InputAction};
@@ -227,7 +228,7 @@ impl Cyrus {
         let path = p.path.unwrap_or_else(|| {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_millis();
             cyrus_config::screenshots_dir()
                 .join(format!("{ts}.png"))

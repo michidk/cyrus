@@ -179,13 +179,15 @@ impl Panned {
             capture.consumers <= 1,
             "audio transport has multiple decoder consumers"
         );
-        if capture.state.is_none() {
-            capture.state = Some(Arc::new(Mutex::new(self.build_state()?)));
-        }
-        let state = capture
-            .state
-            .as_ref()
-            .unwrap()
+        let state = match &capture.state {
+            Some(state) => Arc::clone(state),
+            None => {
+                let state = Arc::new(Mutex::new(self.build_state()?));
+                capture.state = Some(Arc::clone(&state));
+                state
+            }
+        };
+        let state = state
             .lock()
             .map_err(|_| anyhow::anyhow!("audio transport decoder lock poisoned"))?;
         Ok(state.snapshot())
@@ -502,7 +504,7 @@ impl Source for PannedDecoder {
             .map(|n| n * 2 / channels + usize::from(state.right.is_some()))
     }
     fn channels(&self) -> bevy::audio::ChannelCount {
-        bevy::audio::ChannelCount::new(2).unwrap()
+        bevy::audio::ChannelCount::new(2).expect("two is a nonzero channel count")
     }
     fn sample_rate(&self) -> bevy::audio::SampleRate {
         self.0

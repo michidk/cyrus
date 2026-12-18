@@ -45,7 +45,10 @@ pub(super) fn handle(
     mut controls: Controls,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let rx = inbox.0.lock().unwrap();
+    let rx = inbox
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // Deferred binding inserts publish after this drain. Later script commands in
     // the same drain must already see those bindings when routing sound.
     let mut script_bindings: std::collections::BTreeMap<_, _> = controls

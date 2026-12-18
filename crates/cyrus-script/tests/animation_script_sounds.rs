@@ -63,7 +63,7 @@ fn script_requests_dispatch_authored_cues_before_the_immediate_pose() {
             .unwrap(),
         None
     );
-    assert_eq!(script.program_counter(), 0);
+    assert_eq!(script.program_counter(), Some(0));
     assert_eq!(
         script
             .advance_with_sounds(&mut actor, 0, &mut sounds)

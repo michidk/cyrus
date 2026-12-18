@@ -574,7 +574,8 @@ fn build_scene(artwork: &LogbookArtwork, rotation: i32) -> LitScene {
     scene
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod tests {
     use super::*;
     fn standalone_asset_app(files: &[(String, Vec<u8>)], menu_first: bool) -> App {

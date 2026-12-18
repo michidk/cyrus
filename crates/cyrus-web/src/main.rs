@@ -1,4 +1,5 @@
 //! Browser game host using the selected local folder or service for prepared assets.
+#![deny(clippy::unwrap_used)]
 
 #[cfg(target_arch = "wasm32")]
 mod assets;
@@ -11,7 +12,8 @@ mod debug;
 mod preferences;
 #[cfg(target_arch = "wasm32")]
 mod session;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 #[path = "session/selection.rs"]
 mod session_selection;
 mod startup;

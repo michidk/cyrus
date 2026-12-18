@@ -1755,7 +1755,8 @@ impl cyrus_assets::sound::DialogueSamples for ScriptSounds<'_, '_> {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod dialogue_tests {
     use super::*;
     use cyrus_assets::sound::DialogueSamples;

@@ -483,9 +483,8 @@ fn light_colors(
     let mut selected = Vec::new();
     if let Some(data) = &lights.data {
         for record in data.as_chunks::<32>().0.iter().skip(256) {
-            let values: [f32; 8] = std::array::from_fn(|i| {
-                f32::from_le_bytes(record[i * 4..i * 4 + 4].try_into().unwrap())
-            });
+            let (words, _) = record.as_chunks::<4>();
+            let values: [f32; 8] = std::array::from_fn(|i| f32::from_le_bytes(words[i]));
             let relative = Vec3::new(values[0], values[1], values[2]) - origin;
             if dot(relative, relative) - material.lighting.x * material.lighting.x
                 <= values[3] * values[3]

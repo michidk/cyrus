@@ -1,5 +1,6 @@
 //! Worker-only WASM bridge. Local files or HTTP supply bytes to shared Rust parsers.
 #![cfg(target_arch = "wasm32")]
+#![deny(clippy::unwrap_used)]
 use anyhow::{Context, Result, ensure};
 use cyrus_assets::{
     runtime::Library,

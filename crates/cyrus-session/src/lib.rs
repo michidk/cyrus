@@ -1,4 +1,5 @@
 //! Shared off-live gameplay and audio assembly; native/browser storage stays host-owned.
+#![deny(clippy::unwrap_used)]
 #[cfg(feature = "original-save-import")]
 mod original;
 #[cfg(feature = "original-save-import")]

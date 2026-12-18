@@ -190,7 +190,8 @@ fn prepare_torches(
         .collect()
 }
 
-#[cfg(all(test, feature = "parsers"))]
+#[cfg(test)]
+#[cfg(feature = "parsers")]
 mod tests {
     use super::*;
     use rgpre::import::{

@@ -1,4 +1,5 @@
 //! Shared native/browser graphics, camera, HUD and subtitles.
+#![deny(clippy::unwrap_used)]
 pub mod animation;
 pub mod camera;
 pub mod console;

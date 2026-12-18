@@ -285,7 +285,7 @@ pub(super) fn update(
         });
         if !texture_admitted {
             let indices = triangle.map(|index| mapping[index]);
-            let anchor = *indices.iter().min().unwrap();
+            let anchor = indices[0].min(indices[1]).min(indices[2]);
             let relative = Vec3::new(
                 -((anchor % grid.window.side) as f32) * 256.0,
                 grid.local[anchor][1] * 20.0,

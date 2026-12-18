@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![deny(clippy::unwrap_used)]
 
 //! Native install, persistence and control adapters with game/presentation assembly.
 mod audit;

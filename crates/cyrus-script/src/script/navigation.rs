@@ -593,7 +593,8 @@ impl WalkNodeReservations {
     }
 }
 
-#[cfg(all(test, feature = "original-save-import"))]
+#[cfg(test)]
+#[cfg(feature = "original-save-import")]
 mod original_tests {
     use super::*;
     use rgpre::import::savegame::SaveActorNavigation;

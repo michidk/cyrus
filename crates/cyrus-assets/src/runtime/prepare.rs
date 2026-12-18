@@ -778,11 +778,20 @@ fn audio<R: ReadAssets>(
 ) -> Result<Content> {
     let wav = cyrus_media::pcm_wav(pcm, rate, channels, bits)?;
     let metadata = preview.metadata.get_or_insert_with(|| json!({}));
-    let pcm_metadata = json!({"sample_rate":rate,"channels":channels,"bits_per_sample":bits,"sample_frames":pcm.len() / (usize::from(channels) * usize::from(bits / 8)),"bytes":pcm.len()});
+    let fields = [
+        ("sample_rate", json!(rate)),
+        ("channels", json!(channels)),
+        ("bits_per_sample", json!(bits)),
+        (
+            "sample_frames",
+            json!(pcm.len() / (usize::from(channels) * usize::from(bits / 8))),
+        ),
+        ("bytes", json!(pcm.len())),
+    ];
     metadata
         .as_object_mut()
-        .unwrap()
-        .extend(pcm_metadata.as_object().unwrap().clone());
+        .with_context(|| format!("{}: preview metadata is not an object", entry.path))?
+        .extend(fields.map(|(key, value)| (key.to_owned(), value)));
     let url = library.output(&entry.id, "wav");
     library.publish(&url, &wav)?;
     Ok(Content::Audio {
@@ -798,7 +807,7 @@ fn movie<R: ReadAssets>(
     bytes: &[u8],
 ) -> Result<Content> {
     let header = import::smacker::SmackerHeader::parse(bytes).map_err(anyhow::Error::msg)?;
-    preview.metadata = Some(
+    let metadata = preview.metadata.insert(
         json!({"width":header.width,"height":header.height,"frame_count":header.frames,"frame_interval_microseconds":header.frame_micros,"double_height":header.double_height,"has_audio":header.has_audio}),
     );
     library.source.progress(0, 1, "Opening movie decoder");
@@ -840,8 +849,8 @@ fn movie<R: ReadAssets>(
                 / (usize::from(audio.channels[index]) * usize::from(audio.bitdepth[index] / 8)),
         });
     }
-    preview.metadata.as_mut().unwrap()["audio_tracks"] = serde_json::to_value(&audio_tracks)?;
-    preview.metadata.as_mut().unwrap()["audio_errors"] = json!(audio_errors);
+    metadata["audio_tracks"] = serde_json::to_value(&audio_tracks)?;
+    metadata["audio_errors"] = json!(audio_errors);
     ensure!(header.frames > 0, "empty movie");
     Ok(Content::Movie {
         smk: url,

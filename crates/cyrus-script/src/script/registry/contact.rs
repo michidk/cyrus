@@ -10,6 +10,15 @@ use cyrus_collision::{actor_models::ActorModelCollision, distance::rounded_dista
 use cyrus_soup::Attribute;
 
 impl ScriptWorld {
+    /// The combat control of the actor at `index`; an error when it has none.
+    fn combat_mut(&mut self, index: usize) -> Result<&mut CombatControlState> {
+        self.actors[index]
+            .control
+            .as_mut()
+            .and_then(|control| control.combat.as_mut())
+            .with_context(|| format!("actor {index} has no combat control"))
+    }
+
     /// Dispatch the current motion's contact query without changing combat state.
     /// A required zero sphere size selects range/arc; nonzero selects sphere contact.
     pub fn combat_motion_contact(
@@ -80,24 +89,12 @@ impl ScriptWorld {
             if selector != required || !self.combat_defence_window(attacker)? {
                 return Ok(false);
             }
-            let combat = self.actors[defender_index]
-                .control
-                .as_mut()
-                .unwrap()
-                .combat
-                .as_mut()
-                .unwrap();
+            let combat = self.combat_mut(defender_index)?;
             if !combat.flags.contains(CombatFlags::COUNTER_INTENT) {
                 return Ok(false);
             }
             if !self.combat_motion_contact(attacker, defender, data, statics)? {
-                self.actors[defender_index]
-                    .control
-                    .as_mut()
-                    .unwrap()
-                    .combat
-                    .as_mut()
-                    .unwrap()
+                self.combat_mut(defender_index)?
                     .flags
                     .remove(CombatFlags::DEFENDED_HIT_PARITY);
                 return Ok(false);
@@ -136,23 +133,9 @@ impl ScriptWorld {
                 sounds,
             )?;
             for index in [defender_index, attacker_index] {
-                self.actors[index]
-                    .control
-                    .as_mut()
-                    .unwrap()
-                    .combat
-                    .as_mut()
-                    .unwrap()
-                    .flags
-                    .remove(CombatFlags::INTENT);
+                self.combat_mut(index)?.flags.remove(CombatFlags::INTENT);
             }
-            self.actors[defender_index]
-                .control
-                .as_mut()
-                .unwrap()
-                .combat
-                .as_mut()
-                .unwrap()
+            self.combat_mut(defender_index)?
                 .flags
                 .toggle(CombatFlags::DEFENDED_HIT_PARITY);
             Ok(true)

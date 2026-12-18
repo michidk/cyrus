@@ -251,7 +251,8 @@ pub fn music_source(install: &GameInstall) -> Option<PathBuf> {
     soundtrack.is_dir().then_some(soundtrack)
 }
 
-#[cfg(all(test, feature = "native", not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::disc::SECTOR_BYTES;

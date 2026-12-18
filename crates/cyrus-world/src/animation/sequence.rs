@@ -979,7 +979,8 @@ impl FrameSequence {
     }
 }
 
-#[cfg(all(test, feature = "original-save-import"))]
+#[cfg(test)]
+#[cfg(feature = "original-save-import")]
 mod original_pose_tests {
     use super::super::actor::OriginalPlaybackRestore;
     use super::*;

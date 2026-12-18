@@ -181,7 +181,8 @@ fn decode_geometry(bytes: &[u8]) -> anyhow::Result<CollisionGeometry> {
     Ok(result)
 }
 
-#[cfg(all(test, feature = "native", not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

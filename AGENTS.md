@@ -265,6 +265,10 @@ not been released, treat the missing release as a dependency blocker.
   record, or the control port's `set_attribute`.
 - Delete dead and commented-out code. Give each TODO an owner or an issue.
   Keep rustfmt and clippy green; explain every lint allowance.
+- Every crate root denies `clippy::unwrap_used`; `clippy.toml` allows it only in
+  `#[test]` functions and `#[cfg(test)]` items (write `#[cfg(test)]` on its own,
+  not inside `all(...)`). Production code returns a contextual error, or uses
+  `expect` with the invariant that makes the value present.
 - Test contracts through public interfaces. Tests requiring an unavailable
   install must report that they skipped, rather than silently passing.
 - Include the relevant file, world, and field in errors. Invalid or unsupported

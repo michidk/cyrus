@@ -215,9 +215,20 @@ pub(super) fn capture(world: &mut World) {
         .resource::<FrameCaptures>()
         .active
         .as_ref()
-        .and_then(|active| active.completed.lock().unwrap().try_recv().ok());
+        .and_then(|active| {
+            active
+                .completed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .try_recv()
+                .ok()
+        });
     if let Some(result) = finished {
-        let active = world.resource_mut::<FrameCaptures>().active.take().unwrap();
+        let active = world
+            .resource_mut::<FrameCaptures>()
+            .active
+            .take()
+            .expect("the finished capture is active");
         if !active.timed_out {
             let response = if Instant::now() >= active.request.deadline {
                 Response::err(active.request.id, "gameplay frame capture deadline expired")
@@ -239,7 +250,11 @@ pub(super) fn capture(world: &mut World) {
         .as_ref()
         .is_some_and(|active| !active.timed_out && Instant::now() >= active.request.deadline);
     if expired {
-        let mut active = world.resource_mut::<FrameCaptures>().active.take().unwrap();
+        let mut active = world
+            .resource_mut::<FrameCaptures>()
+            .active
+            .take()
+            .expect("the expired capture is active");
         let _ = active.request.reply.send(Response::err(
             active.request.id,
             "gameplay frame capture deadline expired",

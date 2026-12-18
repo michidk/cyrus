@@ -1,4 +1,5 @@
 //! Installed splash, title, book menu, settings, cinematics and world-entry presentation.
+#![deny(clippy::unwrap_used)]
 mod book_motion;
 mod book_scene;
 mod confirmation;

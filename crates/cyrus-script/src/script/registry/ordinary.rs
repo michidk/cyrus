@@ -562,15 +562,15 @@ impl ScriptWorld {
                 };
                 let player_query =
                     if selected_player && inputs.player_controller.is_some() && !on_rope {
+                        let scene = scene
+                            .ok_or_else(|| anyhow::anyhow!("player collision scene unavailable"))?;
                         Some(super::ground::OrdinaryGroundQuery {
-                            scene: scene.ok_or_else(|| {
-                                anyhow::anyhow!("player collision scene unavailable")
-                            })?,
+                            scene,
                             animations: data,
                             prepared: collision.as_ref().ok_or_else(|| {
                                 anyhow::anyhow!("player collision candidates unavailable")
                             })?,
-                            distance: scene.unwrap().settings.post_collide_height,
+                            distance: scene.settings.post_collide_height,
                             sidedness: false,
                         })
                     } else {
@@ -1069,7 +1069,7 @@ pub(crate) fn sample_clock(
                 clock.advance_elapsed(tick, elapsed);
             }
             commands.insert_resource(WorldClockSample {
-                generation: actors.current.as_ref().unwrap().generation(),
+                generation: actors.current.as_ref().expect("ready world").generation(),
                 step: clock.step(),
                 models_prepared: false,
                 previous_clock: Some(previous_clock),

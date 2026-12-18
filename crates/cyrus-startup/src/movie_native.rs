@@ -110,7 +110,10 @@ impl StreamingAudio {
                     }
                     Ok(None) => break,
                     Err(error) => {
-                        *worker.error.lock().unwrap() =
+                        *worker
+                            .error
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
                             Some(format!("movie {name}: audio: {error:#}"));
                         break;
                     }
@@ -134,7 +137,11 @@ impl StreamingAudio {
         })
     }
     pub fn error(&self) -> Option<String> {
-        self.progress.error.lock().unwrap().clone()
+        self.progress
+            .error
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 impl Decodable for StreamingAudio {
@@ -166,7 +173,12 @@ impl Iterator for AudioDecoder {
             return Some(0.0);
         }
         if self.block.len() == 0 {
-            match self.receiver.lock().unwrap().try_recv() {
+            match self
+                .receiver
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .try_recv()
+            {
                 Ok(block) => self.block = block.into_iter(),
                 Err(mpsc::TryRecvError::Empty) => {
                     self.silence = self.channels.get() - 1;

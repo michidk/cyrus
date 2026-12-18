@@ -95,7 +95,10 @@ fn poll(
     let Some(channel) = channel else {
         return;
     };
-    let rx = channel.0.lock().unwrap();
+    let rx = channel
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     while let Ok(msg) = rx.try_recv() {
         match msg {
             Progress::MenuReady => {

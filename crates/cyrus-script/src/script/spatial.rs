@@ -506,7 +506,7 @@ impl SpatialWorld {
     pub fn refresh_families(&mut self) -> Result<()> {
         self.refreshes = self.refreshes.saturating_add(1);
         for &index in &self.order {
-            let state = self.actors[index].as_ref().unwrap();
+            let state = self.actor(index)?;
             let Some(parent_index) = state.parent else {
                 continue;
             };
@@ -519,7 +519,9 @@ impl SpatialWorld {
                     wrap(parent.local.angles[axis].wrapping_sub(parent.angle_history[axis]))
                 })
             };
-            let state = self.actors[index].as_mut().unwrap();
+            let state = self.actors[index]
+                .as_mut()
+                .with_context(|| format!("spatial actor {index} absent"))?;
             let offset = parent_pose.matrix.transform(state.local.position)?;
             let position =
                 std::array::from_fn(|axis| parent_pose.position[axis].wrapping_add(offset[axis]));

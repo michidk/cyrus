@@ -1,4 +1,5 @@
 //! Explicit SOUP invocation, continuations and values from preservation's engine contract.
+#![deny(clippy::unwrap_used)]
 mod animation_group;
 mod attribute;
 mod native;
@@ -540,7 +541,10 @@ impl Runtime {
         let index = thread.index();
         let program = Arc::clone(&self.program);
         for _ in 0..budget {
-            let cursor = self.state.threads[index].as_ref().unwrap().cursor;
+            let cursor = self.state.threads[index]
+                .as_ref()
+                .with_context(|| format!("script thread {index} absent"))?
+                .cursor;
             let step = program.steps.get(&cursor).context("instruction absent")?;
             let mut next = step.next;
             let mut yield_now = false;
@@ -633,7 +637,10 @@ impl Runtime {
                 }
                 Operation::Unsupported { reason } => anyhow::bail!("{reason}"),
             }
-            self.state.threads[index].as_mut().unwrap().cursor = next;
+            self.state.threads[index]
+                .as_mut()
+                .with_context(|| format!("script thread {index} ended during its step"))?
+                .cursor = next;
             if yield_now {
                 return Ok(());
             }

@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![deny(clippy::unwrap_used)]
 
 //! Independent native and browser entry points for the shared asset viewer.
 #[cfg(target_arch = "wasm32")]
@@ -131,7 +132,8 @@ fn install_ready(
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
 mod launch_tests {
     use super::Args;
     use clap::{CommandFactory, Parser};

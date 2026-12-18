@@ -1,3 +1,4 @@
+#![deny(clippy::unwrap_used)]
 use bevy::prelude::*;
 use bevy::{
     camera::{CameraOutputMode, visibility::RenderLayers},
@@ -212,8 +213,9 @@ fn debug_menu(
             );
         }
 
-        if let Some([near, original]) = distance.original {
-            let mut far = distance.effective(&fidelity).unwrap()[1];
+        if let Some([near, original]) = distance.original
+            && let Some([_, mut far]) = distance.effective(&fidelity)
+        {
             ui.horizontal(|ui| {
                 ui.label("Render distance");
                 if ui

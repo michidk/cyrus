@@ -66,7 +66,8 @@ pub(super) fn prepare(source: &dyn ReadAssets, stem: &str) -> Result<ModelVisibi
     Ok(result)
 }
 
-#[cfg(all(test, feature = "native", not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

@@ -1,4 +1,5 @@
 //! Portable Smacker decoding and PCM conversion; game presentation policy is separate.
+#![deny(clippy::unwrap_used)]
 use anyhow::{Result, ensure};
 
 /// Wraps original unsigned 8-bit or signed little-endian 16-bit PCM in WAV.

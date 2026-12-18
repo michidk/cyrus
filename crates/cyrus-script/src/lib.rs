@@ -1,4 +1,5 @@
 //! Game scripting host, player controller, simulation clock and in-game screens, built on the portable SOUP runtime.
+#![deny(clippy::unwrap_used)]
 pub mod clock;
 pub mod console;
 pub mod inventory_screen;

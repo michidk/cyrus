@@ -38,7 +38,9 @@ pub(super) fn respond(world: &mut World) {
     if waiting && std::time::Instant::now() < pending.deadline {
         return;
     }
-    let pending = world.remove_resource::<PendingEffectGeometry>().unwrap();
+    let pending = world
+        .remove_resource::<PendingEffectGeometry>()
+        .expect("pending effect geometry was read above");
     let result = if waiting {
         Err(anyhow::anyhow!(
             "effect geometry: replacement generation deadline expired"

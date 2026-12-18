@@ -17,6 +17,7 @@
 //! the logs in the platform's own cache and state locations. The browser build has no
 //! filesystem; it gets the checkout-local layout so shared code still compiles, and persists
 //! through `localStorage` instead.
+#![deny(clippy::unwrap_used)]
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
 #[cfg(not(target_arch = "wasm32"))]

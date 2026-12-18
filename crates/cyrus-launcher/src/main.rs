@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#![deny(clippy::unwrap_used)]
 
 //! The launcher window: the original Redguard launcher, recreated, with its artwork read from the
 //! player's own `REDGUARD.EXE`. Game Options holds the game files, the mods and the faithful or

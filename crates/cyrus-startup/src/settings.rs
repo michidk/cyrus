@@ -48,7 +48,9 @@ pub(super) fn adjust_value(
         return false;
     };
     let entry = &book.pages[&menu.page].entries[index];
-    let mut preferences = menu.preferences.clone().unwrap();
+    let Some(mut preferences) = menu.preferences.clone() else {
+        return false;
+    };
     let Some(value) = preferences.values.get_mut(&i32::from(entry.item.action)) else {
         return false;
     };

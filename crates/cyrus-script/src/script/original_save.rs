@@ -50,18 +50,29 @@ pub(super) struct OriginalSupport {
     pub attributes: [u8; 256],
 }
 
-fn support_identity(object: &rgpre::import::savegame::SaveObject) -> i32 {
+/// The little-endian word at `offset` of a SMOB body.
+fn body_word(object: &rgpre::import::savegame::SaveObject, offset: usize) -> Result<i32> {
+    let bytes = object.body.get(offset..offset + 4).with_context(|| {
+        format!(
+            "original save SMOB {}: body ends before byte {offset}",
+            object.object_id
+        )
+    })?;
+    Ok(i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn support_identity(object: &rgpre::import::savegame::SaveObject) -> Result<i32> {
     // Published SMOB framing exposes the packed body. Semantic accessors are
     // proposed in preservation PR #362; use them after its crates.io release (#342).
     // This is the supporting actor identity, not an array index.
-    i32::from_le_bytes(object.body[468..472].try_into().unwrap())
+    body_word(object, 468)
 }
 
 fn decode_support(
     player: &rgpre::import::savegame::SaveObject,
     objects: &[rgpre::import::savegame::SaveObject],
 ) -> Result<Option<OriginalSupport>> {
-    let identity = support_identity(player);
+    let identity = support_identity(player)?;
     if identity == -1 {
         return Ok(None);
     }
@@ -83,7 +94,7 @@ fn decode_support(
             && owner.animation_header.is_none()
             && owner.attachment.is_none()
             && owner.body[33] == 0
-            && support_identity(owner) == -1,
+            && support_identity(owner)? == -1,
         "original save SMOB support {identity}: scripted, animated, attached or chained support unsupported"
     );
     let resource = owner
@@ -94,7 +105,10 @@ fn decode_support(
         resource.len() == 10 && resource[0] != 0,
         "original save SMOB support {identity}: static model name absent"
     );
-    let name = resource[1..].split(|byte| *byte == 0).next().unwrap();
+    let name = resource[1..]
+        .split(|byte| *byte == 0)
+        .next()
+        .unwrap_or_default();
     let model = std::str::from_utf8(name)
         .context("original save SMOB support: invalid model name")?
         .to_owned();
@@ -104,13 +118,11 @@ fn decode_support(
             .context("original save SMOB support: runtime identity outside native range")?,
         model,
         position: owner.position_q8(),
-        angles: std::array::from_fn(|axis| {
-            i32::from_le_bytes(
-                owner.body[288 + axis * 4..292 + axis * 4]
-                    .try_into()
-                    .unwrap(),
-            )
-        }),
+        angles: [
+            body_word(owner, 288)?,
+            body_word(owner, 292)?,
+            body_word(owner, 296)?,
+        ],
         attributes: owner
             .attributes
             .context("original save SMOB support: attributes missing")?,

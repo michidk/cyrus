@@ -475,7 +475,12 @@ impl TextureAnimations {
                 draw.slot
             );
             self.retained_effect_draw(draw.descriptor, draw.frame)?;
-            let key = &self.effects.as_ref().unwrap().bindings[&(draw.descriptor as u16)].key;
+            let key = &self
+                .effects
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("retained effects are not prepared"))?
+                .bindings[&(draw.descriptor as u16)]
+                .key;
             ensure!(
                 self.states
                     .get(key)

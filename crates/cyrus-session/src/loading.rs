@@ -191,7 +191,12 @@ impl SessionLoad {
                 self.scene = Some(scene);
                 return Ok(None);
             }
-            if !self.scene.as_ref().unwrap().ready(world)? {
+            if !self
+                .scene
+                .as_ref()
+                .context("session scene instances were not requested")?
+                .ready(world)?
+            {
                 return Ok(None);
             }
         }
@@ -251,12 +256,12 @@ impl SessionLoad {
                     .id(),
             );
         }
-        self.entities = Some(if self.is_complete_original() {
+        let stage = if self.is_complete_original() {
             SessionEntityStage::prepare_stopped(&self.snapshot, scene.as_ref(), world)?
         } else {
             SessionEntityStage::prepare(&self.snapshot, scene.as_ref(), world)?
-        });
-        let stage = self.entities.as_ref().unwrap();
+        };
+        let stage = &*self.entities.insert(stage);
         let sources = self
             .assets
             .sources

@@ -78,7 +78,11 @@ pub(super) fn start(
             current.ordinary_updates(),
         )
     };
-    let current = world.resource::<ScriptActors>().current.as_ref().unwrap();
+    let current = world
+        .resource::<ScriptActors>()
+        .current
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("player trace: script world absent"))?;
     let initial = snapshot(current, world.resource::<SimulationClock>(), first)?;
     world.insert_resource(PendingTrace {
         id,

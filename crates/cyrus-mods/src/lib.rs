@@ -19,6 +19,7 @@
 //! Without an active mod every hook keeps the original behaviour. Activation is
 //! saved to `mods.json` there; the backtick debug menu lists the mods next to it.
 //! Active mod files are polled and reloaded when they change.
+#![deny(clippy::unwrap_used)]
 mod api;
 pub mod gameplay;
 mod geometry;

@@ -187,7 +187,7 @@ impl PointHost for GameHost<'_, '_, '_, '_> {
         self.registry
             .spatial
             .as_mut()
-            .unwrap()
+            .with_context(|| format!("{name} requires spatial state"))?
             .actor_mut(self.index)?
             .refresh_rotation(angles)
             .with_context(|| format!("{name} orientation refresh"))

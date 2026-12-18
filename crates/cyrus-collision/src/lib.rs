@@ -1,4 +1,5 @@
 //! Terrain and authored static geometry queries.
+#![deny(clippy::unwrap_used)]
 pub mod actor_models;
 pub mod actor_overlap;
 pub mod actor_shape;

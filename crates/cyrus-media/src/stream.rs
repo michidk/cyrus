@@ -107,7 +107,7 @@ impl MovieStream {
             self.decoder = Some(decoder);
             self.consumed = size;
         }
-        let decoder = self.decoder.as_mut().unwrap();
+        let decoder = self.decoder.as_mut().expect("the decoder is opened above");
         let size = decoder
             .packet_size()
             .with_context(|| format!("movie {name}: missing frame {}", self.frame + 1))?;

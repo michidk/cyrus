@@ -1,4 +1,5 @@
 //! Renderer-independent asset catalog and portable preview contracts.
+#![deny(clippy::unwrap_used)]
 pub mod cheats;
 pub mod console;
 pub mod cursor;

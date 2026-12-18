@@ -295,7 +295,10 @@ pub(crate) fn animate_water(
                 }
             };
         for binding in bindings {
-            entities.get_mut(binding.entity).unwrap().1.0 = binding.mesh;
+            let Ok((_, mut mesh)) = entities.get_mut(binding.entity) else {
+                continue;
+            };
+            mesh.0 = binding.mesh;
             commands
                 .entity(binding.entity)
                 .insert(crate::animation::PrivateMesh);

@@ -16,7 +16,10 @@ impl PreferenceStore for Store {
         if self.fail_save {
             anyhow::bail!("disk full");
         }
-        self.writes.lock().unwrap().push(value.into());
+        self.writes
+            .lock()
+            .expect("preference writes lock")
+            .push(value.into());
         Ok(())
     }
 }

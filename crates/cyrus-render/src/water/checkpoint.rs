@@ -331,13 +331,12 @@ fn validate(
         .checked_mul(side)
         .context("terrain grid size overflow")?;
     ensure!(
-        !saved.meshes.is_empty() && saved.tick.is_some() && prepared.source.is_some(),
+        !saved.meshes.is_empty() && prepared.source.is_some(),
         "terrain update has not settled"
     );
-    saved
-        .window
-        .context("terrain snapshot window missing")?
-        .validate(side)?;
+    let tick = saved.tick.context("terrain update has not settled")?;
+    let window = saved.window.context("terrain snapshot window missing")?;
+    window.validate(side)?;
     ensure!(
         prepared.base.len() == count
             && saved.grid.len() == count
@@ -352,7 +351,7 @@ fn validate(
     );
     if let Some(water) = water {
         ensure!(
-            saved.dirty_normals == super::dirty_normals(water, saved.window.unwrap()),
+            saved.dirty_normals == super::dirty_normals(water, window),
             "terrain dirty-normal admission differs"
         );
     }
@@ -370,23 +369,22 @@ fn validate(
                 .all(|v| v.is_finite() && (0.0..=255.0).contains(v)),
         "terrain history contains invalid geometry or lighting"
     );
-    let heights = environment.terrain_heights.as_ref().unwrap();
+    let heights = environment
+        .terrain_heights
+        .as_ref()
+        .context("terrain heights unavailable")?;
     for (i, &base) in heights.heights.iter().enumerate() {
         let expected = water
-            .filter(|w| w.animated_vertices[i] && saved.window.unwrap().faithful_contains(i))
-            .map_or(base, |w| {
-                super::wave_height(w, i, saved.tick.unwrap(), base)
-            });
+            .filter(|w| w.animated_vertices[i] && window.faithful_contains(i))
+            .map_or(base, |w| super::wave_height(w, i, tick, base));
         ensure!(
             saved.engine_heights[i].to_bits() == expected.to_bits(),
             "terrain grid vertex {i}: retained engine height differs from saved phase/source"
         );
         if saved.surface == Surface::Original {
             let rendered = water
-                .filter(|w| w.animated_vertices[i] && saved.window.unwrap().contains(i))
-                .map_or(base, |w| {
-                    super::wave_height(w, i, saved.tick.unwrap(), base)
-                });
+                .filter(|w| w.animated_vertices[i] && window.contains(i))
+                .map_or(base, |w| super::wave_height(w, i, tick, base));
             ensure!(
                 saved.grid[i][1] == -rendered / 20.0,
                 "terrain grid vertex {i}: mesh height differs from engine height"
@@ -399,7 +397,7 @@ fn validate(
             "terrain grid vertex {i}: horizontal coordinates differ"
         );
         let amplitude = water
-            .filter(|water| water.animated_vertices[i] && saved.window.unwrap().contains(i))
+            .filter(|water| water.animated_vertices[i] && window.contains(i))
             .map_or(0.0, |water| water.parameters[0].abs() * 1.5 / 20.0);
         ensure!(
             saved.surface == Surface::Original

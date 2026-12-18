@@ -4,6 +4,7 @@
 //! startup (`mods.json`, the `[fidelity]` table of `settings.toml`, `install.json`) and starts the
 //! `cyrus` executable beside it. Everything here is plain data and file access so that it can be
 //! tested without a window; the window is the `cyrus-launcher` binary.
+#![deny(clippy::unwrap_used)]
 pub mod artwork;
 pub mod cheats;
 pub mod fidelity;

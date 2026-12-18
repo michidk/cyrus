@@ -155,7 +155,12 @@ fn finish(
         return;
     };
     let result = loop {
-        match pending.result.lock().unwrap().try_recv() {
+        match pending
+            .result
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .try_recv()
+        {
             Ok(Message::Stage(done, total, label)) => {
                 debug!("world {}: {label} ({done}/{total})", pending.name);
                 commands.insert_resource(PreparationProgress { done, total, label });

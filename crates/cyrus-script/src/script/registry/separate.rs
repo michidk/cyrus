@@ -229,10 +229,9 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
         budget: usize,
     ) -> Result<()> {
-        ensure!(
-            inputs.nominal_ticks.is_some() && inputs.frame_scale.is_some(),
-            "created-object update requires nominal_ticks and frame_scale"
-        );
+        let (Some(nominal_ticks), Some(_)) = (inputs.nominal_ticks, inputs.frame_scale) else {
+            anyhow::bail!("created-object update requires nominal_ticks and frame_scale");
+        };
         let created: Vec<_> = (0..self.actors.len())
             .rev()
             .filter(|&index| {
@@ -260,8 +259,8 @@ impl ScriptWorld {
                     .as_ref()
                     .is_some_and(|control| control.hidden)
                 {
-                    self.actors[index].maintain_light(inputs.nominal_ticks.unwrap(), random)?;
-                    self.actors[index].maintain_flat(inputs.nominal_ticks.unwrap());
+                    self.actors[index].maintain_light(nominal_ticks, random)?;
+                    self.actors[index].maintain_flat(nominal_ticks);
                 }
                 self.advance(
                     id,
@@ -462,10 +461,9 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
         budget: usize,
     ) -> Result<()> {
-        ensure!(
-            inputs.nominal_ticks.is_some() && inputs.frame_scale.is_some(),
-            "separate update requires nominal_ticks and frame_scale"
-        );
+        let (Some(nominal_ticks), Some(_)) = (inputs.nominal_ticks, inputs.frame_scale) else {
+            anyhow::bail!("separate update requires nominal_ticks and frame_scale");
+        };
         if self.spatial.is_none() {
             self.prepare_spatial()?;
         }
@@ -507,8 +505,8 @@ impl ScriptWorld {
                         budget,
                     )?;
                 }
-                self.actors[id.index].maintain_light(inputs.nominal_ticks.unwrap(), random)?;
-                self.actors[id.index].maintain_flat(inputs.nominal_ticks.unwrap());
+                self.actors[id.index].maintain_light(nominal_ticks, random)?;
+                self.actors[id.index].maintain_flat(nominal_ticks);
                 Ok(())
             })();
             self.retain_separate_native_source(id.index);

@@ -86,7 +86,10 @@ impl WaterPlayback {
                 "terrain water grid differs from engine-height grid"
             );
         }
-        let heights = environment.terrain_heights.as_ref().unwrap();
+        let heights = environment
+            .terrain_heights
+            .as_ref()
+            .context("terrain heights unavailable")?;
         let base: Vec<_> = heights
             .heights
             .iter()

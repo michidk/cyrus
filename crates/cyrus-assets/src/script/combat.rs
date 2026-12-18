@@ -134,7 +134,8 @@ impl Motion {
     }
 }
 
-#[cfg(all(test, feature = "parsers"))]
+#[cfg(test)]
+#[cfg(feature = "parsers")]
 mod tests {
     use super::*;
     use rgpre::import::combat_ini::CombatIni;
@@ -280,7 +281,8 @@ pub fn prepare_defenses(
     Ok(defenses)
 }
 
-#[cfg(all(test, feature = "parsers"))]
+#[cfg(test)]
+#[cfg(feature = "parsers")]
 mod defense_tests {
     use super::*;
     use rgpre::import::combat_ini::CombatIni;

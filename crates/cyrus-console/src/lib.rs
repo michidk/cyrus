@@ -1,4 +1,5 @@
 //! Console editing and command dispatch independent of gameplay, rendering and storage.
+#![deny(clippy::unwrap_used)]
 mod catalog;
 mod editor;
 mod input;

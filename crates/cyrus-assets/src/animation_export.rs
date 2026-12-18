@@ -338,7 +338,8 @@ pub(crate) fn placed_frame_sources(
         .collect()
 }
 
-#[cfg(all(test, feature = "native", not(target_arch = "wasm32")))]
+#[cfg(test)]
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod tests {
     #[test]
     fn installed_cyrus_compressed_frames_export_absolute_geometry() {

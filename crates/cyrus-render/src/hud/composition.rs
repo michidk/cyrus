@@ -84,8 +84,8 @@ fn paint(destination: &mut [u8], source: &[u8], width: usize, at: [i32; 2]) {
             target.copy_from_slice(source);
         } else if target[3] == 255 {
             let colour = cyrus_assets::framebuffer::blend(
-                target[..3].try_into().unwrap(),
-                source[..3].try_into().unwrap(),
+                [target[0], target[1], target[2]],
+                [source[0], source[1], source[2]],
                 u16::from(source[3]),
                 x as u32,
                 y as u32,
@@ -162,8 +162,8 @@ fn prepare_layers(
                 target.copy_from_slice(source);
             } else {
                 let colour = cyrus_assets::framebuffer::blend(
-                    target[..3].try_into().unwrap(),
-                    source[..3].try_into().unwrap(),
+                    [target[0], target[1], target[2]],
+                    [source[0], source[1], source[2]],
                     u16::from(source[3]),
                     index as u32 % 640,
                     index as u32 / 640,
@@ -177,8 +177,12 @@ fn prepare_layers(
         artwork: images.add(new_image()),
         text: images.add(new_image()),
     });
-    images.get_mut(&handles.artwork).unwrap().data = Some(base);
-    images.get_mut(&handles.text).unwrap().data = Some(text);
+    if let Some(mut image) = images.get_mut(&handles.artwork) {
+        image.data = Some(base);
+    }
+    if let Some(mut image) = images.get_mut(&handles.text) {
+        image.data = Some(text);
+    }
     *visibility = Visibility::Hidden;
     for camera in &cameras {
         commands.entity(camera).insert(handles.clone());

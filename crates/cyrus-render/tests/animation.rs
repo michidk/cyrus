@@ -319,7 +319,7 @@ fn exported_island_flag_mapping_binds_a_real_frame_and_restores_the_mesh() {
                 .runtime()
                 .unwrap()
                 .program_counter(cyrus_script::script::Thread::Main),
-            Some(script.program_counter())
+            script.program_counter()
         );
         if script.program_counter() != before {
             if script.waiting_for_group().is_none() {
@@ -339,7 +339,7 @@ fn exported_island_flag_mapping_binds_a_real_frame_and_restores_the_mesh() {
             AnimationGroup::MISC1
         ]
     );
-    assert_eq!(script.program_counter(), 0);
+    assert_eq!(script.program_counter(), Some(0));
     // Recorded original FLAG2 updates after its authored End, with supplied nominal ticks.
     for (ticks, expected_frame) in [
         (1, 2),
@@ -385,7 +385,7 @@ fn exported_island_flag_mapping_binds_a_real_frame_and_restores_the_mesh() {
         assert_eq!((&*frame.model, frame.frame), ("FLAGA01", expected_frame));
         assert_eq!(actor.current_group(), Some(AnimationGroup::IDLE1));
         assert_eq!(script.waiting_for_group(), Some(AnimationGroup::IDLE1));
-        assert_eq!(script.program_counter(), 14);
+        assert_eq!(script.program_counter(), Some(14));
     }
     let resolved = data.resolve_frame("FLAG2", 2).unwrap();
     assert_eq!((&*resolved.model, resolved.frame), ("FLAGA01", 2));

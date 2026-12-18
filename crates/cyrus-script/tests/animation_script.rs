@@ -40,7 +40,7 @@ fn request_count_wait_and_end_restart_are_separate_script_stages() {
     let mut script = cyrus_script::script::AnimationScript::from_asset(&data, "actor").unwrap();
     actor.request(AnimationGroup::IDLE1, 0, 0).unwrap();
     assert_eq!(script.advance(&mut actor, 0).unwrap(), Some(1));
-    assert_eq!(script.program_counter(), 14);
+    assert_eq!(script.program_counter(), Some(14));
     assert_eq!(script.waiting_for_group(), Some(AnimationGroup::IDLE_LEDGE));
 
     assert_eq!(actor.advance(1).unwrap(), Some(1));
@@ -56,7 +56,7 @@ fn request_count_wait_and_end_restart_are_separate_script_stages() {
 
     assert_eq!(script.advance(&mut actor, 1).unwrap(), Some(0));
     assert_eq!(script.waiting_for_group(), Some(AnimationGroup::MISC1));
-    assert_eq!(script.program_counter(), 28);
+    assert_eq!(script.program_counter(), Some(28));
     script.advance(&mut actor, 0).unwrap();
     assert_eq!(actor.advance(1).unwrap(), Some(0));
     assert_eq!(
@@ -68,7 +68,7 @@ fn request_count_wait_and_end_restart_are_separate_script_stages() {
     assert_eq!(script.waiting_for_group(), None);
     assert_eq!(
         script.program_counter(),
-        0,
+        Some(0),
         "End saves its target and yields without restarting in this stage"
     );
     assert_eq!(actor.current_group(), Some(AnimationGroup::IDLE1));
@@ -118,7 +118,7 @@ fn a_default_group_task_does_not_finish_when_the_same_group_restarts() {
     assert_eq!(script.waiting_for_group(), Some(AnimationGroup::IDLE1));
     assert_eq!(
         script.program_counter(),
-        14,
+        Some(14),
         "task completion depends on group identity, not a finite duration"
     );
 }
@@ -238,7 +238,7 @@ fn an_animation_task_keeps_waiting_while_its_current_group_is_delayed() {
         assert_eq!(script.advance(&mut actor, ticks).unwrap(), None);
         assert_eq!(actor.current_group(), Some(AnimationGroup::IDLE_LEDGE));
         assert_eq!(script.waiting_for_group(), Some(AnimationGroup::IDLE_LEDGE));
-        assert_eq!(script.program_counter(), 14);
+        assert_eq!(script.program_counter(), Some(14));
     }
     assert_eq!(actor.advance(1).unwrap(), Some(1));
     assert_eq!(script.advance(&mut actor, 1).unwrap(), None);
@@ -246,7 +246,7 @@ fn an_animation_task_keeps_waiting_while_its_current_group_is_delayed() {
     actor.advance(1).unwrap();
     assert_eq!(script.advance(&mut actor, 1).unwrap(), Some(0));
     assert_eq!(script.waiting_for_group(), Some(AnimationGroup::MISC1));
-    assert_eq!(script.program_counter(), 28);
+    assert_eq!(script.program_counter(), Some(28));
 }
 
 #[test]

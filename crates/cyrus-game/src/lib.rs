@@ -1,4 +1,5 @@
 //! Gameplay state shared by hosts: fidelity policy, preferences, cheats, the session random stream, application state, movie unlocks and ropes.
+#![deny(clippy::unwrap_used)]
 pub mod cheats;
 pub mod fidelity;
 pub mod preferences;

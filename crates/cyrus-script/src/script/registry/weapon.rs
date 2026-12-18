@@ -167,7 +167,10 @@ impl<'a> CombatReceiver<'a> {
         let requested = match state {
             LivingState::DRAWING_SWORD => Some(AnimationGroup::DRAW_SWORD),
             LivingState::SHEATHING_SWORD
-                if actor.animation.as_ref().unwrap().playback.current_group()
+                if actor
+                    .animation
+                    .as_ref()
+                    .and_then(|animation| animation.playback.current_group())
                     != Some(AnimationGroup::SHEATH_SWORD) =>
             {
                 Some(AnimationGroup::SHEATH_SWORD)

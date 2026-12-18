@@ -185,9 +185,10 @@ fn begin_requested_world(
                         }),
                     ));
                 }
-                let Some(result) =
-                    block_on(poll_once(&mut artwork.preparation.as_mut().unwrap().1))
-                else {
+                let Some((_, preparation)) = artwork.preparation.as_mut() else {
+                    return;
+                };
+                let Some(result) = block_on(poll_once(preparation)) else {
                     return;
                 };
                 *artwork.preparation = None;
@@ -206,7 +207,9 @@ fn begin_requested_world(
                 assets.load(format!("cache://loading/{request}.loading")),
             ));
         }
-        let handle = &artwork.pending.as_ref().unwrap().1;
+        let Some((_, handle)) = artwork.pending.as_ref() else {
+            return;
+        };
         let Some(artwork) = artwork.images.get(handle) else {
             if let Some(bevy::asset::LoadState::Failed(error)) = assets.get_load_state(handle.id())
             {

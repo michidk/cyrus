@@ -1047,7 +1047,7 @@ fn prepare_model_geometry<'a>(
         attributes = Some(3);
     }
     if attributes.is_some()
-        && base.base_color_texture.is_some()
+        && let Some(base_texture) = base.base_color_texture.as_ref()
         && let Some(key) = crate::sampling::chroma_key(material_extras, extras)?
     {
         let image_key = crate::sampling::image_chroma_key(material_extras)?;
@@ -1058,7 +1058,7 @@ fn prepare_model_geometry<'a>(
         ));
         if flat.is_none() && attributes.is_some_and(|flags| flags & 4 == 0) {
             let image = images
-                .get(base.base_color_texture.as_ref().unwrap())
+                .get(base_texture)
                 .ok_or_else(|| anyhow::anyhow!("model texture image is not loaded"))?;
             let layout = rgpre::import::bsi::GlideTextureLayout::new(
                 [

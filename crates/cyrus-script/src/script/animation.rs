@@ -55,8 +55,9 @@ impl AnimationScript {
 }
 
 impl AnimationScript {
-    pub fn program_counter(&self) -> u32 {
-        self.runtime.program_counter(Thread::Main).unwrap()
+    /// The main thread's cursor; `None` once the main thread has ended.
+    pub fn program_counter(&self) -> Option<u32> {
+        self.runtime.program_counter(Thread::Main)
     }
     pub fn waiting_for_group(&self) -> Option<AnimationGroup> {
         self.tasks.animation_group()

@@ -141,7 +141,8 @@ fn validate(heading: u16, transform: &Transform) -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, feature = "original-save-import"))]
+#[cfg(test)]
+#[cfg(feature = "original-save-import")]
 mod original_import_tests {
     use super::*;
 

@@ -55,7 +55,14 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<MarkerRecord>> {
         bytes.len()
     );
     ensure!(bytes[..4] == MAGIC, "marker file: wrong magic");
-    let word = |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+    let word = |offset: usize| {
+        u32::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ])
+    };
     let (size, tag) = (word(4) as usize, word(8));
     ensure!(tag == 0, "marker file: unsupported format tag {tag}");
     ensure!(

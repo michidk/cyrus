@@ -684,7 +684,11 @@ pub(crate) fn poll(world: &mut World) {
         }
     }
     if let Some(worker) = &state.slot_worker {
-        let result = match worker.lock().unwrap().try_recv() {
+        let result = match worker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .try_recv()
+        {
             Ok(result) => Some(result),
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => {
@@ -717,7 +721,7 @@ pub(crate) fn poll(world: &mut World) {
         }
     } else if state.capture.is_some() {
         if let Some(result) = world.resource_mut::<SessionBoundary>().take_result() {
-            let plan = state.capture.take().unwrap();
+            let plan = state.capture.take().expect("capture plan is pending");
             let result = result.and_then(|result| match result {
                 SessionBoundaryResult::Captured(snapshot) => snapshot.encode_document(),
                 SessionBoundaryResult::Committed => {
@@ -755,7 +759,11 @@ pub(crate) fn poll(world: &mut World) {
             }));
         }
     } else if let Some(worker) = &state.worker {
-        let result = match worker.lock().unwrap().try_recv() {
+        let result = match worker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .try_recv()
+        {
             Ok(result) => Some(result),
             Err(mpsc::TryRecvError::Empty) => None,
             Err(mpsc::TryRecvError::Disconnected) => Some(Err(anyhow::anyhow!(

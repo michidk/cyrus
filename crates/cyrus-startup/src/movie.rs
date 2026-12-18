@@ -110,7 +110,12 @@ impl Decoder {
             let _ = next_frame;
             let frame = match self.first.take() {
                 Some(frame) => frame,
-                None => match self.frames.lock().unwrap().try_recv() {
+                None => match self
+                    .frames
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .try_recv()
+                {
                     Ok(frame) => frame,
                     Err(mpsc::TryRecvError::Empty) => return Ok(None),
                     Err(mpsc::TryRecvError::Disconnected) => {
@@ -365,7 +370,12 @@ pub(super) fn drive(
             playback.load = Some(IoTaskPool::get().spawn(async move {
                 let movie = prepare(&root, index)?;
                 let mut decoder = decode(&movie, 1)?;
-                decoder.first = decoder.frames.get_mut().unwrap().recv().ok();
+                decoder.first = decoder
+                    .frames
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .recv()
+                    .ok();
                 Ok((movie, decoder))
             }));
         }
@@ -552,7 +562,11 @@ pub(super) fn drive(
         let mut pixels = stretch(&frame.indices, &frame.palette);
         #[cfg(target_arch = "wasm32")]
         let mut pixels = frame;
-        let frame = menu.movie.as_ref().unwrap().frame;
+        let frame = menu
+            .movie
+            .as_ref()
+            .expect("a playing movie supplies pixels")
+            .frame;
         let subtitles = menu
             .preferences
             .as_ref()
