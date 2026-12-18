@@ -5,6 +5,7 @@
 # Builds locally, runs the binary inside dev/docker/dev (the container has the runtime libs).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source dev/scripts/dev-paths.sh
 viewport=()
 if [ "${1:-}" = --fixture ]; then
     fixture=${2:?--fixture requires a matched JSON fixture}
@@ -14,8 +15,10 @@ if [ "${1:-}" = --fixture ]; then
     shift 2
     set -- "${launch[@]}" "$@"
 fi
-export CYRUS_NATIVE_EXECUTABLE="$(realpath -m "${CYRUS_NATIVE_EXECUTABLE:-magic/build-tools/native/cyrus}")"
+export CYRUS_NATIVE_EXECUTABLE="$(realpath -m "${CYRUS_NATIVE_EXECUTABLE:-$CYRUS_DEV_DIR/build-tools/native/cyrus}")"
 bash dev/scripts/build-native.sh
+capture_root="$CYRUS_DEV_DIR/captures"
+mkdir -p "$capture_root"
 # Always build: the layer cache makes it quick, and a changed Dockerfile is never missed.
 docker build -q -t cyrus-dev:dev dev/docker/dev >/dev/null
 docker rm -f cyrus-dev >/dev/null 2>&1 || true
@@ -39,7 +42,7 @@ if [ -n "${CYRUS_CONFIG_DIR:-}" ]; then
     config_dir=/cyrus-config
 fi
 docker run -d --rm --name cyrus-dev -p 127.0.0.1:7117:7117 \
-    "${startup_mount[@]}" "${media_mount[@]}" "${config_mount[@]}" -v "$CYRUS_NATIVE_EXECUTABLE:/app/cyrus:ro" -v "$PWD:/repo" -v "$install:/game:ro" -w /repo -e "CYRUS_CONFIG_DIR=$config_dir" -e BEVY_ASSET_ROOT=/repo -e REDGUARD_DIR=/game -e CYRUS_CONTROL_ADDR=0.0.0.0:7117 \
+    "${startup_mount[@]}" "${media_mount[@]}" "${config_mount[@]}" -v "$capture_root:$capture_root" -v "$CYRUS_NATIVE_EXECUTABLE:/app/cyrus:ro" -v "$PWD:/repo" -v "$install:/game:ro" -w /repo -e "CYRUS_CONFIG_DIR=$config_dir" -e BEVY_ASSET_ROOT=/repo -e REDGUARD_DIR=/game -e CYRUS_CONTROL_ADDR=0.0.0.0:7117 \
     cyrus-dev:dev /app/cyrus "$@" >/dev/null
 echo "cyrus-dev running; control port 127.0.0.1:7117; logs: docker logs -f cyrus-dev; stop: docker rm -f cyrus-dev"
 if [ "${#viewport[@]}" -eq 2 ]; then

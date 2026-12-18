@@ -6,6 +6,7 @@ if (( $# < 4 )); then
     exit 2
 fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$root/dev/scripts/dev-paths.sh"
 run="$(realpath "$1")"
 reader="$(realpath "$2")"
 placement="$(realpath "$3")"
@@ -17,7 +18,7 @@ for path in "$run" "$reader" "$placement" "$output"; do
         *) echo "contact run paths must be inside /home/vibepod/workspaces: $path" >&2; exit 2 ;;
     esac
 done
-install_root="$(realpath -e "${CYRUS_RETRO_INSTALL_ROOT:-$root/magic/gog}")"
+install_root="$(realpath -e "${CYRUS_RETRO_INSTALL_ROOT:-$CYRUS_DEV_DIR/gog}")"
 case "$run/" in
     "$install_root/"*) echo 'the install is read-only; supply a prepared run directory' >&2; exit 2 ;;
 esac

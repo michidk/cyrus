@@ -2,7 +2,7 @@
 """Measure the original game's Richton duel on EXTPALAC, driven by the original's own frame counter.
 
 Starts the original under DOSBox-X in the retro container (image `cyrus-retro:dev`, built from
-dev/docker/retro) with a run copy of the install under $CYRUS_MAGIC/retro-run-<name>, never the shared
+dev/docker/retro) with a run copy of the install under $CYRUS_DEV_DIR/retro-run-<name>, never the shared
 read-only game links. One streaming sampler inside the container reads every actor's group,
 health, pending group and drawn-sword byte several times a second, so there is no per-iteration
 docker exec; keys go through xdotool. Every wait counts the original's `mainloop_frame`, not wall
@@ -10,10 +10,10 @@ time: on a loaded host the original runs at a few frames per second and fixed wa
 expire before a draw or a swing finishes.
 
 The state reader and the memory-placement helper hold executable addresses, so they stay in the
-gitignored $CYRUS_MAGIC/tools/original-state.py and $CYRUS_MAGIC/helpers/orig_write_in.py (never
+gitignored $CYRUS_DEV_DIR/tools/original-state.py and $CYRUS_DEV_DIR/helpers/orig_write_in.py (never
 commit them). Output is one JSON object per sampled frame in --out, then a summary on stdout.
 
-    CYRUS_MAGIC=~/workspaces/cyrus/magic python3 dev/scripts/original-fight.py \\
+    CYRUS_DEV_DIR=/path/to/local/developer-data python3 dev/scripts/original-fight.py \\
         --name soup4 --out run.jsonl --max-frames 1500 --cheat drevil
 
 The summary reports taps, hits, damage per hit, each tap's outcome (hit, parried or countered by the
@@ -34,6 +34,7 @@ import time
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from dev_paths import development_dir
 
 from harness import exclusive_lock
 
@@ -42,7 +43,7 @@ from diag_output import DurableLog, verify
 from original_console import Console, acknowledged_hold
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC = Path(os.environ.get("CYRUS_MAGIC", ROOT / "magic"))
+DEV_DIR = development_dir()
 OPPONENT_ID = 55  # RICHTONP
 ARMED_IDLE_GROUP = 8
 NOT_ENGAGED_GROUP = 0
@@ -809,16 +810,16 @@ def main():
     args = parser.parse_args()
     image = subprocess.check_output(
         [str(ROOT / "dev/scripts/ensure-retro-runtime.sh")], text=True).strip()
-    run = MAGIC / f"retro-run-{args.name}"
+    run = DEV_DIR / f"retro-run-{args.name}"
     name = f"retro-{args.name}"
-    reader = MAGIC / "tools/original-state.py"
-    place = MAGIC / "helpers/orig_write_in.py"
+    reader = DEV_DIR / "tools/original-state.py"
+    place = DEV_DIR / "helpers/orig_write_in.py"
     for needed in (reader, place):
         if not needed.exists():
             sys.exit(f"{needed} is missing; restore the local original-game tooling bundle")
     with exclusive_lock(Path(args.out).with_suffix(".lock")), exclusive_lock(run.with_suffix(".lock")):
         if not run.exists():
-            shutil.copytree(MAGIC / "retro-run", run, symlinks=True)
+            shutil.copytree(DEV_DIR / "retro-run", run, symlinks=True)
         maps = run / "Redguard/maps"
         if maps.is_symlink() or not maps.resolve().is_relative_to(run.resolve()):
             sys.exit(f"{maps}: original needs run-local writable maps")
@@ -827,7 +828,7 @@ def main():
                        errors="surrogateescape")
         sh = lambda *c, check=False, **k: subprocess.run(c, capture_output=True, text=True, check=check, **k)
         import original_scenario as scenario
-        scenario.start_original_runtime(name, run, image, command=sh, magic=MAGIC)
+        scenario.start_original_runtime(name, run, image, command=sh, state_root=DEV_DIR)
         sh("docker", "cp", str(place), f"{name}:/tmp/orig_write_in.py", check=True)
         key = lambda *c: sh("docker", "exec", "-e", "DISPLAY=:1", name, "xdotool", *c)
         # Every row is fsynced, optionally mirrored to a second directory, and the run is sealed with a

@@ -592,6 +592,7 @@ class ContactLauncher(unittest.TestCase):
             scripts.mkdir(parents=True)
             launcher = scripts / 'original-rope-contact.sh'
             launcher.write_bytes(DRIVER.with_suffix('.sh').read_bytes())
+            (scripts / 'dev-paths.sh').write_bytes(DRIVER.with_name('dev-paths.sh').read_bytes())
             (scripts / DRIVER.name).write_bytes(DRIVER.read_bytes())
             recovery = scripts / 'ensure-retro-capture-runtime.sh'
             recovery.write_text('#!/bin/sh\necho recovered > "$CONTACT_RECOVERY"\necho cyrus-restored:fixture\n')

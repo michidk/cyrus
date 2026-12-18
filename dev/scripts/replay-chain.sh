@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 source dev/scripts/toolchain.sh
 install=$(realpath "${REDGUARD_DIR:-redguard}")
 [[ -d "$install" ]] || { echo "replay-chain: install directory unavailable: $install" >&2; exit 1; }
-config=${CYRUS_CONFIG_DIR:-magic/replay-chain}
+config=${CYRUS_CONFIG_DIR:-$CYRUS_DEV_DIR/replay-chain}
 binary=${CYRUS_REPLAY_BINARY:-$config/cyrus}
 # Chapters capture sessions that later segments resume.
 export CYRUS_REPLAY_SESSIONS=${CYRUS_REPLAY_SESSIONS:-$config/sessions}

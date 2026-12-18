@@ -2,13 +2,14 @@
 # Recover the SDL presentation runtime without holding a live-game lock.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
+source "$repo/dev/scripts/dev-paths.sh"
 fingerprint=$(cat "$repo/dev/docker/retro/Dockerfile.capture" \
     "$repo/dev/docker/retro/Dockerfile.capture.dockerignore" \
     "$repo/dev/docker/retro/contact-entrypoint.sh" "$repo/dev/docker/retro/dosbox-x.conf" \
     "$repo/dev/scripts/sdl-frame-capture.c" "$repo/dev/scripts/sdl-mixer-capture.c" \
     | sha256sum | cut -d' ' -f1)
 image="cyrus-retro-capture:$fingerprint"
-archive="$repo/magic/build-tools/cyrus-retro-capture-$fingerprint.tar"
+archive="$CYRUS_DEV_DIR/build-tools/cyrus-retro-capture-$fingerprint.tar"
 mkdir -p "$(dirname "$archive")"
 exec 7>"$archive.build.lock"
 flock 7

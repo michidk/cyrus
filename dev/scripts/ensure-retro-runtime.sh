@@ -2,6 +2,7 @@
 # Recover the standard original-game rig from a host-retained, source-keyed image.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
+source "$repo/dev/scripts/dev-paths.sh"
 # Explicit retained runtimes use the same override as run-retro.sh. Keep their
 # archive in place; --retain writes Docker save format and must not replace a
 # supplied compressed archive or manufacture a source-keyed alias.
@@ -17,7 +18,7 @@ fi
 fingerprint=$(cat "$repo/dev/docker/retro/Dockerfile" "$repo/dev/docker/retro/entrypoint.sh" \
     "$repo/dev/docker/retro/dosbox-x.conf" | sha256sum | cut -d' ' -f1)
 image="cyrus-retro:$fingerprint"
-cache="${CYRUS_MAGIC:-$repo/magic}/build-tools"
+cache="$CYRUS_DEV_DIR/build-tools"
 archive="$cache/cyrus-retro-$fingerprint.tar"
 mkdir -p "$cache"
 exec 7>"$archive.build.lock"

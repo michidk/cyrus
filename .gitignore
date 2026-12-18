@@ -1,4 +1,3 @@
-/magic
 # Link to the player's own install.
 /redguard
 # Local state: settings, caches, screenshots.
@@ -11,7 +10,6 @@
 # Local agent config, written by `just setup`.
 /.claude/
 /.codex/
-/.agents/skills/magic-*
 # Implementation plans stay out of git.
 /docs/plans/
 

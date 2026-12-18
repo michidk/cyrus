@@ -94,9 +94,9 @@ impl WorldReport {
 }
 
 /// Reports observations from loading, not a census of reachable gameplay operations.
-/// Generated reports and exported original content remain below `magic/`.
+/// Generated reports and exported original content remain in the Cyrus cache directory.
 pub fn run(install: &GameInstall) -> Result<()> {
-    let directory = Path::new("magic/artifacts/world-audit");
+    let directory = cyrus_config::cache_dir().join("world-audit");
     let cache = directory.join("cache");
     std::fs::create_dir_all(&cache)?;
     install.cache_path(&cache)?;

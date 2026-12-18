@@ -2,6 +2,7 @@
 # Retain reference compiler inputs and objects across ephemeral Docker resets.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
+source "$repo/dev/scripts/dev-paths.sh"
 revision=59915c19e52afc30f152d210bc5b2e06e7c320c6
 checksum=8b23c1f7f46bf89f62635a75865846adbd75c3587d06b7b97c968d9fe2f34d3c
 options=(--enable-sdl2 --disable-debug --disable-avcodec --disable-libfluidsynth --disable-libslirp)
@@ -10,7 +11,7 @@ fingerprint=$({ printf '%s\n' "$revision" "$checksum" "${options[@]}"; \
     "$repo/dev/docker/retro/cd-volume.patch" "$repo/dev/docker/retro/entrypoint.sh" \
     "$repo/dev/docker/retro/dosbox-x.conf"; } | sha256sum | cut -d' ' -f1)
 image="cyrus-retro-audio:$fingerprint"
-cache=$(realpath -m "$repo/magic/build-tools")
+cache=$(realpath -m "$CYRUS_DEV_DIR/build-tools")
 archive="$cache/cyrus-retro-audio-$fingerprint.tar"
 mkdir -p "$cache"
 # Serialize preparation independently of the live-game lock.

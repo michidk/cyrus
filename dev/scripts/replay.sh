@@ -5,10 +5,11 @@
 # Usage: replay.sh <fixture.json|fixture.jsonl> <label>
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source dev/scripts/dev-paths.sh
 fixture=${1:?usage: replay.sh <fixture.json|fixture.jsonl> <label>}
 label=${2:?usage: replay.sh <fixture.json|fixture.jsonl> <label>}
 if [[ "$fixture" == *.replay.json ]]; then
-    export CYRUS_CONFIG_DIR="${CYRUS_CONFIG_DIR:-magic/replay-chain/$label}"
+    export CYRUS_CONFIG_DIR="${CYRUS_CONFIG_DIR:-$CYRUS_DEV_DIR/replay-chain/$label}"
     exec dev/scripts/replay-chain.sh "$fixture"
 fi
 if [[ "$fixture" == *.json ]]; then

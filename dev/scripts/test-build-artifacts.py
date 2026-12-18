@@ -380,7 +380,7 @@ done
 
     def test_real_web_builder_compiles_and_exports_all_requested_apps(self):
         source = Path(__file__).parent
-        for name in ("build-web.sh", "toolchain.sh", "build-provenance.py", "resolve-wasm-bindgen.py"):
+        for name in ("build-web.sh", "toolchain.sh", "dev-paths.sh", "build-provenance.py", "resolve-wasm-bindgen.py"):
             shutil.copy2(source / name, self.root / "dev/scripts" / name)
         subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "init", "--quiet"],
                        cwd=self.root, check=True)

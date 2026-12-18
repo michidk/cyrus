@@ -41,7 +41,7 @@ struct Args {
     /// Hold ordinary work before a new world's first body; advance with recorded replay frames.
     #[arg(long, requires = "replay_step_micros")]
     replay_hold_entry: bool,
-    /// Audit every installed WORLD.INI entry without a window; reports go under magic/artifacts/world-audit.
+    /// Audit every installed WORLD.INI entry without a window; reports go under the Cyrus cache directory.
     #[arg(long)]
     audit_worlds: bool,
     /// Export the selected scene and exit.

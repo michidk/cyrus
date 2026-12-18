@@ -60,7 +60,7 @@ The DOSBox-X window is a browser tab through noVNC: use the T3 `preview_*`
 tools to press keys and take snapshots. DOSBox-X's menu offers capture;
 debugger availability depends on the build. Keyboard scheme
 is in the install's `KEYS.INI`. Save games live in the writable copy under
-`magic/retro-run/Redguard/SAVEGAME/`.
+`${CYRUS_DEV_DIR}/retro-run/Redguard/SAVEGAME/`.
 
 For held input, use noVNC's `UI.rfb.sendKey(keysym, code, true)`, wait, then
 send the matching release. A browser key tap may be too brief for the original

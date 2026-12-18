@@ -130,7 +130,7 @@ class Tests(unittest.TestCase):
             source=Path(d)
             m.verify_source(source,b'')
             m.prepare_mountpoints(source)
-            self.assertTrue(all((source/name).is_dir() for name in ['redguard','target','magic','game-config']))
+            self.assertTrue(all((source/name).is_dir() for name in ['redguard','target','developer-state','game-config']))
             m.verify_source(source,b'')
             (source/'game-config'/'leaked-state').write_text('not immutable source')
             with self.assertRaisesRegex(ValueError,'census'):m.verify_source(source,b'')

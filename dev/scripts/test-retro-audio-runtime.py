@@ -40,13 +40,13 @@ class Runtime(unittest.TestCase):
     def test_cold_build_reset_restore_changed_inputs_and_invalid_marker(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for relative in ['dev/scripts/ensure-retro-audio-runtime.sh', 'dev/scripts/ensure-runtime-image.sh',
+            for relative in ['dev/scripts/dev-paths.sh', 'dev/scripts/ensure-retro-audio-runtime.sh', 'dev/scripts/ensure-runtime-image.sh',
                              'dev/docker/retro/Dockerfile.audio', 'dev/docker/retro/Dockerfile.audio-build', 'dev/docker/retro/cd-volume.patch',
                              'dev/docker/retro/entrypoint.sh', 'dev/docker/retro/dosbox-x.conf']:
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, target)
-            (root / 'magic/build-tools').mkdir(parents=True)
+            (root / 'state/build-tools').mkdir(parents=True)
             binary = root / 'bin/docker'
             binary.parent.mkdir()
             binary.write_text(DOCKER)
@@ -65,7 +65,7 @@ class Runtime(unittest.TestCase):
                 path.chmod(0o755)
             state = root / 'docker.json'
             state.write_text(json.dumps({'images': [], 'calls': []}))
-            env = dict(os.environ, PATH=f'{binary.parent}:{os.environ["PATH"]}', FAKE_DOCKER_STATE=str(state))
+            env = dict(os.environ, CYRUS_DEV_DIR=str(root / 'state'), PATH=f'{binary.parent}:{os.environ["PATH"]}', FAKE_DOCKER_STATE=str(state))
             command = [str(root / 'dev/scripts/ensure-retro-audio-runtime.sh')]
             first = subprocess.check_output(command, env=env, text=True).strip()
             self.assertTrue(first.startswith('cyrus-retro-audio:'))

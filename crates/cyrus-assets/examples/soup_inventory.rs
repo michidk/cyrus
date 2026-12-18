@@ -1,4 +1,4 @@
-//! Read-only installed census; redirect output into magic/ for local investigation.
+//! Read-only installed census; keep investigation output outside tracked source files.
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 fn main() -> anyhow::Result<()> {
     use anyhow::Context;

@@ -2,12 +2,12 @@
 """Drive the original game through one scenario, frame by frame, from its own start or save.
 
 Shared helpers for the side-by-side validation: boot the original under DOSBox-X in the retro
-container (image `cyrus-retro:dev`) from a private run copy `$CYRUS_MAGIC/retro-run-<name>` (never
+container (image `cyrus-retro:dev`) from a private run copy `$CYRUS_DEV_DIR/retro-run-<name>` (never
 the shared read-only game links), stream the state reader, send keys through xdotool and wait on
 the original's `mainloop_frame`, never on wall time. The reader and helpers hold executable
-addresses and stay in the gitignored `$CYRUS_MAGIC/tools` and `$CYRUS_MAGIC/helpers`.
+addresses and stay in the gitignored `$CYRUS_DEV_DIR/tools` and `$CYRUS_DEV_DIR/helpers`.
 
-    CYRUS_MAGIC=~/workspaces/cyrus/magic python3 dev/scripts/original-scenario.py \\
+    CYRUS_DEV_DIR=/path/to/local/developer-data python3 dev/scripts/original-scenario.py \\
         --name soup3 --world 1 --marker 22 --quicksave --out boot.json
 """
 import argparse
@@ -21,22 +21,23 @@ import sys
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from dev_paths import development_dir
 
 import original_fight as fight
 from harness import exclusive_lock
 
 ROOT = Path(__file__).resolve().parents[2]
-MAGIC = Path(os.environ.get("CYRUS_MAGIC", ROOT / "magic"))
+DEV_DIR = development_dir()
 
 
 def sh(*command, **kwargs):
     return subprocess.run(command, capture_output=True, text=True, **kwargs)
 
 
-def install_original_reader(name, *, command=sh, magic=None):
+def install_original_reader(name, *, command=sh, state_root=None):
     """Install the reader and its shared memory helper into an existing runtime."""
-    magic = MAGIC if magic is None else Path(magic)
-    sources = (magic / "tools/original-state.py",
+    state_root = DEV_DIR if state_root is None else Path(state_root)
+    sources = (state_root / "tools/original-state.py",
                ROOT / "dev/scripts/original-memory-region.py",
                ROOT / "dev/scripts/original_script_locals.py",
                ROOT / "dev/scripts/original_source_state.py")
@@ -55,7 +56,7 @@ def install_original_combat_driver(name, *, command=sh):
     not the shared API. No install data or executable bindings are copied here.
     """
     destination = '/tmp/cyrus-combat'
-    names = ('original_fight.py', 'harness.py', 'diag_output.py',
+    names = ('original_fight.py', 'dev_paths.py', 'harness.py', 'diag_output.py',
              'original_console.py', 'original-frame-session.py', 'original_acquisition.py',
              'original-update-watchpoint.py', 'original_native_call.py', 'original_sky_state.py',
              'original_loading_state.py', 'original_support_state.py', 'original_call_return.py',
@@ -70,15 +71,15 @@ def install_original_combat_driver(name, *, command=sh):
     return destination
 
 
-def prepare_original_disc(run, *, magic=None):
+def prepare_original_disc(run, *, state_root=None):
     """Share the canonical disc on both host and container without copying it.
 
     The run and read-only gog mount are siblings in both layouts. Docker's
     missing nested bind target can otherwise leave a zero-byte host mountpoint.
     Preserve nonempty private media rather than silently replacing it.
     """
-    magic = MAGIC if magic is None else Path(magic)
-    source = magic / 'gog/extracted/app/game.gog'
+    state_root = DEV_DIR if state_root is None else Path(state_root)
+    source = state_root / 'gog/extracted/app/game.gog'
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError(f'{source}: canonical game.gog is missing or empty')
     target = Path(run) / 'game.gog'
@@ -90,24 +91,24 @@ def prepare_original_disc(run, *, magic=None):
     target.symlink_to(os.path.relpath(source, target.parent))
 
 
-def start_original_runtime(name, run, image, *, command=sh, magic=None):
+def start_original_runtime(name, run, image, *, command=sh, state_root=None):
     """Prepare one owned runtime; retain host evidence and clean up failed startup."""
-    magic = (MAGIC if magic is None else Path(magic)).resolve()
+    state_root = (DEV_DIR if state_root is None else Path(state_root)).resolve()
     run = Path(run).resolve()
-    reader = magic / "tools/original-state.py"
+    reader = state_root / "tools/original-state.py"
     if not reader.is_file():
         raise FileNotFoundError(f"{reader}: restore the local original-game tooling bundle")
     maps = Path(run) / "Redguard/maps"
     if maps.is_symlink() or not maps.resolve().is_relative_to(Path(run).resolve()):
         raise ValueError(f"{maps}: original needs run-local writable maps")
-    prepare_original_disc(run, magic=magic)
+    prepare_original_disc(run, state_root=state_root)
     command("docker", "rm", "-f", name, check=False)
     try:
         command("docker", "run", "--rm", "--entrypoint", "find", "-v", f"{run}:/game", image,
                 "/game/Redguard/maps", "-iname", "*.tsg", "-delete", check=True)
         command("docker", "run", "-d", "--rm", "--name", name, "--cap-add", "SYS_PTRACE",
-                "-v", f"{run}:/game", "-v", f"{magic}/gog:/gog:ro", image, check=True)
-        install_original_reader(name, command=command, magic=magic)
+                "-v", f"{run}:/game", "-v", f"{state_root}/gog:/gog:ro", image, check=True)
+        install_original_reader(name, command=command, state_root=state_root)
     except Exception:
         command("docker", "rm", "-f", name, check=False)
         raise
@@ -139,14 +140,14 @@ class Original:
         image = subprocess.check_output(
             [str(ROOT / "dev/scripts/ensure-retro-runtime.sh")], text=True).strip()
         self.name = f"retro-{name}"
-        self.run = MAGIC / f"retro-run-{name}"
+        self.run = DEV_DIR / f"retro-run-{name}"
         self.run_lock = ExitStack()
         self.run_lock.enter_context(exclusive_lock(self.run.with_suffix(".lock")))
-        reader = MAGIC / "tools/original-state.py"
+        reader = DEV_DIR / "tools/original-state.py"
         if not reader.exists():
             sys.exit(f"{reader} is missing; restore the local original-game tooling bundle")
         if not self.run.exists():
-            shutil.copytree(MAGIC / "retro-run", self.run, symlinks=True,
+            shutil.copytree(DEV_DIR / "retro-run", self.run, symlinks=True,
                             ignore=shutil.ignore_patterns("*.png", "*.wav"))
         maps = self.run / "Redguard/maps"
         if maps.is_symlink() or not maps.resolve().is_relative_to(self.run.resolve()):
@@ -686,7 +687,7 @@ def main():
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.retail_slot:
-        pristine = MAGIC / "retro-pristine/SYSTEM.INI"
+        pristine = DEV_DIR / "retro-pristine/SYSTEM.INI"
         game = Original(args.name, args.world, args.marker,
                         stage=lambda run: stage_retail_save(run, pristine, args.retail_slot))
         try:

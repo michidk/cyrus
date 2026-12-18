@@ -1,24 +1,24 @@
 # WORKFLOW — how the maintainer's agents work
 
 This is the maintainer's own setup: direct commits, issue ownership, the
-untracked `magic/` working memory and how agents hand work to each other.
+local research storage and how agents hand work to each other.
 Outside contributors do not need it; `CONTRIBUTING.md` is their path. Rules
 that bind everyone are in `AGENTS.md`.
 
 ## Glossary
 
 - **install** — the player's own GOG Redguard, linked as `redguard`. Read-only.
-- **magic/** — untracked working memory: installer, extracted game, reference
+- **local research storage** — untracked working memory: installer, extracted game, reference
   clones, research, journals, task artifacts. Its `README.md` and
   `METHODOLOGY.md` are local and describe the research side.
-- **artifact** — one folder per task under `magic/artifacts/`. Knowledge that
+- **artifact** — one folder per task under `${CYRUS_DEV_DIR}/artifacts/`. Knowledge that
   is not in an archived artifact, a GitHub issue or the tracked docs does not exist for
   the next agent; chat history is not memory.
 - **slice** — one piece of work by one agent in one sitting.
 - **evidence** — something the next agent can rerun: a test, a command and its
   output, a scene + position + inputs, a screenshot pair. Numbers copied from
   elsewhere are not evidence.
-- **reference** — a clone under `magic/reference/`. A research hint, never
+- **reference** — a clone under `${CYRUS_DEV_DIR}/reference/`. A research hint, never
   proof of what the original does.
 
 ## Starting and landing work
@@ -30,7 +30,7 @@ that bind everyone are in `AGENTS.md`.
   here works for one and not the other.
 - No `cargo` and no sudo (the agent containers): `just toolchain` installs
   rustup, the wasm target, wasm-bindgen and Bevy's Linux libraries under
-  `magic/build-tools/`; every `just` recipe and `gates.sh` pick it up. CI
+  `${CYRUS_DEV_DIR}/build-tools/`; every `just` recipe and `gates.sh` pick it up. CI
   uses the system toolchain and runs the same gates plus a wasm32 check.
   `Release` packages native and browser builds only for version tags;
   see `SETUP.md` for triggers, platforms, and package contents.
@@ -84,7 +84,7 @@ that bind everyone are in `AGENTS.md`.
 - Publish established format and engine facts in redguard-preservation. Keep
   internal research, detailed comparison records and historical checkpoints in
   the private research archive, with source paths and hashes. Keep archive identity
-  and links private; summarize evidence directly in the issue. Local `magic/` artifacts remain working copies and must be archived
+  and links private; summarize evidence directly in the issue. Local research artifacts remain working copies and must be archived
   before handoff. Batch both: publish and archive once per issue or handoff,
   not after every change.
 - One worktree per agent. Several agents in one checkout leave each other's
@@ -96,7 +96,7 @@ that bind everyone are in `AGENTS.md`.
 ## Artifacts
 
 ```
-magic/artifacts/2026-10-10-water/
+${CYRUS_DEV_DIR}/artifacts/2026-10-10-water/
   README.md                     # status header, see below
   1-surface-palette-FINAL.md
   2-wave-timing-PART.md
@@ -115,7 +115,7 @@ Each slice is one file `<N>-<name>-<SUFFIX>`. The suffix says whose move it is:
 When unsure, choose the suffix that keeps responsibility with you. Past slices
 are never edited or renamed; a correction is a new `N+1` slice. Only the
 artifact `README.md` and living docs change. Logs, probes and JSON dumps go in
-the artifact, not loose in `magic/`.
+the artifact, not loose in local research storage.
 
 Research documentation and decompiler output also require a durable copy in
 the private research archive. Before handing over a research task, archive its new or updated
@@ -166,12 +166,12 @@ passing it means the forbidden shapes are absent, not that the change is clean.
 Use the installed `ghidra-cli` skill for original-executable research. It covers
 function inspection, cross-references, disassembly and decompilation through the
 shared Ghidra bridge. Keep project setup and binary identities in the local
-`magic/METHODOLOGY.md`; keep raw output under the task's `magic/artifacts/` folder
+`${CYRUS_DEV_DIR}/METHODOLOGY.md`; keep raw output under the task's `${CYRUS_DEV_DIR}/artifacts/` folder
 and archive it privately before handoff. Publish durable engine facts in
 redguard-preservation before implementing them here. Do not restart or mutate a
 shared analysis project merely to inspect it.
 
-`just reference` fetches the reference clones into `magic/reference/` (run it
+`just reference` fetches the reference clones into `${CYRUS_DEV_DIR}/reference/` (run it
 again to update).
 
 - `redguard-preservation` — `docs/formats`, `docs/engine`, `docs/config` and

@@ -3,7 +3,7 @@
 
 A dump is JSON with hex strings `rec` (the actor record) and `attrs` (its attribute bytes), as
 written by the ignored in-container dumper. The dumper holds executable addresses and stays in
-`$CYRUS_MAGIC/helpers`; this tool only compares bytes. Use it to find which byte a console command or a
+`$CYRUS_DEV_DIR/helpers`; this tool only compares bytes. Use it to find which byte a console command or a
 scripted step changes (for example the hidden state after `item add,79`).
 
     original-record-diff.py before.json after.json [--ignore 0xcb-0xd6,0x124-0x127]

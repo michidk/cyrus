@@ -215,7 +215,7 @@ def prepare_mountpoints(source, records=b'', empty_files=()):
     verify_source(source, records, generated)
     for name in media_files - tracked - set(empty_files):
         (source / name).unlink(missing_ok=True)
-    for mountpoint in ['redguard', 'target', 'magic', 'game-config']:
+    for mountpoint in ['redguard', 'target', 'developer-state', 'game-config']:
         (source / mountpoint).mkdir(exist_ok=True)
 
 
@@ -470,14 +470,14 @@ def main():
                     destination.parent.mkdir(parents=True, exist_ok=True); os.link(cached, destination)
                 runs = root / 'runs'; runs.mkdir(exist_ok=True)
                 context = Path(tempfile.mkdtemp(prefix=test['sha256'][:12] + '-', dir=runs))
-                for name in ['config', 'magic', 'tmp']: (context / name).mkdir()
+                for name in ['config', 'developer-state', 'tmp']: (context / name).mkdir()
                 base = ['docker', 'run', '--rm', '--network', 'none', '--user', f'{os.getuid()}:{os.getgid()}',
                         '-v', f'{source}:{workspace}:ro', '-v', f'{fresh}:{target}:ro',
                         '-v', f'{selected_saves}:/original-saves:ro',
-                        '-v', f'{context}/config:{workspace}/game-config', '-v', f'{context}/magic:{workspace}/magic',
+                        '-v', f'{context}/config:{workspace}/game-config', '-v', f'{context}/developer-state:{workspace}/developer-state',
                         '-v', f'{context}/tmp:/test-tmp', '-w', f'{workspace}/{paths[test["package"]]}',
                         '-e', f'REDGUARD_DIR={workspace}/redguard', '-e', f'CYRUS_CONFIG_DIR={workspace}/game-config',
-                        '-e', 'TMPDIR=/test-tmp', '-e', 'RUST_MIN_STACK=8388608',
+                        '-e', f'CYRUS_DEV_DIR={workspace}/developer-state', '-e', 'TMPDIR=/test-tmp', '-e', 'RUST_MIN_STACK=8388608',
                         '-e', 'CYRUS_ORIGINAL_SAVE=/original-saves/SAVEGAME.000',
                         '-e', 'REDGUARD_ORIGINAL_SAVE_DIR=/original-saves',
                         '-e', 'LD_LIBRARY_PATH=' + ':'.join(sorted({str(PurePosixPath(target) / PurePosixPath(e['path']).parent) for e in entries if e['role'] == 'runtime'}))]

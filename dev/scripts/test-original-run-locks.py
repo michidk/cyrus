@@ -31,7 +31,7 @@ class OriginalRunLocks(unittest.TestCase):
         docker.write_text('''#!/usr/bin/env python3
 import fcntl, json, os, sys
 from pathlib import Path
-root = Path(os.environ['CYRUS_MAGIC'])
+root = Path(os.environ['CYRUS_DEV_DIR'])
 with (root / 'retro-run.lock').open('a') as lock:
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -48,7 +48,7 @@ sys.exit(0 if sys.argv[1] == 'rm' else 3)
     def invoke(self, root, script, *extra):
         args = ['--world', '7', '--seconds', '0'] if script == 'original-idle.py' else ['--limit', '0']
         return subprocess.run([sys.executable, str(SCRIPTS / script), *args, *extra],
-            env=dict(os.environ, CYRUS_MAGIC=str(root), PATH=f'{root}:{os.environ["PATH"]}'),
+            env=dict(os.environ, CYRUS_DEV_DIR=str(root), PATH=f'{root}:{os.environ["PATH"]}'),
             capture_output=True, text=True, timeout=10, check=False)
 
     def test_contended_run_rejects_before_mutating_ini_or_calling_docker(self):

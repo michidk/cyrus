@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Side-by-side capture: one screenshot from cyrus (control port) and one from the
-# original in the retro container (screen grab), both into magic/captures/legacy/.
+# original in the retro container (screen grab), both into local developer capture storage.
 # Usage: compare.sh <label>   Both games must already be running (just run-native / just retro).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source dev/scripts/dev-paths.sh
 label=${1:?usage: compare.sh <label>}
 [[ "$label" =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'invalid capture label' >&2; exit 2; }
-out=magic/captures/legacy
+out="$CYRUS_DEV_DIR/captures/legacy"
 for file in "$out/$label-cyrus.png" "$out/$label-original.png"; do
     [ ! -e "$file" ] || { echo "capture already exists: $file" >&2; exit 2; }
 done
