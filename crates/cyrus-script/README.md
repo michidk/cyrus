@@ -209,7 +209,8 @@ with every slot's invocation words. No call runs and no timer advances during
 staging. `NativeTasks::from_original` constructs supported descriptor-only native tasks
 without issuing or polling their callbacks and rejects the entire candidate for
 a handler requiring additional native-state binding. It covers waits, direct
-and routed point commands, timed marker/location moves and animation requests.
+and routed point commands, timed marker/location moves, animation requests and
+group and user synchronization (load rebuilds the channels, so the task posts again).
 `ActorNavigation::from_original` binds the published saved map identity and keeps
 all node history. Full load clears reservations separately; the first navigation
 validation keeps valid held indices without reclaiming their nodes. Native

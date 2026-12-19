@@ -126,6 +126,10 @@ impl NativeTasks {
                 Native::MoveToLocation => Task::Location,
                 Native::MoveToMarker => Task::Marker,
                 Native::PlayAnimation => Task::AnimationRequest,
+                // World load rebuilds group and user channels with zero posts and cleared releases;
+                // the save holds no channel tables, so the task posts again when next invoked.
+                Native::SyncWithGroup => Task::GroupSync,
+                Native::SyncWithUser => Task::UserSync,
                 Native::PushAnimation | Native::PushControlAnimation => {
                     let &[started, second, third, fourth] = retained.with_context(|| {
                         format!(
