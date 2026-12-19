@@ -122,7 +122,7 @@ fn standalone_role_initialization_owns_combat_and_rejects_repeated_or_failed_ent
 #[test]
 fn ordinary_weapon_default_uses_shared_inventory_readiness() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{OrdinaryInputs, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptHud, ScriptInputs};
     for (ready, expected) in [(false, 1), (true, 8)] {
         let mut source = scripts(vec![Operation::End { target: 0 }]);
         for placement in &mut source.instances {
@@ -159,8 +159,7 @@ fn ordinary_weapon_default_uses_shared_inventory_readiness() {
                 OrdinaryInputs {
                     scripts: ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     scene: None,
@@ -187,7 +186,7 @@ fn ordinary_weapon_default_uses_shared_inventory_readiness() {
 #[test]
 fn routed_check_player_weapon_validates_the_selected_players_item_not_the_receivers() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     // (animation bound, shell execution, item is a weapon, count, assigned item, expected item)
     for (bound, shell, weapon, count, assigned, expected) in [
         (true, false, true, 1, 1, 1),
@@ -250,8 +249,7 @@ fn routed_check_player_weapon_validates_the_selected_players_item_not_the_receiv
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(shell),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut record),
@@ -280,7 +278,7 @@ fn routed_check_player_weapon_validates_the_selected_players_item_not_the_receiv
 #[test]
 fn routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attribute() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for (name, attribute, group, hud_ready, shell, expected) in [
         (Native::IsHoldingWeapon, 1, None, false, None, 1),
         (Native::IsHoldingWeapon, 0, Some(1), true, Some(false), 0),
@@ -362,8 +360,7 @@ fn routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attri
                 ScriptInputs {
                     hud: hud_ready.then_some(&hud),
                     shell_execution: shell,
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -388,7 +385,7 @@ fn routed_weapon_queries_use_receiver_animation_and_preserve_early_holding_attri
 #[test]
 fn routed_is_carrying_weapon_checks_the_selected_item_type_not_its_quantity() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     // (holding attribute, selected item byte, item defined as weapon, count, animation bound,
     // shell execution, expected result)
     for (holding, selected, weapon, count, bound, shell, expected) in [
@@ -453,8 +450,7 @@ fn routed_is_carrying_weapon_checks_the_selected_item_type_not_its_quantity() {
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(shell),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -526,7 +522,7 @@ fn is_carrying_weapon_without_the_item_owner_reports_a_contextual_error() {
 
 #[test]
 fn fighting_query_rejects_unprepared_ordinary_traversal() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut data = scripts(vec![
         Operation::Assign {
             destination: Place::Flag { index: 0 },
@@ -582,8 +578,7 @@ fn fighting_query_rejects_unprepared_ordinary_traversal() {
             world.id(0).unwrap(),
             BODY,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

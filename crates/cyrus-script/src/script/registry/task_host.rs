@@ -176,20 +176,19 @@ impl GameHost<'_, '_, '_, '_> {
             .placement()
             .map(|placement| placement.map_position.map(|value| value as i32))
             .unwrap_or_default();
-        let mut animation =
-            actor
-                .animation
-                .as_mut()
-                .zip(self.inputs.nominal_ticks)
-                .map(|(animation, ticks)| tasks::AnimationCall {
-                    animation: &mut animation.playback,
-                    ticks,
-                    frame: &mut animation.frame,
-                    sounds: Some(&mut emit),
-                });
+        let mut animation = actor
+            .animation
+            .as_mut()
+            .zip(self.inputs.clock.nominal_ticks)
+            .map(|(animation, ticks)| tasks::AnimationCall {
+                animation: &mut animation.playback,
+                ticks,
+                frame: &mut animation.frame,
+                sounds: Some(&mut emit),
+            });
         let player_animation = player_actor
             .and_then(|player| player.animation.as_mut())
-            .zip(self.inputs.nominal_ticks)
+            .zip(self.inputs.clock.nominal_ticks)
             .map(|(animation, ticks)| tasks::AnimationCall {
                 animation: &mut animation.playback,
                 ticks,
@@ -198,6 +197,7 @@ impl GameHost<'_, '_, '_, '_> {
             });
         let player_position = self
             .inputs
+            .player
             .player_query
             .as_ref()
             .and_then(|query| query.player.as_ref())
@@ -207,7 +207,12 @@ impl GameHost<'_, '_, '_, '_> {
             .spatial
             .as_mut()
             .and_then(|spatial| spatial.actor_mut(self.index).ok())
-            .zip(self.inputs.frame_scale.zip(self.inputs.nominal_ticks))
+            .zip(
+                self.inputs
+                    .clock
+                    .frame_scale
+                    .zip(self.inputs.clock.nominal_ticks),
+            )
             .map(
                 |(spatial, (frame_scale, nominal_ticks))| tasks::SpatialCall {
                     matrix: spatial.local.matrix,
@@ -223,7 +228,7 @@ impl GameHost<'_, '_, '_, '_> {
                     frame_scale,
                     turn: self.registry.globals.turn.delta(frame_scale),
                     nominal_ticks,
-                    tick: self.inputs.combat_clock_sample,
+                    tick: self.inputs.clock.combat_clock_sample,
                 },
             );
         let menu_input = menu_input(&self.inputs, self.registry.globals.dialogue.as_ref());
@@ -239,7 +244,7 @@ impl GameHost<'_, '_, '_, '_> {
                 function,
                 arguments,
                 &mut self.registry.globals.native_command,
-                self.inputs.nominal_ticks,
+                self.inputs.clock.nominal_ticks,
                 self.random.as_deref_mut(),
             )
         };
@@ -300,11 +305,15 @@ impl GameHost<'_, '_, '_, '_> {
             point: None,
             gxa_overlay: Some(&mut self.registry.gxa_overlay),
             alignment_flag,
-            gxa_animation: self.inputs.nominal_ticks.map(|ticks| tasks::GxaAnimation {
-                resource: &mut gxa_words.0,
-                progress: &mut gxa_words.1,
-                ticks,
-            }),
+            gxa_animation: self
+                .inputs
+                .clock
+                .nominal_ticks
+                .map(|ticks| tasks::GxaAnimation {
+                    resource: &mut gxa_words.0,
+                    progress: &mut gxa_words.1,
+                    ticks,
+                }),
         };
         let result = dispatch(
             &mut actor.tasks,

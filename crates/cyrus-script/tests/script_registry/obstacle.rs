@@ -109,7 +109,7 @@ pub(super) fn ordinary_forward_wall_model() -> cyrus_assets::collision::Collisio
 fn ordinary_forward_obstacle_uses_effective_motion_and_preserves_y_and_model_pose() {
     use cyrus_assets::collision::{CollisionScene, StaticPlacement};
     use cyrus_collision::collision_world::StaticCollision;
-    use cyrus_script::script::{OrdinaryObstacleQuery, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{OrdinaryObstacleQuery, ScriptClock, ScriptInputs, ScriptStage};
     for (offset, respond, expected_hit, expected_x, wrapper, linked) in [
         (0, false, true, 264704, false, false),
         (0, true, true, 143872, false, false),
@@ -144,8 +144,7 @@ fn ordinary_forward_obstacle_uses_effective_motion_and_preserves_y_and_model_pos
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -384,7 +383,7 @@ fn ordinary_overlap_stage_repeats_obstacle_wrapper_after_weighted_static_separat
     use cyrus_assets::collision::StaticPlacement;
     use cyrus_collision::collision_world::StaticCollision;
     use cyrus_script::script::{
-        ObstacleEnvironment, OrdinaryObstacleQuery, ScriptInputs, ScriptStage,
+        ObstacleEnvironment, OrdinaryObstacleQuery, ScriptClock, ScriptInputs, ScriptStage,
     };
     let (mut world, data) = overlap_response_fixture(128, 0, 512);
     let id = world.id(0).unwrap();
@@ -394,8 +393,7 @@ fn ordinary_overlap_stage_repeats_obstacle_wrapper_after_weighted_static_separat
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,

@@ -40,8 +40,7 @@ fn assert_first_native_update(app: &mut App, scripts: &Scripts) -> Result<()> {
         world.id(waiting)?,
         ScriptStage::Tasks,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         Some(&mut |_, _| Ok(())),

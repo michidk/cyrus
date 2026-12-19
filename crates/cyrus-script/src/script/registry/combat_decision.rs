@@ -1,5 +1,5 @@
 //! Ordinary combat composes live services in the original decision order.
-use super::{ScriptActorId, ScriptInputs, ScriptWorld};
+use super::{ScriptActorId, ScriptClock, ScriptInputs, ScriptWorld};
 use anyhow::{Context, Result};
 use cyrus_assets::script::TauntType;
 
@@ -11,6 +11,7 @@ impl ScriptWorld {
         random: Option<&cyrus_game::random::EngineRandom>,
     ) -> Result<ScriptInputs<'a>> {
         let Some(clock) = inputs
+            .clock
             .decision_clock
             .filter(|_| self.selected_player_index() != Some(id.index))
         else {
@@ -26,8 +27,11 @@ impl ScriptWorld {
             None,
         );
         Ok(ScriptInputs {
-            combat_clock_sample: Some(sample),
-            decision_clock: None,
+            clock: ScriptClock {
+                combat_clock_sample: Some(sample),
+                decision_clock: None,
+                ..inputs.clock
+            },
             ..inputs
         })
     }
@@ -46,9 +50,10 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
     ) -> Result<()> {
         let result = (|| -> Result<()> {
-            let clock = match inputs.decision_clock {
+            let clock = match inputs.clock.decision_clock {
                 Some(clock) => clock.sample(id)?,
                 None => inputs
+                    .clock
                     .combat_clock_sample
                     .context("combat BIOS-clock sample unavailable")?,
             } as i32;
@@ -102,9 +107,11 @@ impl ScriptWorld {
                         holding_weapon,
                         combat_active,
                         frame_scale: inputs
+                            .clock
                             .frame_scale
                             .context("combat frame scale unavailable")?,
                         ticks: inputs
+                            .clock
                             .nominal_ticks
                             .context("combat nominal ticks unavailable")?,
                     },

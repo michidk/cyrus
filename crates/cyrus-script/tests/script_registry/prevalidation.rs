@@ -82,8 +82,8 @@ fn ordinary_ground_prevalidation_preserves_slope_direction_and_animation_exclusi
 #[test]
 fn ordinary_ground_prevalidation_queries_retained_support_and_restores_local_motion() {
     use cyrus_script::script::{
-        ObstacleEnvironment, OrdinaryGroundPrevalidation, OrdinaryGroundQuery, ScriptInputs,
-        ScriptStage,
+        ObstacleEnvironment, OrdinaryGroundPrevalidation, OrdinaryGroundQuery, ScriptClock,
+        ScriptInputs, ScriptStage,
     };
     let mut scripts = cache();
     scripts.actors.get_mut("LOGIC").unwrap().attributes[Attribute::Collide] = 2;
@@ -166,8 +166,7 @@ fn ordinary_ground_prevalidation_queries_retained_support_and_restores_local_mot
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -391,8 +390,7 @@ fn ground_prevalidation_retains_shared_results_after_destination_and_receiver_ch
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     scene: Some(&scene),

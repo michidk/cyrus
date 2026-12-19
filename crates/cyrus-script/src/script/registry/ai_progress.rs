@@ -69,7 +69,10 @@ impl ScriptWorld {
         if speed == 0 {
             return Ok(1);
         }
-        let scale = inputs.frame_scale.context("MovePos requires frame_scale")?;
+        let scale = inputs
+            .clock
+            .frame_scale
+            .context("MovePos requires frame_scale")?;
         let threshold = speed
             .wrapping_mul(2)
             .wrapping_sub(1)

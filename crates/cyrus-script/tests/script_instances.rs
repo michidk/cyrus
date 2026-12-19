@@ -408,8 +408,7 @@ fn installed_caverns_fish_starts_rotation_multitask_and_retains_concurrent_movem
         .unwrap();
     let id = world.id(index).unwrap();
     let inputs = cyrus_script::script::ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: cyrus_script::script::ScriptClock::nominal(1),
         ..Default::default()
     };
     for (stage, expected) in [
@@ -585,8 +584,8 @@ fn installed_palace_nested_family_reconstructs_authored_poses() {
 fn installed_palace_lever_shares_player_tasks_waits_sound_and_rotation() {
     use cyrus_assets::{animation::Animations, hud::HudAsset, script::Scripts};
     use cyrus_script::script::{
-        ActivationActor, ActivationInputs, PlayerQuery, QueryInputs, ScriptInputs, ScriptSound,
-        ScriptStage,
+        ActivationActor, ActivationInputs, PlayerInputs, PlayerQuery, QueryInputs, ScriptClock,
+        ScriptInputs, ScriptSound, ScriptStage,
     };
     use cyrus_soup::Thread;
     use std::collections::BTreeMap;
@@ -666,9 +665,11 @@ fn installed_palace_lever_shares_player_tasks_waits_sound_and_rotation() {
     for _ in 0..64 {
         let inputs = ScriptInputs {
             activation: Some(&activation),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
-            player_query: Some(query),
+            clock: ScriptClock::nominal(1),
+            player: PlayerInputs {
+                player_query: Some(query),
+                ..Default::default()
+            },
             ..Default::default()
         };
         for (id, stage) in [
@@ -741,7 +742,7 @@ fn installed_palace_lever_shares_player_tasks_waits_sound_and_rotation() {
 
 #[test]
 fn installed_island_mechanism_moves_its_master_and_refreshes_attached_poses() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     use cyrus_soup::Thread;
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../redguard");
     if !root.join("RGFX.EXE").exists() {
@@ -789,8 +790,7 @@ fn installed_island_mechanism_moves_its_master_and_refreshes_attached_poses() {
     let initial = world.spatial(id).unwrap().local.position;
     let child_before = world.spatial(child).unwrap().effective.unwrap().position;
     let inputs = ScriptInputs {
-        frame_scale: Some(256),
-        nominal_ticks: Some(1),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut sounds = Vec::new();
@@ -840,7 +840,7 @@ fn installed_island_mechanism_moves_its_master_and_refreshes_attached_poses() {
 
 #[test]
 fn installed_hideout_explicit_hook_reports_its_out_of_range_marker() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../redguard");
     if !root.join("RGFX.EXE").exists() {
         eprintln!("skipped: no install (SOUP node marker hook)");
@@ -897,8 +897,7 @@ fn installed_hideout_explicit_hook_reports_its_out_of_range_marker() {
             id,
             ScriptStage::OrdinaryHook,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -1037,7 +1036,7 @@ fn installed_palace_actor_is_selected_at_its_authored_world_position() {
 #[test]
 fn installed_viledog_wander_hook_consumes_random_without_walk_maps() {
     use cyrus_game::random::EngineRandom;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../redguard");
     if !root.join("RGFX.EXE").exists() {
         eprintln!("skipped: no install (SOUP Wander hook)");
@@ -1073,8 +1072,7 @@ fn installed_viledog_wander_hook_consumes_random_without_walk_maps() {
             id,
             ScriptStage::NativeHook,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -1194,7 +1192,9 @@ fn installed_player_stand_query_advances_nonstanding_receiver() {
 
 #[test]
 fn installed_player_arc_receiver_advances_with_distant_player() {
-    use cyrus_script::script::{PlayerQuery, QueryInputs, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        PlayerInputs, PlayerQuery, QueryInputs, ScriptClock, ScriptInputs, ScriptStage,
+    };
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../redguard");
     if !root.join("RGFX.EXE").exists() {
         eprintln!("skipped: no install (SOUP PlayerArc receiver)");
@@ -1219,17 +1219,19 @@ fn installed_player_arc_receiver_advances_with_distant_player() {
             id,
             ScriptStage::Body(cyrus_soup::Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
-                player_query: Some(QueryInputs {
-                    player: Some(PlayerQuery {
-                        position: [origin[0], origin[1], origin[2].wrapping_sub(10_000_000)],
-                        heading: 777,
+                clock: ScriptClock::nominal(1),
+                player: PlayerInputs {
+                    player_query: Some(QueryInputs {
+                        player: Some(PlayerQuery {
+                            position: [origin[0], origin[1], origin[2].wrapping_sub(10_000_000)],
+                            heading: 777,
+                        }),
+                        linked_position: None,
+                        distance_override: Some(false),
+                        fallback_position: None,
                     }),
-                    linked_position: None,
-                    distance_override: Some(false),
-                    fallback_position: None,
-                }),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -1282,8 +1284,7 @@ fn installed_shrines_read_player_heading_before_nonstanding_branch() {
                 id,
                 cyrus_script::script::ScriptStage::Body(cyrus_soup::Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

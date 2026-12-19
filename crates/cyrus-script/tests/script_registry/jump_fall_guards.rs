@@ -94,7 +94,7 @@ fn the_selected_players_ordinary_jump_entry_names_the_missing_edge_inputs() {
 
 #[test]
 fn script_jump_admission_blocks_only_the_four_listed_groups() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The original's group block tests a range whose bounds cannot both hold, so only the listed
     // groups refuse (preservation: Script Jump admission); the fall and fight groups in between
     // admit the jump like any other group.
@@ -117,8 +117,7 @@ fn script_jump_admission_blocks_only_the_four_listed_groups() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,

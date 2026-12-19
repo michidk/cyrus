@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn object_axis_task_moves_in_receiver_orientation_and_does_not_snap_at_target() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (axis, angles, delta, expected) in [
         (0, [0, 0, 0], 512, [256, 0, 0]),
         (1, [0, 0, 0], -512, [0, -256, 0]),
@@ -45,8 +45,7 @@ fn object_axis_task_moves_in_receiver_orientation_and_does_not_snap_at_target() 
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -66,8 +65,7 @@ fn object_axis_task_moves_in_receiver_orientation_and_does_not_snap_at_target() 
                 id,
                 ScriptStage::Tasks,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -456,7 +454,8 @@ fn directional_early_results_precede_geometry_and_preserve_status_bytes() {
 #[test]
 fn native_walk_forward_uses_live_body_admission_on_call_and_poll() {
     use cyrus_script::script::{
-        LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, ScriptInputs, ScriptStage,
+        LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, SampledLocomotion,
+        ScriptClock, ScriptInputs, ScriptStage,
     };
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
@@ -510,10 +509,12 @@ fn native_walk_forward_uses_live_body_admission_on_call_and_poll() {
                 id,
                 stage,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     locomotion_geometry: Some(LocomotionGeometry {
                         ground: OrdinaryGroundQuery {
                             scene: &scene,
@@ -606,7 +607,7 @@ pub(super) fn movement_fixture(
     edit_saved: impl FnOnce(&mut serde_json::Value),
 ) -> (ScriptWorld, Scripts, cyrus_assets::animation::Animations) {
     use cyrus_script::script::{
-        ScriptInputs, ScriptStage, WorldRestoreContext, WorldSnapshotSources,
+        ScriptClock, ScriptInputs, ScriptStage, WorldRestoreContext, WorldSnapshotSources,
     };
     let mut scripts = cache();
     scripts.updates.animation_system = animation_system;
@@ -651,8 +652,7 @@ pub(super) fn movement_fixture(
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -901,7 +901,9 @@ fn forward_amount_halves_deep_water_before_the_shared_startup_ramp() {
 
 #[test]
 fn synchronous_forward_resamples_the_counter_mutated_by_the_amount_query() {
-    use cyrus_script::script::{OrdinaryMovement, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryMovement, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    };
     let mut world = forward_amount_world(18, false, true, |_| {});
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
@@ -921,11 +923,13 @@ fn synchronous_forward_resamples_the_counter_mutated_by_the_amount_query() {
                     1,
                     0,
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        forward_step_clear: Some(true),
+                        sampled_locomotion: SampledLocomotion {
+                            forward_step_clear: Some(true),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut |_, _| Ok(())
@@ -945,7 +949,9 @@ fn synchronous_forward_resamples_the_counter_mutated_by_the_amount_query() {
 
 #[test]
 fn synchronous_movement_retains_duration_and_animation_wait_results_without_tasks() {
-    use cyrus_script::script::{OrdinaryMovement, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryMovement, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (group, enabled, duration, elapsed, expected, position, counter) in [
         (18, true, 4, 0, 1, [0, 0, 512], 0x10),
         (18, true, 4, 3, 0, [0, 0, 512], 0x10),
@@ -964,11 +970,13 @@ fn synchronous_movement_retains_duration_and_animation_wait_results_without_task
                     duration,
                     elapsed,
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        forward_step_clear: Some(true),
+                        sampled_locomotion: SampledLocomotion {
+                            forward_step_clear: Some(true),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut |_, _| Ok(())
@@ -987,7 +995,9 @@ fn synchronous_movement_retains_duration_and_animation_wait_results_without_task
 
 #[test]
 fn synchronous_backward_and_combat_strafes_use_existing_real_movement() {
-    use cyrus_script::script::{CombatControlState, OrdinaryMovement, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        CombatControlState, OrdinaryMovement, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (movement, group, position, direction, counter, called) in [
         (
             OrdinaryMovement::Backward,
@@ -1033,8 +1043,7 @@ fn synchronous_backward_and_combat_strafes_use_existing_real_movement() {
                     1,
                     0,
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         hud: Some(&hud),
                         shell_execution: Some(false),
                         ..Default::default()
@@ -1060,8 +1069,8 @@ fn synchronous_backward_and_combat_strafes_use_existing_real_movement() {
 #[test]
 fn synchronous_walk_forward_uses_live_body_refusal_without_creating_a_task() {
     use cyrus_script::script::{
-        LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, OrdinaryMovement, ScriptHud,
-        ScriptInputs,
+        LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, OrdinaryMovement,
+        SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
     };
     let (mut world, data, models) = static_model_fixture_at(cache(), Some(20.0), [10, 20, 30]);
     let id = world.id(0).unwrap();
@@ -1083,11 +1092,13 @@ fn synchronous_walk_forward_uses_live_body_refusal_without_creating_a_task() {
                 1,
                 0,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     locomotion_geometry: Some(LocomotionGeometry {
                         ground: OrdinaryGroundQuery {
                             scene: &scene,
@@ -1125,7 +1136,7 @@ fn synchronous_walk_forward_uses_live_body_refusal_without_creating_a_task() {
 
 #[test]
 fn synchronous_movement_rejects_unknown_timing_before_receiver_writes() {
-    use cyrus_script::script::{OrdinaryMovement, ScriptInputs};
+    use cyrus_script::script::{OrdinaryMovement, ScriptClock, ScriptInputs};
     for (scale, ticks) in [(None, Some(1)), (Some(256), None)] {
         let mut world = forward_amount_world(18, false, true, |_| {});
         let id = world.id(0).unwrap();
@@ -1137,8 +1148,11 @@ fn synchronous_movement_rejects_unknown_timing_before_receiver_writes() {
                 1,
                 0,
                 ScriptInputs {
-                    frame_scale: scale,
-                    nominal_ticks: ticks,
+                    clock: ScriptClock {
+                        frame_scale: scale,
+                        nominal_ticks: ticks,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut |_, _| panic!("invalid timing reached sounds"),
@@ -1159,14 +1173,13 @@ fn synchronous_movement_rejects_unknown_timing_before_receiver_writes() {
 
 #[test]
 fn forward_continuation_walks_on_once_per_update_without_requesting_a_group() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, _scripts, _data) = spacing_fixture(|_| {});
     world.ordinary_actors([0, 0]).unwrap();
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
     let inputs = || ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         hud: Some(&hud),
         shell_execution: Some(false),
         ..Default::default()
@@ -1202,7 +1215,7 @@ fn forward_continuation_walks_on_once_per_update_without_requesting_a_group() {
 
 #[test]
 fn backward_continuation_sets_its_own_called_flag() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     {
         let (group, flag, direction) = (93, 8, MotionDirection::BACKWARD);
         let (mut world, _scripts, _data) = spacing_fixture_group(group, |_| {});
@@ -1214,8 +1227,7 @@ fn backward_continuation_sets_its_own_called_flag() {
             .continue_ordinary_motion(
                 id,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -1239,7 +1251,7 @@ fn backward_continuation_sets_its_own_called_flag() {
 
 #[test]
 fn walk_continuation_steps_and_geometry_steps_wait_for_their_check() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     // (group, moves without collision geometry, motion direction, called flag when it moved);
     // every step here needs the collision geometry for its step check.
     for (group, moves, direction, flag) in [
@@ -1258,8 +1270,7 @@ fn walk_continuation_steps_and_geometry_steps_wait_for_their_check() {
             .continue_ordinary_motion(
                 id,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -1281,7 +1292,7 @@ fn walk_continuation_steps_and_geometry_steps_wait_for_their_check() {
 
 #[test]
 fn a_swimming_continuation_waits_for_its_edge_probe() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, _scripts, _data) = spacing_fixture_group(92, |_| {});
     world.ordinary_actors([0, 0]).unwrap();
     let id = world.id(0).unwrap();
@@ -1292,8 +1303,7 @@ fn a_swimming_continuation_waits_for_its_edge_probe() {
         .continue_ordinary_motion(
             id,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 hud: Some(&hud),
                 shell_execution: Some(false),
                 ..Default::default()

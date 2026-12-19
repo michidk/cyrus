@@ -182,10 +182,12 @@ fn assert_ordinary_slope_animation_switch(state: u32) {
             id,
             cyrus_script::script::ScriptStage::Animation,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
-                animation_system: Some(cheats.animation_system().unwrap()),
-                animation_running: Some(cheats.animation_running().unwrap()),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
+                switches: cyrus_script::script::EngineSwitches {
+                    animation_system: Some(cheats.animation_system().unwrap()),
+                    animation_running: Some(cheats.animation_running().unwrap()),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -313,10 +315,12 @@ fn assert_ordinary_slope_animation_switch(state: u32) {
                 id,
                 cyrus_script::script::ScriptStage::Animation,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
-                    animation_system: Some(cheats.animation_system().unwrap()),
-                    animation_running: Some(cheats.animation_running().unwrap()),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
+                    switches: cyrus_script::script::EngineSwitches {
+                        animation_system: Some(cheats.animation_system().unwrap()),
+                        animation_running: Some(cheats.animation_running().unwrap()),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -343,7 +347,7 @@ fn assert_ordinary_slope_animation_switch(state: u32) {
 
 #[test]
 fn static_slide_termination_applies_hurt_and_continues_without_animation() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for animation_system in [false, true] {
         for distance in [256, 257] {
             let mut scripts = cache();
@@ -379,9 +383,12 @@ fn static_slide_termination_applies_hurt_and_continues_without_animation() {
                         [10, 30],
                         OrdinaryInputs {
                             scripts: ScriptInputs {
-                                nominal_ticks: Some(1),
-                                fine_ticks: Some(1),
-                                frame_scale: Some(256),
+                                clock: ScriptClock {
+                                    nominal_ticks: Some(1),
+                                    fine_ticks: Some(1),
+                                    frame_scale: Some(256),
+                                    ..Default::default()
+                                },
                                 ..Default::default()
                             },
                             scene: Some(&scene),

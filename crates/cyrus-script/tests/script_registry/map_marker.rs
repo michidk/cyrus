@@ -2,7 +2,7 @@ use super::*;
 
 fn marker_world(position: [i32; 3], marker: i32, distance: i32) -> ScriptWorld {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.extend([
         Function {
@@ -81,8 +81,7 @@ fn marker_world(position: [i32; 3], marker: i32, distance: i32) -> ScriptWorld {
         id,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(0),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         },
         None,
@@ -176,7 +175,7 @@ fn marker_preparation_rejects_malformed_or_mismatched_data_before_installing_sta
 #[test]
 fn routed_node_marker_query_reads_the_receivers_local_attached_position() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
         name: Native::AtNodeMarker,
@@ -251,8 +250,7 @@ fn routed_node_marker_query_reads_the_receivers_local_attached_position() {
             parent,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,

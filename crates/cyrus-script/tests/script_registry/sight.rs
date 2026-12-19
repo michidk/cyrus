@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn visibility_calls_return_zero_without_disabling_the_receivers_script() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (function, hidden) in [
         (Native::HideMe, true),
         (Native::ShowMe, false),
@@ -19,7 +19,10 @@ fn visibility_calls_return_zero_without_disabling_the_receivers_script() {
                     id,
                     ScriptStage::OrdinaryMain,
                     ScriptInputs {
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,

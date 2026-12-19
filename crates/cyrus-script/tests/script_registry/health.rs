@@ -127,7 +127,10 @@ fn selected_replenish_health_uses_shared_feedback_without_additive_health_servic
 
 #[test]
 fn selected_native_health_routes_addition_and_retains_early_feedback() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        EngineSwitches, PlayerInputs, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs,
+        ScriptStage,
+    };
     for (function, change, mode, initialized, expected, error) in [
         (Native::AdjustHealth, 7, 0, true, 47, None),
         (Native::AdjustHealth, 300, 0, true, 100, None),
@@ -289,8 +292,7 @@ fn selected_native_health_routes_addition_and_retains_early_feedback() {
                     world.id(if mode == 4 { 0 } else { index }).unwrap(),
                     ScriptStage::Entry,
                     ScriptInputs {
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(0),
                         ..Default::default()
                     },
                     None,
@@ -316,9 +318,11 @@ fn selected_native_health_routes_addition_and_retains_early_feedback() {
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
-                death_suppressed: Some(mode == 8),
+                clock: ScriptClock::nominal(0),
+                switches: EngineSwitches {
+                    death_suppressed: Some(mode == 8),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -421,17 +425,20 @@ fn selected_native_health_routes_addition_and_retains_early_feedback() {
                         fine_ticks: 0,
                     },
                     ScriptInputs {
-                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                            held: &cyrus_script::player::input::PlayerInput {
-                                forward: true,
-                                ..Default::default()
-                            },
-                            walk_mode: true,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        player: PlayerInputs {
+                            player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                                held: &cyrus_script::player::input::PlayerInput {
+                                    forward: true,
+                                    ..Default::default()
+                                },
+                                walk_mode: true,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         hud: (ticks == 0).then_some(&hud),
                         ..Default::default()
                     },
@@ -912,7 +919,9 @@ pub(super) fn replace_health_test_animation(
 
 #[test]
 fn selected_health_reaction_suppression_preserves_random_and_publishes_damage() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage,
+    };
     for group in [73, 74, 117, 118, 132, 133] {
         let (scripts, world, mut data, _) = player_health_fixture();
         let index = world
@@ -935,8 +944,7 @@ fn selected_health_reaction_suppression_preserves_random_and_publishes_damage() 
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -977,7 +985,7 @@ fn selected_health_reaction_suppression_preserves_random_and_publishes_damage() 
 
 #[test]
 fn selected_health_publishes_damage_after_parity_reaction_and_sound() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     for (seed, group) in [(1, 133), (42, 132)] {
         let (scripts, world, mut data, _) = player_health_fixture();
         let index = world
@@ -1008,7 +1016,10 @@ fn selected_health_publishes_damage_after_parity_reaction_and_sound() {
                 -7,
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut random,
@@ -1031,7 +1042,7 @@ fn selected_health_publishes_damage_after_parity_reaction_and_sound() {
 
 #[test]
 fn selected_health_resets_ledge_after_reaction_and_publishes_after_reset_sound() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     for fail_reset_sound in [false, true] {
         let (scripts, world, mut data, _) = player_health_fixture();
         let index = world
@@ -1066,7 +1077,10 @@ fn selected_health_resets_ledge_after_reaction_and_publishes_after_reset_sound()
             -7,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 shell_execution: Some(false),
                 ..Default::default()
             },
@@ -1117,7 +1131,7 @@ fn selected_health_resets_ledge_after_reaction_and_publishes_after_reset_sound()
 
 #[test]
 fn selected_health_ledge_reset_uses_torch_counter_independently_of_weapon_state() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     for torch in [0u8, 1, 100, 255] {
         for weapon_drawn in [false, true] {
             let (scripts, world, mut data, _) = player_health_fixture();
@@ -1151,7 +1165,10 @@ fn selected_health_ledge_reset_uses_torch_counter_independently_of_weapon_state(
                     -7,
                     ScriptInputs {
                         hud: Some(&ScriptHud::default()),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            ..Default::default()
+                        },
                         shell_execution: Some(false),
                         ..Default::default()
                     },
@@ -1198,7 +1215,7 @@ fn selected_health_ledge_reset_uses_torch_counter_independently_of_weapon_state(
 
 #[test]
 fn selected_health_kind_one_reset_clears_support_and_directions_without_shell_or_starter() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     let (scripts, world, mut data, _) = player_health_fixture();
     let index = world
         .actors()
@@ -1221,7 +1238,10 @@ fn selected_health_kind_one_reset_clears_support_and_directions_without_shell_or
             -7,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::from_state(1),
@@ -1242,7 +1262,7 @@ fn selected_health_kind_one_reset_clears_support_and_directions_without_shell_or
 
 #[test]
 fn selected_health_damage_lets_an_attached_player_go_of_its_rope() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     let (scripts, world, mut data, _) = player_health_fixture_with(|scripts| {
         scripts.updates.rope = Some(cyrus_assets::script::RopeSettings {
             jump_add: 64,
@@ -1286,8 +1306,7 @@ fn selected_health_damage_lets_an_attached_player_go_of_its_rope() {
             -7,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::from_state(1),
@@ -1303,7 +1322,7 @@ fn selected_health_damage_lets_an_attached_player_go_of_its_rope() {
 
 #[test]
 fn selected_health_refuses_an_attached_rope_without_rope_state() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs};
     let (field, value, boundary) = (
         "rope_attached",
         serde_json::json!(true),
@@ -1327,7 +1346,10 @@ fn selected_health_refuses_an_attached_rope_without_rope_state() {
             -7,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -1342,7 +1364,7 @@ fn selected_health_refuses_an_attached_rope_without_rope_state() {
 
 #[test]
 fn hurt_taunt_uses_ordered_selection_without_clock_or_target_distance() {
-    use cyrus_script::script::{CombatControlState, ScriptInputs};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptInputs};
     let (mut world, _, _) = movement_fixture(
         18,
         false,
@@ -1371,7 +1393,10 @@ fn hurt_taunt_uses_ordered_selection_without_clock_or_target_distance() {
         .request_hurt_combat_taunt(
             id,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,

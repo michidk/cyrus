@@ -33,6 +33,7 @@ impl GameHost<'_, '_, '_, '_> {
                 shell_execution: self.inputs.shell_execution.unwrap_or(false),
                 ticks: self
                     .inputs
+                    .clock
                     .nominal_ticks
                     .context("Jump needs nominal ticks")?,
             };
@@ -65,12 +66,13 @@ impl GameHost<'_, '_, '_, '_> {
             let timing = ledge_states::LedgeTiming {
                 fine_ticks: if environment.selected_player == Some(id) {
                     self.inputs
+                        .clock
                         .fine_ticks
                         .context("Jump needs fine ticks for selected-player edges")?
                 } else {
                     0
                 },
-                frame_scale: self.inputs.frame_scale,
+                frame_scale: self.inputs.clock.frame_scale,
             };
             let mut missing_sound = |_, _| anyhow::bail!("Jump sound handler unavailable");
             self.registry.begin_script_jump(

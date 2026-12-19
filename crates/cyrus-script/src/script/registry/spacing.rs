@@ -211,9 +211,11 @@ impl ScriptWorld {
                 combat.attacker_selection_state != CombatControlState::COORDINATION_WAITING;
             let active = combat.flags.contains(CombatFlags::STANCE);
             let frame_scale = inputs
+                .clock
                 .frame_scale
                 .context("fight spacing frame_scale unavailable")?;
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("fight spacing nominal_ticks unavailable")?;
             let (selected_player, holding_weapon) = self.spacing_weapon(id, inputs)?;
@@ -503,7 +505,7 @@ impl ScriptWorld {
         let result = (|| -> Result<i32> {
             let index = self.resolve(id)?;
             ensure!(
-                inputs.frame_scale.is_some() && inputs.nominal_ticks.is_some(),
+                inputs.clock.frame_scale.is_some() && inputs.clock.nominal_ticks.is_some(),
                 "ordinary movement requires frame_scale and nominal_ticks"
             );
             if let Some(activation) = inputs.activation {
@@ -792,6 +794,7 @@ impl ScriptWorld {
                 return Ok(());
             }
             let frame_scale = inputs
+                .clock
                 .frame_scale
                 .context("movement continuation frame_scale unavailable")?
                 as i32;

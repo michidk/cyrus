@@ -403,7 +403,9 @@ fn combat_entry_and_weapon_cleanup_preserve_lifecycle_motion_and_selected_effect
 
 #[test]
 fn native_combat_entry_is_synchronous_resultless_and_idempotent_without_taunts() {
-    use cyrus_script::script::{CombatEntryInputs, ScriptInputs, ScriptStage, WeaponInputs};
+    use cyrus_script::script::{
+        CombatEntryInputs, ScriptClock, ScriptInputs, ScriptStage, WeaponInputs,
+    };
     for (expression, derived, selected_receiver) in [
         (false, false, false),
         (true, false, false),
@@ -503,8 +505,11 @@ fn native_combat_entry_is_synchronous_resultless_and_idempotent_without_taunts()
             combat_entry: (!derived).then_some(admission),
             hud: Some(&hud),
             shell_execution: Some(false),
-            nominal_ticks: Some(0),
-            frame_scale: Some(0),
+            clock: ScriptClock {
+                nominal_ticks: Some(0),
+                frame_scale: Some(0),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let result = world.advance(id, ScriptStage::Body(Thread::Main), inputs, None, None, 100);
@@ -569,7 +574,7 @@ fn native_combat_entry_is_synchronous_resultless_and_idempotent_without_taunts()
 #[test]
 fn automatic_combat_ground_dispatch_preserves_pose_without_ordinary_support() {
     use cyrus_script::script::{
-        CombatEntryInputs, OrdinaryInputs, ScriptHud, ScriptInputs, WeaponInputs,
+        CombatEntryInputs, OrdinaryInputs, ScriptClock, ScriptHud, ScriptInputs, WeaponInputs,
     };
     for shell_context in [Some(false), None] {
         let mut scripts = wait_cache(vec![
@@ -659,8 +664,7 @@ fn automatic_combat_ground_dispatch_preserves_pose_without_ordinary_support() {
                 [10, 30],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(0),
                         hud: Some(&hud),
                         shell_execution: shell_context,
                         combat_entry: Some(CombatEntryInputs {
@@ -956,7 +960,7 @@ fn combat_decision_prefix_rebinds_target_and_continues_counter_with_live_sight()
 
 #[test]
 fn ordinary_combat_root_preserves_waiting_branch_after_coordination_promotes_receiver() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (mut world, _, _) = spacing_fixture(|saved| {
         saved["actors"][0]["control"]["death_selector"] = 6.into();
         saved["actors"][0]["attributes"][121] = 1.into();
@@ -978,7 +982,10 @@ fn ordinary_combat_root_preserves_waiting_branch_after_coordination_promotes_rec
             world.id(0).unwrap(),
             world.id(4).unwrap(),
             ScriptInputs {
-                combat_clock_sample: Some(0x8000_0001),
+                clock: ScriptClock {
+                    combat_clock_sample: Some(0x8000_0001),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -1013,7 +1020,10 @@ fn ordinary_combat_root_retains_prefix_writes_before_spacing_service_failure() {
             world.id(0).unwrap(),
             world.id(4).unwrap(),
             cyrus_script::script::ScriptInputs {
-                combat_clock_sample: Some(77),
+                clock: cyrus_script::script::ScriptClock {
+                    combat_clock_sample: Some(77),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,

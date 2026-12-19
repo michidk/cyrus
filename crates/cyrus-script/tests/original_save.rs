@@ -147,7 +147,7 @@ fn assert_slot(
 }
 
 fn assert_saved_idle_playback(game: &SaveGame, world: &mut ScriptWorld) -> Result<()> {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     use rgpre::import::savegame::{SaveAnimationPlayback, parse_save_objects};
     let section = game
         .sections
@@ -187,8 +187,7 @@ fn assert_saved_idle_playback(game: &SaveGame, world: &mut ScriptWorld) -> Resul
             actor,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -813,8 +812,7 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             id,
             cyrus_script::script::ScriptStage::Tasks,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -1141,8 +1139,7 @@ fn retained_logical_session_import_preserves_rejection_and_reaches_first_service
             world.id(waiting)?,
             cyrus_script::script::ScriptStage::Tasks,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),

@@ -207,7 +207,7 @@ pub(super) struct TraceOrdinary(pub(super) u32);
 pub(super) fn trace_app() -> App {
     use cyrus_script::{
         clock::SimulationClock,
-        script::{OrdinaryInputs, ScriptActors, ScriptInputs},
+        script::{OrdinaryInputs, ScriptActors, ScriptClock, ScriptInputs},
     };
     let mut app = script_app_with_player(true);
     {
@@ -247,8 +247,11 @@ pub(super) fn trace_app() -> App {
                         [0; 2],
                         OrdinaryInputs {
                             scripts: ScriptInputs {
-                                nominal_ticks: Some(clock.step().nominal_ticks),
-                                frame_scale: Some(clock.step().frame_scale),
+                                clock: ScriptClock {
+                                    nominal_ticks: Some(clock.step().nominal_ticks),
+                                    frame_scale: Some(clock.step().frame_scale),
+                                    ..default()
+                                },
                                 ..default()
                             },
                             scene: None,

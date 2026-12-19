@@ -768,6 +768,7 @@ impl ScriptWorld {
             .context("rope detach settings unavailable")?;
         let frame_scale = i32::try_from(
             inputs
+                .clock
                 .frame_scale
                 .context("rope detach frame scale unavailable")?,
         )?;

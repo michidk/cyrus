@@ -39,10 +39,12 @@ impl<'h, 'a, 's, 'i, 'r> BounceActor<'h, 'a, 's, 'i, 'r> {
         );
         let frame_scale = host
             .inputs
+            .clock
             .frame_scale
             .context("BounceObject requires frame_scale")?;
         let ticks = host
             .inputs
+            .clock
             .nominal_ticks
             .context("BounceObject requires nominal_ticks")?;
         let item_system_ready = host

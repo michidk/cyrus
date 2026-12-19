@@ -3,7 +3,10 @@ use super::*;
 
 #[test]
 fn carrying_weapon_attribute_admits_armed_forward_control() {
-    use cyrus_script::script::{OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion, ScriptClock,
+        ScriptInputs,
+    };
     for (walk_mode, walk, expected) in [
         (false, false, AnimationGroup::FIGHT_FORW),
         (true, false, AnimationGroup::FIGHT_FORW),
@@ -71,19 +74,24 @@ fn carrying_weapon_attribute_admits_armed_forward_control() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
-                    forward_step_clear: Some(true),
+                    clock: ScriptClock::nominal(0),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                         ground: query,
                         environment: cyrus_script::script::ObstacleEnvironment {

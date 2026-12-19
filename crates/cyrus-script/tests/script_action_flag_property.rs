@@ -1,7 +1,7 @@
 //! Receiver-owned pending directional word uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_script::script::JumpMotion;
-use cyrus_script::script::{ScriptInputs, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
@@ -207,10 +207,13 @@ fn production_window_promotes_full_pending_word_only_above_boundary() {
                     [600, 600],
                     cyrus_script::script::OrdinaryInputs {
                         scripts: ScriptInputs {
-                            nominal_ticks: Some(ticks),
-                            frame_scale: Some(256),
-                            fine_ticks: Some(0),
-                            step_fps: Some(12),
+                            clock: ScriptClock {
+                                nominal_ticks: Some(ticks),
+                                frame_scale: Some(256),
+                                fine_ticks: Some(0),
+                                step_fps: Some(12),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
                         scene: Some(&scene),
@@ -245,8 +248,7 @@ fn missing_scene_keeps_pending_word_before_promotion_and_stops_continuation() {
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,

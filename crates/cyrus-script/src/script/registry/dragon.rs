@@ -74,10 +74,12 @@ impl GameHost<'_, '_, '_, '_> {
         }
         let ticks = self
             .inputs
+            .clock
             .nominal_ticks
             .context("DragonBreath nominal ticks unavailable")?;
         let scale = self
             .inputs
+            .clock
             .frame_scale
             .context("DragonBreath frame scale unavailable")?;
         ensure!(scale > 0, "DragonBreath frame scale must be positive");

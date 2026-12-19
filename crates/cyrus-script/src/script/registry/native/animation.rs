@@ -68,6 +68,7 @@ impl GameHost<'_, '_, '_, '_> {
             }
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("PlayAnimation requires nominal_ticks")?;
             let position = animation_sound_position(self.registry.spatial.as_ref(), self.index);
@@ -108,6 +109,7 @@ impl GameHost<'_, '_, '_, '_> {
             anyhow::ensure!(arguments.is_empty(), "GetFramePassed requires no arguments");
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("GetFramePassed requires nominal_ticks input")?;
             return Ok(Some(CallResult::Complete(

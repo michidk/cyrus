@@ -2,7 +2,7 @@
 use super::*;
 use cyrus_assets::script::PlacementType;
 use cyrus_script::script::{
-    ModelSupportOwners, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    ModelSupportOwners, ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
 };
 
 fn tilt_fixture(
@@ -100,8 +100,11 @@ fn tilt_step(
         world.id(0).unwrap(),
         stage,
         ScriptInputs {
-            nominal_ticks: ticks,
-            frame_scale: Some(256),
+            clock: ScriptClock {
+                nominal_ticks: ticks,
+                frame_scale: Some(256),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -306,8 +309,7 @@ fn player_tilt_routed_call_changes_receiver_and_leaves_callers_pose() {
             world.id(1).unwrap(),
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -328,8 +330,7 @@ fn player_tilt_routed_call_changes_receiver_and_leaves_callers_pose() {
             world.id(0).unwrap(),
             ScriptStage::Tasks,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

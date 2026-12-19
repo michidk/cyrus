@@ -124,6 +124,7 @@ impl GameHost<'_, '_, '_, '_> {
             let inputs = self.torch_inputs(self.index, function)?;
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .with_context(|| format!("{function} nominal ticks unavailable"))?;
             let sounds = self

@@ -290,7 +290,7 @@ fn wait_non_multi_ignores_multiple_unpaused_multitasks() {
 #[test]
 fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playback() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (function, selected) in [
         (Native::WaitAnimFrame, false),
         (Native::WaitPlayerAnimFrame, true),
@@ -334,7 +334,10 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 receiver,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -348,7 +351,10 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 caller,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(0),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -362,8 +368,7 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 caller,
                 ScriptStage::Tasks,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -381,7 +386,10 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 receiver,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -394,8 +402,7 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 caller,
                 ScriptStage::Tasks,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -409,7 +416,10 @@ fn animation_frame_waits_resume_from_the_correct_owner_without_advancing_playbac
                 caller,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(0),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

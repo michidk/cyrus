@@ -49,7 +49,7 @@ pub(super) fn script_jump_fixture(
 
 #[test]
 fn script_jump_completes_immediately_and_uses_its_distinct_group_rows() {
-    use cyrus_script::script::{ScriptInputs, WorldSnapshotSources};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, WorldSnapshotSources};
     for (group, torch, holding, selector, queued, request, heading_write) in [
         (0, 0, 0, 0, JumpMotion::STANDING, 32, false),
         (0, 1, 0, 0, JumpMotion::STANDING, 33, false),
@@ -73,8 +73,7 @@ fn script_jump_completes_immediately_and_uses_its_distinct_group_rows() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -132,7 +131,7 @@ fn script_jump_completes_immediately_and_uses_its_distinct_group_rows() {
 
 #[test]
 fn script_jump_refusals_return_zero_without_changing_jump_state() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (group, field, value) in [
         (114, "queued_motion", 0),
         (116, "queued_motion", 0),
@@ -152,8 +151,7 @@ fn script_jump_refusals_return_zero_without_changing_jump_state() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -184,8 +182,7 @@ fn script_jump_refusals_return_zero_without_changing_jump_state() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -205,7 +202,7 @@ fn script_jump_refusals_return_zero_without_changing_jump_state() {
 
 #[test]
 fn script_jump_from_a_nonselected_hang_returns_without_initializing_motion() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (mut world, _, _) = script_jump_fixture(0, |saved| {
         saved["actors"][0]["control"]["living_state"] = 15.into();
     });
@@ -218,8 +215,7 @@ fn script_jump_from_a_nonselected_hang_returns_without_initializing_motion() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -248,7 +244,7 @@ fn script_jump_from_a_nonselected_hang_returns_without_initializing_motion() {
 #[test]
 fn selected_script_jump_group_nineteen_sets_cooldown_and_heading_write() {
     use cyrus_script::script::{
-        ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptInputs,
+        ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (scripts, mut world, mut data, scene) = player_walking_fixture_with(|scripts| {
         let function_id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -300,8 +296,7 @@ fn selected_script_jump_group_nineteen_sets_cooldown_and_heading_write() {
             player,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -335,9 +330,12 @@ fn selected_script_jump_group_nineteen_sets_cooldown_and_heading_write() {
             ScriptStage::OrdinaryMain,
             ScriptInputs {
                 activation: Some(&activation),
-                nominal_ticks: Some(0),
-                fine_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    fine_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 player_collision: Some(PlayerCollisionSource {
                     scene: &scene,
                     animations: &data,
@@ -363,7 +361,7 @@ fn selected_script_jump_group_nineteen_sets_cooldown_and_heading_write() {
 #[test]
 fn selected_script_jump_hang_release_clears_support_without_starting_jump_motion() {
     use cyrus_script::script::{
-        ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptInputs,
+        ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (scripts, mut world, mut data, scene) = player_walking_fixture_with(|scripts| {
         let function_id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -432,8 +430,7 @@ fn selected_script_jump_hang_release_clears_support_without_starting_jump_motion
             player,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -467,9 +464,12 @@ fn selected_script_jump_hang_release_clears_support_without_starting_jump_motion
             ScriptStage::OrdinaryMain,
             ScriptInputs {
                 activation: Some(&activation),
-                nominal_ticks: Some(0),
-                fine_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    fine_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 player_collision: Some(PlayerCollisionSource {
                     scene: &scene,
                     animations: &data,
@@ -570,8 +570,7 @@ fn public_jump_classification_fixture(
             id,
             ScriptStage::Animation,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -590,8 +589,7 @@ fn invoke_public_script_jump(world: &mut ScriptWorld, fail_sound: bool) -> anyho
             id,
             ScriptStage::Body(cyrus_soup::Thread::Main),
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 shell_execution: Some(false),
                 ..Default::default()
             },
@@ -842,8 +840,7 @@ fn queued_jump_lifetime_fixture(
             id,
             ScriptStage::Animation,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -1044,7 +1041,8 @@ fn public_script_high_bit_peak_clears_queued_only_after_transition_request() {
 #[test]
 fn ordinary_update_carries_backward_jump_before_scripts_at_retained_heading() {
     use cyrus_script::script::{
-        OrdinaryInputs, ScriptHud, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+        OrdinaryInputs, ScriptClock, ScriptHud, ScriptInputs, WorldRestoreContext,
+        WorldSnapshotSources,
     };
     for (queued, suppressed) in [(3, false), (131, false), (3, true)] {
         let (mut world, scripts, data) = movement_fixture(
@@ -1106,8 +1104,11 @@ fn ordinary_update_carries_backward_jump_before_scripts_at_retained_heading() {
                 [0, 0],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(128),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(128),
+                            ..Default::default()
+                        },
                         hud: Some(&hud),
                         shell_execution: Some(false),
                         ..Default::default()

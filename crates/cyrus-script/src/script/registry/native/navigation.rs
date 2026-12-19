@@ -96,6 +96,7 @@ impl GameHost<'_, '_, '_, '_> {
             }
             let frame_scale = self
                 .inputs
+                .clock
                 .frame_scale
                 .context("Wander requires frame_scale")?;
             let spatial = self

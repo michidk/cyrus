@@ -53,6 +53,7 @@ impl PointHost for GameHost<'_, '_, '_, '_> {
         if control.ai_delay != 0 && control.ai_delay != 255 {
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("GotoLocation refresh requires nominal_ticks")?;
             control.ai_delay = u32::from(control.ai_delay).saturating_sub(ticks) as u8;
@@ -166,6 +167,7 @@ impl PointHost for GameHost<'_, '_, '_, '_> {
         }
         let ticks = self
             .inputs
+            .clock
             .nominal_ticks
             .with_context(|| format!("{name} requires nominal_ticks"))? as i32;
         let mut angles = current;

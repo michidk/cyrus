@@ -233,7 +233,10 @@ impl ScriptWorld {
             } else {
                 false
             };
-            let ticks = inputs.nominal_ticks.context("nominal ticks unavailable")?;
+            let ticks = inputs
+                .clock
+                .nominal_ticks
+                .context("nominal ticks unavailable")?;
             inputs
                 .services
                 .combat_taunts

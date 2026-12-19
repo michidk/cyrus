@@ -279,7 +279,7 @@ impl ScriptWorld {
             drawing,
             sheathing,
             holding,
-            retained: inputs.torch_retained.unwrap_or(false),
+            retained: inputs.switches.torch_retained.unwrap_or(false),
         })
     }
 
@@ -401,7 +401,7 @@ impl GameHost<'_, '_, '_, '_> {
             drawing,
             sheathing,
             holding,
-            retained: self.inputs.torch_retained.unwrap_or(false),
+            retained: self.inputs.switches.torch_retained.unwrap_or(false),
         })
     }
 }

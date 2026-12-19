@@ -152,10 +152,11 @@ impl ScriptWorld {
                 );
             }
             let input = inputs
+                .player
                 .player_controller
                 .context("player controller input unavailable")?;
             if let (Some(tap_time), Some(scale)) =
-                (query.scene.settings.tap_time, inputs.frame_scale)
+                (query.scene.settings.tap_time, inputs.clock.frame_scale)
             {
                 world.update_attack_latches(
                     id,
@@ -586,6 +587,7 @@ impl ScriptWorld {
         };
         let ledge_timing = super::ledge_states::LedgeTiming {
             fine_ticks: inputs
+                .clock
                 .fine_ticks
                 .context("jump arbitration needs the step's fine-tick increment")?,
             frame_scale: Some(timing.frame_scale),
@@ -616,6 +618,7 @@ impl ScriptWorld {
         random: &mut cyrus_game::random::EngineRandom,
     ) -> Result<()> {
         let held = inputs
+            .player
             .player_controller
             .context("ledge controller input unavailable")?
             .held;
@@ -650,6 +653,7 @@ impl ScriptWorld {
             ticks: timing.nominal_ticks,
         };
         let fine_ticks = inputs
+            .clock
             .fine_ticks
             .context("ledge controller needs the step's fine-tick increment")?;
         let timing = super::ledge_states::LedgeTiming {

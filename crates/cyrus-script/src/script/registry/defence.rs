@@ -548,7 +548,10 @@ impl ScriptWorld {
             });
             let populated: [bool; 3] =
                 std::array::from_fn(|motion| attack.motions.get(motion).is_some());
-            let ticks = inputs.nominal_ticks.context("nominal ticks unavailable")?;
+            let ticks = inputs
+                .clock
+                .nominal_ticks
+                .context("nominal ticks unavailable")?;
             let position = Some(self.sight_position(index)?);
             let event_context = super::effects::ActorEventContext::capture(self, id);
             let event_camera = &mut self.camera;

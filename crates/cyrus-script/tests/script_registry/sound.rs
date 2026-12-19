@@ -31,8 +31,7 @@ fn positional_sound_uses_the_routed_receivers_pose_and_returns_zero() {
                 caller,
                 ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut |actor, sound| {

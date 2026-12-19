@@ -1,7 +1,9 @@
 //! `ZapObject`, `ZapObjectNoKill`, `ZapPlayer` and `ZapPlayerNoKill`: health adjustments whose
 //! selected-player branches are the services `AdjustHealth` uses.
 use super::*;
-use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage};
+use cyrus_script::script::{
+    EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage,
+};
 
 /// Actor 0 runs `function(amount)` as a statement, with `edit` applied to its attributes.
 fn object_world(
@@ -35,8 +37,7 @@ fn object_world(
         id,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         },
         None,
@@ -102,7 +103,10 @@ fn the_results_are_pointer_residuals_so_consuming_one_is_unsupported() {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -177,8 +181,7 @@ fn player_world(
             world.id(0).unwrap(),
             ScriptStage::Entry,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -194,9 +197,11 @@ fn player_world(
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
             hud: Some(&hud),
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
-            death_suppressed: Some(false),
+            clock: ScriptClock::nominal(0),
+            switches: EngineSwitches {
+                death_suppressed: Some(false),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -311,7 +316,10 @@ fn killed_world_with(
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -325,8 +333,7 @@ fn killed_world_with(
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
             hud: Some(&hud),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

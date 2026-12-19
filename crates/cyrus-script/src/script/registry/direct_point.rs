@@ -128,6 +128,7 @@ impl ScriptWorld {
                         .unwrap_or(false),
                     shell_execution: inputs.shell_execution.unwrap_or(false),
                     ticks: inputs
+                        .clock
                         .nominal_ticks
                         .context("point ledge nominal ticks unavailable")?,
                 },
@@ -139,9 +140,10 @@ impl ScriptWorld {
         );
         let timing = super::ledge_states::LedgeTiming {
             fine_ticks: inputs
+                .clock
                 .fine_ticks
                 .context("point ledge fine ticks unavailable")?,
-            frame_scale: inputs.frame_scale,
+            frame_scale: inputs.clock.frame_scale,
         };
         let sounds = sounds.context("point ledge sound handler unavailable")?;
         match action {
@@ -204,6 +206,7 @@ impl ScriptWorld {
                     .map(|animation| animation.playback.default_group())
             {
                 let ticks = inputs
+                    .clock
                     .nominal_ticks
                     .context("direct point default animation requires nominal_ticks")?;
                 self.request_ordinary_group(

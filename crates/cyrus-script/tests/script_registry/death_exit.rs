@@ -15,8 +15,7 @@ fn world_loop_falling_timeout_retains_wraps_and_resets_independently_of_inhibiti
             cyrus_script::script::OrdinaryInputs {
                 scene: None,
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
             },

@@ -1,6 +1,6 @@
 //! `FlatSetTexture` and `FlatStop` through the public native dispatch, from the published record rules.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 /// Actor 0 runs the given flat natives as statements over installed textures bank 2 image 3 (five
 /// frames) and bank 1 image 1 (four frames).
@@ -40,8 +40,7 @@ fn run(calls: &[(Native, &[i32])]) -> (ScriptWorld, anyhow::Result<()>) {
         id,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

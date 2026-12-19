@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn ordinary_support_follow_carries_position_and_heading_before_axis_locks() {
-    use cyrus_script::script::{ModelSupportOwners, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ModelSupportOwners, ScriptClock, ScriptInputs, ScriptStage};
     for enabled in [false, true] {
         let mut scripts = cache();
         for (name, kind) in [
@@ -74,8 +74,7 @@ fn ordinary_support_follow_carries_position_and_heading_before_axis_locks() {
         assert!(!world.follow_ordinary_support(rider, None, None).unwrap());
         world.snapshot_spatial(owner).unwrap();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         };
         world

@@ -1,7 +1,7 @@
 //! Receiver-owned action-transition counter uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_script::script::JumpMotion;
-use cyrus_script::script::{ScriptInputs, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 
@@ -159,10 +159,13 @@ fn ordinary_update_consumes_public_arms_timer_before_script_continuation() {
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(ticks),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -200,8 +203,7 @@ fn later_collision_failure_retains_already_consumed_timer_and_blocks_continuatio
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(2),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(2),
                     ..Default::default()
                 },
                 scene: None,

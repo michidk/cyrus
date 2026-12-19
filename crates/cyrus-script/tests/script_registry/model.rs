@@ -48,7 +48,10 @@ fn living_map_default_writes_do_not_change_the_combat_death_default() {
                     id,
                     cyrus_script::script::ScriptStage::Body(Thread::Main),
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
+                        clock: cyrus_script::script::ScriptClock {
+                            nominal_ticks: Some(1),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -100,7 +103,7 @@ fn standalone_default_writes_use_initialized_player_control() {
 #[test]
 fn map_default_selection_observes_script_writes_and_updates_the_shared_frame() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = attribute_cache(vec![
         Operation::Call {
             call: attribute_call(1, Native::SetAttribute, 44, Some(262)),
@@ -136,7 +139,10 @@ fn map_default_selection_observes_script_writes_and_updates_the_shared_frame() {
         .unwrap();
     assert_eq!(world.animation_frame(id).unwrap(), Some(0));
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
+        clock: ScriptClock {
+            nominal_ticks: Some(1),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world
@@ -340,7 +346,7 @@ pub(super) fn static_model_fixture_session(
 
 #[test]
 fn model_records_retain_presentation_pose_until_admitted_refresh() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
         name: Native::MoveByAxis,
@@ -380,8 +386,7 @@ fn model_records_retain_presentation_pose_until_admitted_refresh() {
     assert_eq!(initial.radius, 42.0);
     assert!(initial.animation.is_none());
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -435,7 +440,7 @@ fn model_records_retain_presentation_pose_until_admitted_refresh() {
 
 #[test]
 fn hide_clears_model_and_show_restores_retained_static_resource_immediately() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::HideMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.definition.functions.push(Function {
@@ -479,8 +484,7 @@ fn hide_clears_model_and_show_restores_retained_static_resource_immediately() {
     world.refresh_model_presentations(&data, &[id]).unwrap();
     assert!(world.model_presentation(id).unwrap().is_some());
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -510,7 +514,7 @@ fn hide_clears_model_and_show_restores_retained_static_resource_immediately() {
 fn show_refreshes_static_coordinates_even_without_a_retained_resource() {
     use cyrus_assets::collision::ActorCollisionModels;
     use cyrus_collision::actor_models::ActorModelCollision;
-    use cyrus_script::script::{AnimationData, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{AnimationData, ScriptClock, ScriptInputs, ScriptStage};
     for (path, expected) in [
         ("static", [10.0, 20.0, 30.0]),
         ("none", [0.0; 3]),
@@ -542,8 +546,7 @@ fn show_refreshes_static_coordinates_even_without_a_retained_resource() {
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
                     animations: Some(AnimationData(&data)),
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -566,7 +569,7 @@ fn show_refreshes_static_coordinates_even_without_a_retained_resource() {
 fn animated_model_selection_retains_radius_when_hidden_and_clears_missing_geometry() {
     use cyrus_assets::{animation::AnimationModel, collision::ActorCollisionModels};
     use cyrus_collision::actor_models::ActorModelCollision;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::HideMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     for placement in &mut scripts.instances {
@@ -635,8 +638,7 @@ fn animated_model_selection_retains_radius_when_hidden_and_clears_missing_geomet
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -1188,8 +1190,7 @@ fn automatic_model_admission_reads_retained_support_before_ground_processing() {
             cyrus_script::script::OrdinaryInputs {
                 scene: None,
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
             },
@@ -1450,8 +1451,7 @@ fn family_refresh_updates_current_model_without_resampling_geometry_or_root() {
             root,
             cyrus_script::script::ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1478,7 +1478,7 @@ fn family_refresh_updates_current_model_without_resampling_geometry_or_root() {
 
 #[test]
 fn ordinary_heading_assignment_waits_for_the_next_model_matrix_refresh() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = heading_property_scripts(294, Object::Me);
     scripts
         .actors
@@ -1507,8 +1507,7 @@ fn ordinary_heading_assignment_waits_for_the_next_model_matrix_refresh() {
         .prepare_model_admission(&Default::default(), 0)
         .unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut random = cyrus_game::random::EngineRandom::from_state(42);
@@ -1564,7 +1563,7 @@ fn ordinary_heading_assignment_waits_for_the_next_model_matrix_refresh() {
 
 #[test]
 fn automatic_family_models_capture_master_before_ordinary_script_movement() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let (mut world, data) = family_model_fixture(0);
     let root = world.id(0).unwrap();
     let child = world.id(1).unwrap();
@@ -1573,8 +1572,7 @@ fn automatic_family_models_capture_master_before_ordinary_script_movement() {
         .unwrap();
     world.refresh_families().unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut random = cyrus_game::random::EngineRandom::from_state(42);
@@ -1654,7 +1652,7 @@ fn automatic_family_models_capture_master_before_ordinary_script_movement() {
 
 #[test]
 fn automatic_group_release_waits_for_the_next_model_phase() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = wait_cache(vec![
         wait(
             4,
@@ -1679,8 +1677,7 @@ fn automatic_group_release_waits_for_the_next_model_phase() {
         .prepare_model_admission(&Default::default(), 0)
         .unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut random = cyrus_game::random::EngineRandom::from_state(42);
@@ -1887,8 +1884,7 @@ fn ordinary_working_orientation_copies_current_angles_before_script_rotation() {
             id,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1927,8 +1923,7 @@ fn ordinary_working_orientation_copies_current_angles_before_script_rotation() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                 },

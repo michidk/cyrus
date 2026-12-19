@@ -843,7 +843,7 @@ mod sound_callers_fixture;
 use sound_callers_fixture::separate_sound_world;
 
 fn check_separate_sound_owners(shells: bool) {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (mut app, rendered_actor) = fixture();
     app.world_mut().despawn(rendered_actor);
     let mut scripts = separate_sound_world(shells);
@@ -859,8 +859,7 @@ fn check_separate_sound_owners(shells: bool) {
             Ok(())
         };
         let inputs = ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         if shells {

@@ -777,8 +777,9 @@ impl ScriptWorld {
         &self,
         script: super::ScriptInputs<'_>,
     ) -> Result<Option<super::super::ScriptKeys>> {
-        if script.ground_bypass == Some(true) {
+        if script.switches.ground_bypass == Some(true) {
             return script
+                .player
                 .script_keys
                 .map(Some)
                 .context("yeahbaby ground bypass needs the debug navigation keys");
@@ -786,7 +787,7 @@ impl ScriptWorld {
         Ok(if self.updates.final_version {
             None
         } else {
-            script.script_keys
+            script.player.script_keys
         })
     }
 
@@ -808,9 +809,9 @@ impl ScriptWorld {
         if selected_player != Some(id) {
             return Ok(());
         }
-        let cheat = script.ground_bypass == Some(true);
+        let cheat = script.switches.ground_bypass == Some(true);
         let keys = if cheat || !self.updates.final_version {
-            match script.script_keys {
+            match script.player.script_keys {
                 Some(keys) => Some(keys),
                 None if cheat => {
                     anyhow::bail!("yeahbaby ground bypass needs the debug navigation keys")
@@ -849,6 +850,7 @@ impl ScriptWorld {
                 self.insert_camera_flag = true;
             }
             let frame_scale = script
+                .clock
                 .frame_scale
                 .context("yeahbaby Insert step requires frame_scale")?;
             let distance = (frame_scale as i32).wrapping_shl(15) >> 8;
@@ -961,7 +963,13 @@ impl ScriptWorld {
                 .as_ref()
                 .is_some_and(|control| control.living_state.is_actor_bounce());
             if bouncing
-                && self.run_actor_bounce(id, script.frame_scale, ticks, environment, sounds)?
+                && self.run_actor_bounce(
+                    id,
+                    script.clock.frame_scale,
+                    ticks,
+                    environment,
+                    sounds,
+                )?
             {
                 return self.end_probe_early(id);
             }
@@ -996,7 +1004,7 @@ impl ScriptWorld {
             if self.ground_bypass_taken(id, script)? {
                 return self.end_probe_early(id);
             }
-            if script.magic_carpet == Some(true) {
+            if script.switches.magic_carpet == Some(true) {
                 // The magiccarpet exit clears the falling byte only.
                 self.actors[id.index]
                     .control
@@ -1074,7 +1082,7 @@ impl ScriptWorld {
                     super::ledge_states::LedgeTiming {
                         fine_ticks: fine_ticks
                             .context("ledge transition needs the step's fine-tick increment")?,
-                        frame_scale: inputs.script.frame_scale,
+                        frame_scale: inputs.script.clock.frame_scale,
                     },
                     sounds,
                 )?;
@@ -1137,6 +1145,7 @@ impl ScriptWorld {
                                 holding_weapon: holding,
                                 combat_active,
                                 frame_scale: script
+                                    .clock
                                     .frame_scale
                                     .context("slope response needs the step's frame scale")?,
                                 ticks,
@@ -1160,7 +1169,7 @@ impl ScriptWorld {
                         query,
                         environment,
                         fine_ticks.context("falling needs the step's fine-tick increment")?,
-                        inputs.script.frame_scale,
+                        inputs.script.clock.frame_scale,
                         sounds,
                     )?;
                 }
@@ -1218,7 +1227,7 @@ impl ScriptWorld {
             query,
             environment,
             fine_ticks,
-            script.frame_scale,
+            script.clock.frame_scale,
             sounds,
         )?;
         if self.actors[id.index].placement().is_some_and(|placement| {
@@ -1416,7 +1425,7 @@ fn skips_collision(
     id: ScriptActorId,
     script: super::ScriptInputs<'_>,
 ) -> bool {
-    selected_player == Some(id) && script.player_collision_skipped == Some(true)
+    selected_player == Some(id) && script.switches.player_collision_skipped == Some(true)
 }
 
 #[cfg(test)]
@@ -1441,7 +1450,10 @@ mod moonraker_tests {
             (None, player, Some(true), false),
         ] {
             let inputs = super::super::ScriptInputs {
-                player_collision_skipped: state,
+                switches: super::super::EngineSwitches {
+                    player_collision_skipped: state,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             assert_eq!(skips_collision(selected, id, inputs), expected);

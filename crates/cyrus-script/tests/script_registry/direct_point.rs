@@ -125,7 +125,7 @@ fn retained_point_facing_ignores_live_target_and_preserves_y_on_horizontal_snap(
 
 #[test]
 fn disengaged_combat_uses_retained_point_and_real_forward_or_walk_movement() {
-    use cyrus_script::script::{OrdinarySlopeInputs, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySlopeInputs, ScriptClock, ScriptHud, ScriptInputs};
     for (distance, position, group, direction) in [
         (500000, [0, 0, 2048], 18, MotionDirection::FORWARD),
         (500001, [0, 0, 1024], 20, MotionDirection::WALK_FORWARD),
@@ -155,8 +155,7 @@ fn disengaged_combat_uses_retained_point_and_real_forward_or_walk_movement() {
                     ticks: 1,
                 },
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -179,7 +178,7 @@ fn disengaged_combat_uses_retained_point_and_real_forward_or_walk_movement() {
 
 #[test]
 fn direct_point_steps_turn_then_walk_complete_on_arrival_and_restart_from_unknown_phases() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let hud = ScriptHud::default();
     let run = |phase: u8, destination: [i32; 3], falling: bool| {
         let (mut world, _, _) = retained_point_fixture(18, 8, 12, |saved| {
@@ -197,8 +196,7 @@ fn direct_point_steps_turn_then_walk_complete_on_arrival_and_restart_from_unknow
                 destination,
                 0,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -362,7 +360,7 @@ fn direct_point_hanging_nonselected_receiver_retains_pending_without_services() 
 
 #[test]
 fn direct_point_selected_hang_release_uses_receiver_collision_and_preserves_sound_failure() {
-    use cyrus_script::script::{PlayerCollisionSource, ScriptInputs};
+    use cyrus_script::script::{PlayerCollisionSource, ScriptClock, ScriptInputs};
     for fail in [false, true] {
         let (mut world, data, scene) = selected_hang_classification_fixture();
         let player = world.selected_player().unwrap();
@@ -380,9 +378,12 @@ fn direct_point_selected_hang_release_uses_receiver_collision_and_preserves_soun
                     view: [10, 30],
                     actors: &actors,
                 }),
-                nominal_ticks: Some(0),
-                fine_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    fine_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,

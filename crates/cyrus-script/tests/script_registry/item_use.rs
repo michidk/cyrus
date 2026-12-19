@@ -11,7 +11,7 @@ fn scripted_item_use_preserves_the_rope_association() {
 }
 
 fn check_scripted_item_use(on_rope: bool) {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -62,8 +62,7 @@ fn check_scripted_item_use(on_rope: bool) {
     let inputs = |hud| ScriptInputs {
         hud: Some(hud),
         shell_execution: Some(false),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let before = world.actors().len();
@@ -98,7 +97,7 @@ fn check_scripted_item_use(on_rope: bool) {
 
 #[test]
 fn item_use_torch_transition_requires_an_animation_owner() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for animated in [false, true] {
         for state in [0, 33, 34] {
             let (scripts, animated_world, _, _) = player_walking_fixture_with(|scripts| {
@@ -182,8 +181,7 @@ fn item_use_torch_transition_requires_an_animation_owner() {
             let inputs = ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             };
             let map = world.id(0).unwrap();
@@ -234,7 +232,7 @@ fn item_use_torch_transition_requires_an_animation_owner() {
 
 #[test]
 fn using_the_island_map_item_raises_the_island_map_request_once() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -280,8 +278,7 @@ fn using_the_island_map_item_raises_the_island_map_request_once() {
             ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -296,7 +293,7 @@ fn using_the_island_map_item_raises_the_island_map_request_once() {
 #[test]
 fn item_used_tracks_completed_use_through_public_callers_and_snapshots() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     struct Store;
     impl cyrus_game::preferences::PreferenceStore for Store {
         fn load(
@@ -398,8 +395,7 @@ fn item_used_tracks_completed_use_through_public_callers_and_snapshots() {
                     ScriptInputs {
                         hud: Some(&restored),
                         shell_execution: Some(false),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,

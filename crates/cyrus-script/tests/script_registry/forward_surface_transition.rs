@@ -240,14 +240,17 @@ fn walking_water_entry_keeps_query_time_sound_and_effect_positions() {
                 fine_ticks: 0,
             },
             cyrus_script::script::ScriptInputs {
-                player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                    held: &held,
-                    walk_mode: true,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: cyrus_script::script::PlayerInputs {
+                    player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                        held: &held,
+                        walk_mode: true,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -386,7 +389,9 @@ fn queued_water_entry_and_exit_keep_their_own_surface_selection() {
 /// the shared engine random stream to flush it; without one the step fails and halts the world.
 #[test]
 fn sidestep_onto_a_new_surface_flushes_the_transition_with_the_shared_random_stream() {
-    use cyrus_script::script::{LocomotionGeometry, ObstacleEnvironment, ScriptInputs};
+    use cyrus_script::script::{
+        LocomotionGeometry, ObstacleEnvironment, ScriptClock, ScriptInputs,
+    };
     use cyrus_soup::Native;
     for (function, with_random) in [
         (Native::MoveLeft, true),
@@ -424,8 +429,7 @@ fn sidestep_onto_a_new_surface_flushes_the_transition_with_the_shared_random_str
         let inputs = ScriptInputs {
             hud: Some(&hud),
             shell_execution: Some(false),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             locomotion_geometry: Some(LocomotionGeometry {
                 ground: OrdinaryGroundQuery {
                     scene: &scene,

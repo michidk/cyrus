@@ -1,6 +1,6 @@
 //! PrintParms, LogParms and PrintStringParm format the receiver's script name and their arguments.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 fn name_of(world: &ScriptWorld) -> String {
     world.actors()[0].name().to_owned()
@@ -104,8 +104,7 @@ fn print_string_parm_prints_the_name_and_the_evaluated_string() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

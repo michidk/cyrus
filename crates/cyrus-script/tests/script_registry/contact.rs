@@ -588,7 +588,7 @@ fn selected_player_is_a_live_candidate_and_its_own_model_is_excluded() {
 #[test]
 fn hit_defence_retains_ordered_response_and_partial_writes() {
     use cyrus_game::random::EngineRandom;
-    use cyrus_script::script::{CombatControlState, ScriptInputs, ScriptSound};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptInputs, ScriptSound};
     for (distance, flags, selector, fail_sound, clock, expected) in [
         (0, 0x8a, 0, false, true, Some(true)),
         (0, 0x82, 0, false, true, Some(true)),
@@ -651,7 +651,10 @@ fn hit_defence_retains_ordered_response_and_partial_writes() {
             &data,
             Some(&statics),
             ScriptInputs {
-                combat_clock_sample: clock.then_some(0),
+                clock: ScriptClock {
+                    combat_clock_sample: clock.then_some(0),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -882,7 +885,7 @@ fn owned_face_contact_ignores_segment_miss_and_applies_damage_after_sound() {
 
 #[test]
 fn player_collide_natives_read_the_selected_players_contact_lists() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let run = |function: Native, touched: Option<usize>| {
         let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
             let id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -918,8 +921,7 @@ fn player_collide_natives_read_the_selected_players_contact_lists() {
                 map,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -946,7 +948,7 @@ fn player_collide_natives_read_the_selected_players_contact_lists() {
 
 #[test]
 fn collide_player_weapon_is_false_unless_the_selected_player_swings_a_drawn_weapon() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -985,8 +987,7 @@ fn collide_player_weapon_is_false_unless_the_selected_player_swings_a_drawn_weap
             ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -1049,8 +1050,7 @@ fn selected_wall_contact_receipt_comes_from_admitted_primary_response_not_floor_
             player,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,

@@ -3,7 +3,7 @@ use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
 use cyrus_script::script::MotionDirection;
 use cyrus_script::script::OrdinaryForwardAmountInputs;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
@@ -279,8 +279,7 @@ fn motion_fixture(
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

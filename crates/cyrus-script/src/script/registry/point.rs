@@ -168,6 +168,7 @@ impl ScriptWorld {
         let index = self.resolve(id)?;
         let result = self.move_point_core(id, destination, tolerance, inputs, random, sounds)?;
         let frame_scale = inputs
+            .clock
             .frame_scale
             .context("point wrapper requires frame_scale")?;
         let spatial = self
@@ -193,6 +194,7 @@ impl ScriptWorld {
         self.validate_walk_navigation(id)?;
         if self.globals.native_command.pause_ticks != 0 {
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("point pause requires nominal_ticks")?;
             self.globals.native_command.pause_ticks = self
@@ -296,7 +298,10 @@ impl ScriptWorld {
                 control(self, index).navigation.destination = -1;
             }
         }
-        let frame_scale = inputs.frame_scale.context("Wander requires frame_scale")?;
+        let frame_scale = inputs
+            .clock
+            .frame_scale
+            .context("Wander requires frame_scale")?;
         super::super::navigation::limit_point_displacement(
             self.spatial
                 .as_mut()
@@ -467,6 +472,7 @@ impl ScriptWorld {
             .unwrap_or(8)
         };
         let scale = inputs
+            .clock
             .frame_scale
             .context("point arrival requires frame_scale")?;
         let distance = super::super::spatial::rounded_distance([
@@ -503,6 +509,7 @@ impl ScriptWorld {
             && animation.playback.current_group() != Some(animation.playback.default_group())
         {
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("point default animation requires nominal_ticks")?;
             let sounds = sounds.context("point default animation requires synchronous sounds")?;
@@ -542,6 +549,7 @@ impl ScriptWorld {
         sounds: Option<&mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> Result<()>>,
     ) -> Result<()> {
         let ticks = inputs
+            .clock
             .nominal_ticks
             .context("point delay requires nominal_ticks")?;
         let command = &mut self.globals.native_command;
@@ -778,6 +786,7 @@ impl ScriptWorld {
                     let facing = self.face_held_node(id, destination, facing_inputs, sounds)?;
                     if facing == 0 {
                         let ticks = inputs
+                            .clock
                             .nominal_ticks
                             .context("point leap requires nominal_ticks")?;
                         let selected = self
@@ -788,6 +797,7 @@ impl ScriptWorld {
                 }
             } else {
                 let scale = inputs
+                    .clock
                     .frame_scale
                     .context("point node arrival requires frame_scale")?;
                 let threshold = (i32::from(self.ordinary_group_speed(index)) + 1)
@@ -1052,9 +1062,11 @@ impl ScriptWorld {
                 .and_then(|control| control.combat.as_ref())
                 .is_some_and(|combat| combat.flags.contains(CombatFlags::STANCE)),
             frame_scale: inputs
+                .clock
                 .frame_scale
                 .context("point facing requires frame_scale")?,
             ticks: inputs
+                .clock
                 .nominal_ticks
                 .context("point facing requires nominal_ticks")?,
         })

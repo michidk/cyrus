@@ -2,7 +2,9 @@ use super::*;
 
 #[test]
 fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     #[derive(Debug)]
     struct RejectTaunt;
     impl cyrus_script::script::CombatTauntSource for RejectTaunt {
@@ -176,7 +178,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             0,
             if taunt_failure { 0 } else { 1 },
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 services: cyrus_script::script::ScriptServices {
                     combat_taunts: Some(&RejectTaunt),
                     ..Default::default()
@@ -282,7 +287,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             },
             1,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut Default::default(),
@@ -402,7 +410,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             },
             1,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -482,7 +493,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             },
             1,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -556,7 +570,10 @@ fn live_defence_executor_uses_following_motion_loop_count_and_synchronous_sound(
             },
             1,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut random,
@@ -612,7 +629,7 @@ fn run_ordinary_defence(
     ticks: i32,
     random: &mut cyrus_game::random::EngineRandom,
 ) -> anyhow::Result<()> {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptInputs, WeaponInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptInputs, WeaponInputs};
     let id = world.id(0).unwrap();
     let selected_player = world.id(2).or_else(|_| world.id(1)).unwrap();
     let hud = cyrus_script::script::ScriptHud::default();
@@ -630,7 +647,10 @@ fn run_ordinary_defence(
         1,
         ScriptInputs {
             hud: Some(&hud),
-            nominal_ticks: Some(1),
+            clock: ScriptClock {
+                nominal_ticks: Some(1),
+                ..Default::default()
+            },
             ..Default::default()
         },
         random,
@@ -930,7 +950,7 @@ fn ordinary_defence_observation_distinguishes_absolute_phase_and_invalid_remaind
 
 #[test]
 fn ordinary_combat_entry_retains_the_consumed_sample_even_before_selection() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut world = counter_fixture_state(false, true, |saved| {
         saved["actors"][0]["control"]["combat"]["allocation_index"] = 12.into();
     });
@@ -952,7 +972,10 @@ fn ordinary_combat_entry_retains_the_consumed_sample_even_before_selection() {
         id,
         player,
         ScriptInputs {
-            combat_clock_sample: Some(1110847),
+            clock: ScriptClock {
+                combat_clock_sample: Some(1110847),
+                ..Default::default()
+            },
             ..Default::default()
         },
         &mut random,
@@ -994,8 +1017,11 @@ fn recorded_entry_sample_is_copied_before_receiver_gates_and_survives_later_refr
         id,
         player,
         cyrus_script::script::ScriptInputs {
-            combat_clock_sample: Some(1000),
-            decision_clock: Some(&session),
+            clock: cyrus_script::script::ScriptClock {
+                combat_clock_sample: Some(1000),
+                decision_clock: Some(&session),
+                ..Default::default()
+            },
             ..Default::default()
         },
         &mut cyrus_game::random::EngineRandom::from_state(42),
@@ -1044,8 +1070,11 @@ fn recorded_dispatch_includes_dead_receiver_before_later_combat_gates() {
             0,
             false,
             cyrus_script::script::ScriptInputs {
-                combat_clock_sample: Some(1000),
-                decision_clock: Some(&session),
+                clock: cyrus_script::script::ScriptClock {
+                    combat_clock_sample: Some(1000),
+                    decision_clock: Some(&session),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut random),
@@ -1081,7 +1110,10 @@ fn recorded_dispatch_excludes_map_objects_without_a_combat_record() {
             0,
             false,
             cyrus_script::script::ScriptInputs {
-                decision_clock: Some(&NoDecision),
+                clock: cyrus_script::script::ScriptClock {
+                    decision_clock: Some(&NoDecision),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut random),

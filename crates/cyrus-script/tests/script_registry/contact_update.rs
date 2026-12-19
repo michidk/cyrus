@@ -1,6 +1,6 @@
 use super::*;
 use cyrus_script::script::{
-    CombatControlState, LocomotionGeometry, OrdinaryGroundQuery, ScriptInputs,
+    CombatControlState, LocomotionGeometry, OrdinaryGroundQuery, ScriptClock, ScriptInputs,
 };
 
 #[test]
@@ -125,8 +125,7 @@ fn ordinary_combat_update_dispatches_contact_and_ordered_defence_response() {
                     actor,
                     ScriptStage::Animation,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -178,7 +177,10 @@ fn ordinary_combat_update_dispatches_contact_and_ordered_defence_response() {
                 1,
                 false,
                 ScriptInputs {
-                    combat_clock_sample: Some(0),
+                    clock: ScriptClock {
+                        combat_clock_sample: Some(0),
+                        ..Default::default()
+                    },
                     locomotion_geometry: Some(LocomotionGeometry {
                         ground: OrdinaryGroundQuery {
                             scene: &scene,

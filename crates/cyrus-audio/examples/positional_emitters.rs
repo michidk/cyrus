@@ -8,7 +8,7 @@ use cyrus_audio::{
     AudioListener,
     sound::{Effect, SampleRepetitions, SoundEffects, SoundPlugin},
 };
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 #[cfg(not(target_arch = "wasm32"))]
 use cyrus_soup::Native;
 #[cfg(not(target_arch = "wasm32"))]
@@ -285,8 +285,7 @@ fn step(
     }
     let id = probe.world.id(0).unwrap();
     let timing = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     if phase == 1 {

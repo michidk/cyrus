@@ -2,8 +2,8 @@
 //! the public stages and snapshots.
 use cyrus_assets::{animation::Animations, script::*};
 use cyrus_script::script::{
-    GameplayGlobals, ScriptHud, ScriptInputs, ScriptStage, ScriptWorld, WorldRestoreContext,
-    WorldSnapshotSources,
+    EngineSwitches, GameplayGlobals, ScriptClock, ScriptHud, ScriptInputs, ScriptStage,
+    ScriptWorld, WorldRestoreContext, WorldSnapshotSources,
 };
 use cyrus_soup::Attribute;
 use cyrus_soup::Native;
@@ -177,8 +177,7 @@ fn run(
         stage,
         ScriptInputs {
             hud,
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,
@@ -313,9 +312,11 @@ fn drno_skips_the_map_actor_but_preserves_player_and_camera_stage_admission() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    actor_update_skipped: skipped,
+                    clock: ScriptClock::nominal(1),
+                    switches: EngineSwitches {
+                        actor_update_skipped: skipped,
+                        ..Default::default()
+                    },
                     hud: Some(&hud),
                     ..Default::default()
                 },
@@ -1139,8 +1140,7 @@ mod live {
             stage,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 services: cyrus_script::script::ScriptServices {
                     camera_update: service,
                     ..Default::default()
@@ -1202,8 +1202,7 @@ mod live {
                 BODY,
                 ScriptInputs {
                     hud: Some(&ScriptHud::default()),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     services: cyrus_script::script::ScriptServices {
                         camera_update: Some(&service),
                         ambient_sound: Some(&listener),
@@ -1235,8 +1234,7 @@ mod live {
                     BODY,
                     ScriptInputs {
                         hud: Some(&ScriptHud::default()),
-                        nominal_ticks: Some(2),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(2),
                         services: cyrus_script::script::ScriptServices {
                             camera_update: Some(&service),
                             ambient_sound: Some(&listener),
@@ -1488,10 +1486,13 @@ mod live {
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         services: cyrus_script::script::ScriptServices {
                             camera_update: Some(&service),
                             ..Default::default()

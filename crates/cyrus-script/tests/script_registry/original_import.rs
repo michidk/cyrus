@@ -181,8 +181,11 @@ fn original_subset_restores_static_support_pose_and_binding() -> anyhow::Result<
         support,
         ScriptStage::OrdinaryMain,
         cyrus_script::script::ScriptInputs {
-            frame_scale: Some(1),
-            nominal_ticks: Some(1),
+            clock: cyrus_script::script::ScriptClock {
+                frame_scale: Some(1),
+                nominal_ticks: Some(1),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -323,9 +326,12 @@ fn original_npc_playback_survives_first_default_selection_and_animation_update()
         cyrus_script::script::OrdinaryInputs {
             scene: Some(&scene),
             scripts: cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
-                fine_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock {
+                    frame_scale: Some(256),
+                    nominal_ticks: Some(1),
+                    fine_ticks: Some(1),
+                    ..Default::default()
+                },
                 shell_execution: Some(false),
                 ..Default::default()
             },

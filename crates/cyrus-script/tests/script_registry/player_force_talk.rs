@@ -1,6 +1,6 @@
 //! PlayerForceTalk places the selected player through the receiver's orientation matrix.
 use super::*;
-use cyrus_script::script::ScriptInputs;
+use cyrus_script::script::{ScriptClock, ScriptInputs};
 
 fn force_talk_world(distance: i32, angles: [u16; 3], target: Object) -> ScriptWorld {
     let call = Call {
@@ -48,8 +48,7 @@ fn run(world: &mut ScriptWorld) -> anyhow::Result<()> {
         world.id(0).unwrap(),
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

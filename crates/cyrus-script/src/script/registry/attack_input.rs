@@ -608,6 +608,7 @@ impl ScriptWorld {
             shell_execution: inputs.shell_execution.unwrap_or(false),
         };
         let clock = inputs
+            .clock
             .combat_clock_sample
             .context("selected combat BIOS-clock sample unavailable")? as i32;
         self.start_combat_defence(

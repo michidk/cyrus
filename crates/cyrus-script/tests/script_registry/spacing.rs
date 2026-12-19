@@ -204,7 +204,7 @@ fn live_spacing_neighbor_filters_short_circuit_death_and_use_linked_distance() {
 
 #[test]
 fn live_neighbor_sidestep_translates_synchronously_and_ignores_completion() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for disabled in [false, true] {
         let (mut world, scripts, data) = spacing_fixture(|saved| {
             saved["spatial"]["actors"][0]["local"]["position"] = serde_json::json!([0, 0, 25600]);
@@ -227,8 +227,7 @@ fn live_neighbor_sidestep_translates_synchronously_and_ignores_completion() {
                     ScriptInputs {
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     &mut |_, _| Ok(())
@@ -253,7 +252,7 @@ fn live_neighbor_sidestep_translates_synchronously_and_ignores_completion() {
 
 #[test]
 fn live_spacing_root_registers_idle_passes_once_and_keeps_rng_and_tasks_untouched() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, scripts, data) = spacing_fixture(|_| {});
     world.ordinary_actors([0, 0]).unwrap();
     let id = world.id(0).unwrap();
@@ -268,8 +267,7 @@ fn live_spacing_root_registers_idle_passes_once_and_keeps_rng_and_tasks_untouche
                     tick_counter,
                 },
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -295,7 +293,7 @@ fn live_spacing_root_registers_idle_passes_once_and_keeps_rng_and_tasks_untouche
 
 #[test]
 fn live_spacing_root_preserves_action_turn_and_clock_admission_and_nonstance_draws() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     let sample = OrdinarySpacingInput {
         distance: 20480,
         tick_counter: 0,
@@ -343,8 +341,7 @@ fn live_spacing_root_preserves_action_turn_and_clock_admission_and_nonstance_dra
                 id,
                 sample,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -363,7 +360,7 @@ fn live_spacing_root_preserves_action_turn_and_clock_admission_and_nonstance_dra
 
 #[test]
 fn live_spacing_root_reports_signed_division_faults_before_rng_and_registration() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     for (period, tick_counter) in [(0, 0), (-1, i32::MIN)] {
         let (mut world, scripts, data) = spacing_fixture(|saved| {
             saved["actors"][0]["control"]["combat"]["spacing_period"] = period.into();
@@ -379,8 +376,7 @@ fn live_spacing_root_reports_signed_division_faults_before_rng_and_registration(
                     tick_counter,
                 },
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
                     ..Default::default()
@@ -404,7 +400,9 @@ fn live_spacing_root_reports_signed_division_faults_before_rng_and_registration(
 
 #[test]
 fn live_spacing_root_queries_amount_then_moves_only_when_midpoint_is_retained() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinarySpacingInput, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (step, expected) in [(10, [2560, 0, 0]), (40, [0; 3])] {
         let (mut world, scripts, data) = spacing_fixture_group(92, |saved| {
             saved["actors"][0]["attributes"][17] = step.into();
@@ -424,11 +422,13 @@ fn live_spacing_root_queries_amount_then_moves_only_when_midpoint_is_retained() 
                     tick_counter: 1,
                 },
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut random,
@@ -453,7 +453,7 @@ fn live_spacing_root_queries_amount_then_moves_only_when_midpoint_is_retained() 
 
 #[test]
 fn live_spacing_root_registers_far_pass_without_available_walk_animation() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, scripts, data) = spacing_fixture(|saved| {
         saved["actors"][0]["animation"] = serde_json::Value::Null;
     });
@@ -467,8 +467,7 @@ fn live_spacing_root_registers_far_pass_without_available_walk_animation() {
                 tick_counter: 1,
             },
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 hud: Some(&hud),
                 shell_execution: Some(false),
                 ..Default::default()

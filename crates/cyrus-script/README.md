@@ -13,6 +13,10 @@ frame scale before applying system switches or consuming an update. Zero is a
 valid sample. Individual script stages can still omit timing they do not use.
 Supply camera, audio, dialogue and taunt callbacks through `ScriptInputs.services`
 using `ScriptServices`. Missing callbacks remain unavailable.
+`ScriptInputs` groups the remaining inputs by owner: `clock` (`ScriptClock`; use
+`ScriptClock::nominal` for whole ticks at the normal frame rate), `switches`
+(`EngineSwitches`, the shared engine and cheat states), `player` (`PlayerInputs`) and
+`sampled_locomotion` (`SampledLocomotion`, caller-sampled checks that live geometry overrides).
 
 ## Modules
 

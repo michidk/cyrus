@@ -43,15 +43,14 @@ fn offset_call(arguments: [i32; 3]) -> Operation {
 
 #[test]
 fn offset_attaches_the_caller_to_a_rotated_receiver_and_unoffset_restores_its_position() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let end = || Operation::End { target: 0 };
     let run = |world: &mut ScriptWorld, caller| {
         world.advance(
             caller,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -307,7 +306,7 @@ fn ambiguous_attachment_preparation_does_not_install_partial_state() {
 
 #[test]
 fn slave_family_controls_change_nothing_and_return_zero_for_any_master_byte() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for function in [
         Native::EnableSlaves,
         Native::DisableSlaves,
@@ -329,8 +328,7 @@ fn slave_family_controls_change_nothing_and_return_zero_for_any_master_byte() {
                     id,
                     ScriptStage::OrdinaryMain,
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -363,7 +361,7 @@ fn fix_slave_angle_world(
     spatial: bool,
     late_slave_group: Option<u8>,
 ) -> anyhow::Result<ScriptWorld> {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (axis, angle) = call.unwrap_or((0, 0));
     let mut scripts = random_scripts(
         Native::FixSlaveAngle,
@@ -408,8 +406,7 @@ fn fix_slave_angle_world(
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -491,7 +488,7 @@ fn detach_me_world(
     call: bool,
     spatial: bool,
 ) -> anyhow::Result<ScriptWorld> {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::DetachMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     let slave = scripts.actors.get_mut("LOGIC").unwrap();
@@ -525,8 +522,7 @@ fn detach_me_world(
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -594,7 +590,7 @@ fn detach_me_changes_less_for_unattached_and_master_receivers_and_reports_missin
 }
 
 fn attach_me_world(group: i32, slave_group: u8, no_rotation: bool) -> anyhow::Result<ScriptWorld> {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(
         Native::AttachMe,
         vec![Value::Integer { value: group }],
@@ -627,8 +623,7 @@ fn attach_me_world(group: i32, slave_group: u8, no_rotation: bool) -> anyhow::Re
         world.id(0).unwrap(),
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,
@@ -696,7 +691,7 @@ fn attach_me_preserves_rotation_when_disabled_and_does_not_truncate_target() {
 
 #[test]
 fn attach_me_guard_uses_current_master_and_slave_without_spatial_state() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (group, succeeds) in [(0, true), (7, true), (9, true), (8, false)] {
         let mut scripts = random_scripts(
             Native::AttachMe,
@@ -713,8 +708,7 @@ fn attach_me_guard_uses_current_master_and_slave_without_spatial_state() {
             world.id(0).unwrap(),
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -738,7 +732,7 @@ fn attach_me_guard_uses_current_master_and_slave_without_spatial_state() {
 
 #[test]
 fn an_attached_support_carries_riders_by_its_effective_pose_after_three_family_refreshes() {
-    use cyrus_script::script::{ModelSupportOwners, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ModelSupportOwners, ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
         name: Native::MoveByAxis,
@@ -830,8 +824,7 @@ fn an_attached_support_carries_riders_by_its_effective_pose_after_three_family_r
     }
     world.snapshot_spatial(root).unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -959,7 +952,9 @@ fn offset_location_resolves_source_before_receiver_and_uses_composed_source_matr
 
 #[test]
 fn offset_location_captured_source_survives_restore_but_not_created_actor_retirement() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     for retire in [false, true] {
         let mut scripts =
             offset_location_scripts(Object::Named { string: 1 }, [256, -3, 7], Object::Me);
@@ -1011,8 +1006,7 @@ fn offset_location_captured_source_survives_restore_but_not_created_actor_retire
                     source,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     Some(&mut |_, _| Ok(())),
@@ -1023,8 +1017,7 @@ fn offset_location_captured_source_survives_restore_but_not_created_actor_retire
             world
                 .update_created(
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     &mut cyrus_game::random::EngineRandom::from_state(42),
@@ -1512,8 +1505,7 @@ fn original_family_orphan_angles_drive_the_first_public_fix_slave_angle_call() -
         id,
         cyrus_script::script::ScriptStage::OrdinaryMain,
         cyrus_script::script::ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

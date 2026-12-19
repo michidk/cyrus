@@ -1,6 +1,6 @@
 //! Receiver-owned runtime script-control byte uses public property dispatch.
 use cyrus_assets::script::PlacementType;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
 
@@ -123,8 +123,7 @@ fn property_controls_real_ordinary_main_without_stopping_explicit_body() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -246,8 +245,7 @@ fn missing_task_timing_fails_before_ordinary_continuation_then_valid_retry_runs(
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

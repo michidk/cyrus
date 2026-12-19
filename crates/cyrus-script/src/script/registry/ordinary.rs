@@ -1,5 +1,8 @@
 //! Automatic ordinary map stages share the installed clock and logical actor state.
-use super::{ScriptActorId, ScriptActors, ScriptInputs, ScriptStage, ScriptWorld};
+use super::{
+    EngineSwitches, PlayerInputs, ScriptActorId, ScriptActors, ScriptClock, ScriptInputs,
+    ScriptStage, ScriptWorld,
+};
 use crate::clock::{ClockStep, SimulationClock, bios_tick};
 use crate::script::JumpMotion;
 use crate::script::ScriptControl;
@@ -193,10 +196,12 @@ impl ScriptWorld {
             self.world
         );
         let ticks = inputs
+            .clock
             .nominal_ticks
             .ok_or_else(|| anyhow::anyhow!("ordinary update requires nominal_ticks"))?;
 
         let scale = inputs
+            .clock
             .frame_scale
             .ok_or_else(|| anyhow::anyhow!("ordinary update requires frame_scale"))?;
         let frame = OrdinaryFrame {
@@ -308,8 +313,8 @@ impl ScriptWorld {
             // suppresses only player movement input; it must not suppress the
             // selected actor's ordinary hook, combat, or script stages.
             let selected_role = self.selected_player_index() == Some(id.index);
-            let selected_player = selected_role && inputs.player_controller.is_some();
-            if inputs.actor_update_skipped.unwrap_or(false)
+            let selected_player = selected_role && inputs.player.player_controller.is_some();
+            if inputs.switches.actor_update_skipped.unwrap_or(false)
                 && !selected_role
                 && self
                     .camera
@@ -397,7 +402,7 @@ impl ScriptWorld {
                 // movement sample. Keep its ordinary script stages eligible, but do not advance
                 // the authored animation state as though a live player update occurred.
                 if self.actors[id.index].animation.is_some()
-                    && (!selected_role || inputs.player_controller.is_some())
+                    && (!selected_role || inputs.player.player_controller.is_some())
                 {
                     if !self.select_selected_death_animation_default(id, ticks, sounds)? {
                         let items_ready = inputs
@@ -461,7 +466,7 @@ impl ScriptWorld {
                     fine_ticks: 0,
                 };
                 // The input update runs every frame, including while a script task owns the player.
-                if selected_player && let Some(controller) = inputs.player_controller {
+                if selected_player && let Some(controller) = inputs.player.player_controller {
                     let settings = &scene
                         .ok_or_else(|| anyhow::anyhow!("player input scene unavailable"))?
                         .settings;
@@ -496,7 +501,10 @@ impl ScriptWorld {
                     && self.control_player_rope(
                         id,
                         data,
-                        inputs.player_controller.map(|controller| controller.held),
+                        inputs
+                            .player
+                            .player_controller
+                            .map(|controller| controller.held),
                         i32::try_from(scale).unwrap_or(i32::MAX),
                         ticks,
                         scene.map(|scene| super::rope_host::RopeProbe {
@@ -513,7 +521,7 @@ impl ScriptWorld {
                 // actually admitted (all nonplayers and controller-driven input).
                 let collision = if (self.ordinary_collision_admitted(id, data)?
                     || self.actors[id.index].attributes[Attribute::Collide] != 0)
-                    && (!selected_player || inputs.player_controller.is_some())
+                    && (!selected_player || inputs.player.player_controller.is_some())
                     && !on_rope
                 {
                     let scene = scene
@@ -561,7 +569,7 @@ impl ScriptWorld {
                     ..inputs
                 };
                 let player_query =
-                    if selected_player && inputs.player_controller.is_some() && !on_rope {
+                    if selected_player && inputs.player.player_controller.is_some() && !on_rope {
                         let scene = scene
                             .ok_or_else(|| anyhow::anyhow!("player collision scene unavailable"))?;
                         Some(super::ground::OrdinaryGroundQuery {
@@ -590,6 +598,7 @@ impl ScriptWorld {
                     if controlled {
                         self.apply_player_requests(id, requests, ticks, sounds)?;
                         claimed_facing = inputs
+                            .player
                             .player_controller
                             .and_then(|input| input.claim)
                             .map(|mut claim| {
@@ -598,7 +607,8 @@ impl ScriptWorld {
                                 claim
                             });
                     }
-                } else if !(selected_role && inputs.player_controller.is_none()) && !on_rope {
+                } else if !(selected_role && inputs.player.player_controller.is_none()) && !on_rope
+                {
                     // A host update without a player-controller sample is a
                     // preparation/timer pass. Do not drive the selected
                     // player's input-owned native hook from that pass; the
@@ -618,7 +628,10 @@ impl ScriptWorld {
                     on_rope = self.admit_player_rope(
                         id,
                         data,
-                        inputs.player_controller.map(|controller| controller.held),
+                        inputs
+                            .player
+                            .player_controller
+                            .map(|controller| controller.held),
                         ticks,
                         scene.map(|scene| super::rope_host::RopeProbe {
                             scene,
@@ -784,8 +797,8 @@ impl ScriptWorld {
                             super::late::OrdinaryLateInputs {
                                 script: inputs,
                                 ticks,
-                                fine_ticks: inputs.fine_ticks,
-                                step_fps: inputs.step_fps,
+                                fine_ticks: inputs.clock.fine_ticks,
+                                step_fps: inputs.clock.step_fps,
                                 weapon: inputs
                                     .hud
                                     .zip(inputs.shell_execution)
@@ -1892,17 +1905,23 @@ pub fn run_ordinary(
                 ScriptInputs {
                     hud: hud.as_deref(),
                     shell_execution: Some(false),
-                    death_suppressed: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.death_suppressed().ok()),
-                    nominal_ticks: Some(timing.nominal_ticks),
-                    frame_scale: Some(timing.frame_scale),
+                    switches: EngineSwitches {
+                        death_suppressed: cheats
+                            .as_ref()
+                            .and_then(|cheats| cheats.death_suppressed().ok()),
+                        sound_reset,
+                        ..Default::default()
+                    },
+                    clock: ScriptClock {
+                        nominal_ticks: Some(timing.nominal_ticks),
+                        frame_scale: Some(timing.frame_scale),
+                        ..Default::default()
+                    },
                     services: super::ScriptServices {
                         dialogue_source,
                         combat_taunts,
                         ..default()
                     },
-                    sound_reset,
                     ..Default::default()
                 },
                 Some(&mut random),
@@ -2081,46 +2100,52 @@ pub fn run_ordinary(
                 .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0))),
             scripts: ScriptInputs {
                 hud: hud.as_deref(),
-                activation_use_held: input.as_deref().map(|held| held.action),
-                quick_keys: quick.as_deref().copied(),
-                script_keys: script_keys.as_deref().copied(),
+                player: PlayerInputs {
+                    activation_use_held: input.as_deref().map(|held| held.action),
+                    quick_keys: quick.as_deref().copied(),
+                    script_keys: script_keys.as_deref().copied(),
+                    player_query,
+                    player_controller,
+                },
                 shell_execution: Some(false),
-                death_suppressed: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.death_suppressed().ok()),
-                torch_retained: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.torch_retained().ok()),
-                actor_update_skipped: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.actor_update_skipped().ok()),
-                task_system: cheats.as_ref().and_then(|cheats| cheats.task_system().ok()),
-                animation_system: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.animation_system().ok()),
-                animation_running: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.animation_running().ok()),
-                ground_bypass: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.ground_bypass().ok()),
-                magic_carpet: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.magic_carpet().ok()),
-                player_collision_skipped: cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.player_collision_skipped().ok()),
-                combat_clock_sample: Some(raw_sample),
-                decision_clock: decision_clock
-                    .as_ref()
-                    .map(|clock| clock as &dyn super::super::replay_clock::DecisionClock),
-                nominal_ticks: Some(timing.nominal_ticks),
-                frame_scale: Some(timing.frame_scale),
-                fine_ticks: Some(timing.fine_ticks),
-                step_fps: Some(step_fps),
-                player_query,
-                player_controller,
-                sound_reset,
+                switches: EngineSwitches {
+                    death_suppressed: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.death_suppressed().ok()),
+                    torch_retained: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.torch_retained().ok()),
+                    actor_update_skipped: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.actor_update_skipped().ok()),
+                    task_system: cheats.as_ref().and_then(|cheats| cheats.task_system().ok()),
+                    animation_system: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.animation_system().ok()),
+                    animation_running: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.animation_running().ok()),
+                    ground_bypass: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.ground_bypass().ok()),
+                    magic_carpet: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.magic_carpet().ok()),
+                    player_collision_skipped: cheats
+                        .as_ref()
+                        .and_then(|cheats| cheats.player_collision_skipped().ok()),
+                    sound_reset,
+                },
+                clock: ScriptClock {
+                    combat_clock_sample: Some(raw_sample),
+                    decision_clock: decision_clock
+                        .as_ref()
+                        .map(|clock| clock as &dyn super::super::replay_clock::DecisionClock),
+                    nominal_ticks: Some(timing.nominal_ticks),
+                    frame_scale: Some(timing.frame_scale),
+                    fine_ticks: Some(timing.fine_ticks),
+                    step_fps: Some(step_fps),
+                },
                 services: super::ScriptServices {
                     ambient_sound,
                     dialogue_source,

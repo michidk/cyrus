@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn terrain_sink_check_restores_the_stable_position_only_below_the_margin() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     // The terrain is far below the body (fires) or far above it (does not).
     for (height, sinks) in [(0i16, true), (4000, false)] {
         let (mut world, data, mut scene, ids) = animated_bounce_pair_at([600, 20, 600]);
@@ -24,10 +24,13 @@ fn terrain_sink_check_restores_the_stable_position_only_below_the_margin() {
                 [10, 30],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
-                        step_fps: Some(30),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            step_fps: Some(30),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),

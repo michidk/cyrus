@@ -354,7 +354,7 @@ fn directional_motion_and_forward_tasks_share_the_same_packed_counter() {
 
 #[test]
 fn ordinary_wrapper_clears_unused_counters_and_previous_called_flags() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut data = scripts(vec![Operation::End { target: 0 }]);
     for placement in &mut data.instances {
         placement.object_type = PlacementType::MODEL;
@@ -382,8 +382,7 @@ fn ordinary_wrapper_clears_unused_counters_and_previous_called_flags() {
             [0; 2],
             OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&locomotion_hud()),
                     shell_execution: Some(false),
                     ..Default::default()

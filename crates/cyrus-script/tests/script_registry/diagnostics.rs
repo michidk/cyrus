@@ -91,7 +91,7 @@ fn native_failure_preserves_written_flags_and_restores_runtime() {
 
 #[test]
 fn alternate_main_retains_native_source_before_decoding_strings() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let disable = Operation::Call {
         call: Call {
             function_id: 4,
@@ -154,7 +154,10 @@ fn alternate_main_retains_native_source_before_decoding_strings() {
             alternate,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -175,7 +178,7 @@ fn alternate_main_retains_native_source_before_decoding_strings() {
 
 #[test]
 fn a_watched_native_is_logged_with_its_caller_and_unwatched_ones_are_not() {
-    use cyrus_script::script::{NativeCall, ScriptInputs};
+    use cyrus_script::script::{NativeCall, ScriptClock, ScriptInputs};
     let run = |watch: &[Native]| {
         let (mut world, _, _) = script_jump_fixture(0, |_| {});
         world.watch_natives(watch.iter().copied().collect());
@@ -185,8 +188,7 @@ fn a_watched_native_is_logged_with_its_caller_and_unwatched_ones_are_not() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,

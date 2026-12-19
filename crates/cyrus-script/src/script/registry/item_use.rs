@@ -84,6 +84,7 @@ impl GameHost<'_, '_, '_, '_> {
             let torch = self.torch_inputs(selected, Native::UseItem)?;
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("UseItem nominal ticks unavailable")?;
             let sounds = self
@@ -115,6 +116,7 @@ impl GameHost<'_, '_, '_, '_> {
         let torch = self.torch_inputs(index, Native::UseItem)?;
         let ticks = self
             .inputs
+            .clock
             .nominal_ticks
             .context("UseItem nominal ticks unavailable")?;
         let sounds = self

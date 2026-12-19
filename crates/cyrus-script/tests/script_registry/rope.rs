@@ -71,7 +71,10 @@ fn sample_rope_jump_controller(
     held: &cyrus_script::player::input::PlayerInput,
     fail_sound: bool,
 ) -> anyhow::Result<()> {
-    use cyrus_script::script::{OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion, ScriptClock,
+        ScriptInputs,
+    };
     let player = world.selected_player().unwrap();
     let map = world.id(0).unwrap();
     let prepared = world
@@ -98,20 +101,29 @@ fn sample_rope_jump_controller(
             fine_ticks: 0,
         },
         ScriptInputs {
-            player_controller: Some(PlayerControllerInput {
-                held,
-                walk_mode: false,
-                auto_defend: false,
-                steer: None,
-                claim: None,
-                probes: None,
-            }),
+            player: PlayerInputs {
+                player_controller: Some(PlayerControllerInput {
+                    held,
+                    walk_mode: false,
+                    auto_defend: false,
+                    steer: None,
+                    claim: None,
+                    probes: None,
+                }),
+                ..Default::default()
+            },
             hud: Some(&hud),
-            fine_ticks: Some(0),
+            clock: ScriptClock {
+                fine_ticks: Some(0),
+                nominal_ticks: Some(1),
+                frame_scale: Some(256),
+                ..Default::default()
+            },
             shell_execution: Some(false),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
-            forward_step_clear: Some(true),
+            sampled_locomotion: SampledLocomotion {
+                forward_step_clear: Some(true),
+                ..Default::default()
+            },
             locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                 ground: OrdinaryGroundQuery {
                     scene,
@@ -250,7 +262,9 @@ pub(super) fn tick_rope_classification_with_timing(
     fail_sound: bool,
     [nominal_ticks, fine_ticks, frame_scale]: [u32; 3],
 ) {
-    use cyrus_script::script::{OrdinaryInputs, PlayerControllerInput, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryInputs, PlayerControllerInput, PlayerInputs, ScriptClock, ScriptInputs,
+    };
     let hud = cyrus_script::script::ScriptHud::default();
     hud.configure(
         &inventory_asset(&[]),
@@ -263,20 +277,26 @@ pub(super) fn tick_rope_classification_with_timing(
             OrdinaryInputs {
                 scene: Some(scene),
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(nominal_ticks),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(nominal_ticks),
+                        step_fps: Some(12),
+                        fine_ticks: Some(fine_ticks),
+                        frame_scale: Some(frame_scale),
+                        ..Default::default()
+                    },
                     hud: Some(&hud),
-                    step_fps: Some(12),
-                    fine_ticks: Some(fine_ticks),
-                    frame_scale: Some(frame_scale),
                     shell_execution: Some(false),
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: true,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: true,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             },
@@ -444,7 +464,10 @@ fn detached_rope_countdown_fixture_with(
     cyrus_assets::animation::Animations,
     cyrus_script::player::data::PlayerScene,
 ) {
-    use cyrus_script::{player::input::PlayerInput, script::ScriptInputs};
+    use cyrus_script::{
+        player::input::PlayerInput,
+        script::{ScriptClock, ScriptInputs},
+    };
     let (_, mut world, data, scene) = rope_classification_fixture_with(
         |scripts| {
             scripts.actors.get_mut("CYRUS").unwrap().attributes[Attribute::Health] = 40;
@@ -495,8 +518,7 @@ fn detached_rope_countdown_fixture_with(
             -1,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 shell_execution: Some(false),
                 ..Default::default()
             },
@@ -662,8 +684,11 @@ fn rope_regrab_fixture() -> (
                 player,
                 cyrus_script::script::ScriptStage::Animation,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(256),
-                    frame_scale: Some(0),
+                    clock: cyrus_script::script::ScriptClock {
+                        nominal_ticks: Some(256),
+                        frame_scale: Some(0),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -836,8 +861,8 @@ fn logical_session_preserves_the_selected_rope_jump_latch() {
         player::input::{PlayerInput, PlayerToggles},
         script::{
             LogicalSessionRestoreInputs, LogicalSessionSnapshot, OrdinaryInputs,
-            PlayerControllerInput, ScriptActors, ScriptHud, ScriptInputs, WorldRestoreContext,
-            WorldSnapshotSources,
+            PlayerControllerInput, PlayerInputs, ScriptActors, ScriptClock, ScriptHud,
+            ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
         },
     };
     struct Store;
@@ -934,18 +959,24 @@ fn logical_session_preserves_the_selected_rope_jump_latch() {
                 OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        fine_ticks: Some(8),
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            fine_ticks: Some(8),
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         shell_execution: Some(false),
-                        player_controller: Some(PlayerControllerInput {
-                            held: &held,
-                            walk_mode: true,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        player: PlayerInputs {
+                            player_controller: Some(PlayerControllerInput {
+                                held: &held,
+                                walk_mode: true,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },

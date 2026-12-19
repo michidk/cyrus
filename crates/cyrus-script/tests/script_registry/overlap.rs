@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn ordinary_actor_overlap_reads_current_local_pose_and_excludes_self() {
-    use cyrus_script::script::{ScriptActorId, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorId, ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
         name: Native::MoveByAxis,
@@ -53,8 +53,7 @@ fn ordinary_actor_overlap_reads_current_local_pose_and_excludes_self() {
         84
     );
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     for expected in [1, 0] {
@@ -374,8 +373,7 @@ fn overlap_response_fixture_edited(
             ids[1],
             cyrus_script::script::ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -461,7 +459,9 @@ fn ordinary_overlap_response_moves_logical_actors_and_preserves_model_records() 
 
 #[test]
 fn ordinary_overlap_touch_ends_pass_and_immovable_pair_rolls_back_without_new_actor_mark() {
-    use cyrus_script::script::{OrdinaryOverlapMotion as Motion, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        OrdinaryOverlapMotion as Motion, ScriptClock, ScriptInputs, ScriptStage,
+    };
     let (mut world, data) = overlap_response_fixture(0, 0, 83);
     let id = world.id(0).unwrap();
     let other = world.id(1).unwrap();
@@ -521,8 +521,7 @@ fn ordinary_overlap_touch_ends_pass_and_immovable_pair_rolls_back_without_new_ac
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -607,7 +606,8 @@ pub(super) fn static_overlap_scene(world: u32) -> cyrus_script::player::data::Pl
 fn ordinary_static_overlap_keeps_reverse_placement_order_and_tiny_response() {
     use cyrus_collision::candidates::{ActorCandidate, CandidateOwner, ModelInstance};
     use cyrus_script::script::{
-        OrdinaryOverlapMotion as Motion, OrdinaryOverlapPass as Pass, ScriptInputs, ScriptStage,
+        OrdinaryOverlapMotion as Motion, OrdinaryOverlapPass as Pass, ScriptClock, ScriptInputs,
+        ScriptStage,
     };
     for weight in [128, 0] {
         let (mut world, data) = overlap_response_fixture(weight, 0, 512);
@@ -618,8 +618,7 @@ fn ordinary_static_overlap_keeps_reverse_placement_order_and_tiny_response() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1082,7 +1081,9 @@ fn grounded_overlap_admits_every_living_state_and_preserves_support_contact_orde
 #[test]
 fn grounded_static_overlap_uses_weighted_response_for_every_living_state() {
     use cyrus_collision::candidates::{ActorCandidate, CandidateOwner, ModelInstance};
-    use cyrus_script::script::{OrdinaryOverlapMotion as Motion, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        OrdinaryOverlapMotion as Motion, ScriptClock, ScriptInputs, ScriptStage,
+    };
     for state in (0..=255).map(LivingState::from_byte) {
         let (mut world, data) = overlap_response_fixture_state(128, 0, 512, 8, state);
         let id = world.id(0).unwrap();
@@ -1091,8 +1092,7 @@ fn grounded_static_overlap_uses_weighted_response_for_every_living_state() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1451,7 +1451,10 @@ fn selected_overlap_protection_leaves_other_actor_rollback_and_unlocked_static_m
 fn selected_overlap_fixture_retains_mobility_through_ordinary_updates() {
     use cyrus_script::{
         player::input::PlayerInput,
-        script::{OrdinaryInputs, PlayerControllerInput, ScriptHud, ScriptInputs},
+        script::{
+            OrdinaryInputs, PlayerControllerInput, PlayerInputs, ScriptClock, ScriptHud,
+            ScriptInputs,
+        },
     };
     for weight in [0, 128] {
         let (mut world, data, scene) = selected_overlap_fixture(Some(0), Some(0), weight, 80);
@@ -1479,18 +1482,24 @@ fn selected_overlap_fixture_retains_mobility_through_ordinary_updates() {
                     OrdinaryInputs {
                         scripts: ScriptInputs {
                             hud: Some(&hud),
-                            player_controller: Some(PlayerControllerInput {
-                                held: &held,
-                                walk_mode: false,
-                                auto_defend: false,
-                                steer: None,
-                                claim: None,
-                                probes: None,
-                            }),
-                            nominal_ticks: Some(1),
-                            frame_scale: Some(256),
-                            fine_ticks: Some(8),
-                            step_fps: Some(12),
+                            player: PlayerInputs {
+                                player_controller: Some(PlayerControllerInput {
+                                    held: &held,
+                                    walk_mode: false,
+                                    auto_defend: false,
+                                    steer: None,
+                                    claim: None,
+                                    probes: None,
+                                }),
+                                ..Default::default()
+                            },
+                            clock: ScriptClock {
+                                nominal_ticks: Some(1),
+                                frame_scale: Some(256),
+                                fine_ticks: Some(8),
+                                step_fps: Some(12),
+                                ..Default::default()
+                            },
                             shell_execution: Some(false),
                             ..Default::default()
                         },

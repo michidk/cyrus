@@ -145,7 +145,7 @@ fn stable_recovery_model_contact_assigns_probe_position_before_terrain() {
 fn ordinary_stable_response_restores_snapshot_and_consumes_one_shared_heading_draw() {
     use cyrus_game::random::EngineRandom;
     use cyrus_script::script::{
-        OrdinaryStableRecoveryInputs, ScriptInputs, ScriptSound, ScriptStage,
+        OrdinaryStableRecoveryInputs, ScriptClock, ScriptInputs, ScriptSound, ScriptStage,
     };
     use cyrus_world::sound::AnimationSoundState;
     let mut scripts = cache();
@@ -205,8 +205,7 @@ fn ordinary_stable_response_restores_snapshot_and_consumes_one_shared_heading_dr
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -269,8 +268,7 @@ fn ordinary_stable_response_restores_snapshot_and_consumes_one_shared_heading_dr
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(3),
+                clock: ScriptClock::nominal(3),
                 ..Default::default()
             },
             None,
@@ -287,7 +285,7 @@ fn ordinary_stable_response_restores_snapshot_and_consumes_one_shared_heading_dr
 
 #[test]
 fn ordinary_update_walking_off_an_edge_restores_the_stable_position_and_jumps() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     let attributes = &mut scripts.actors.get_mut("LOGIC").unwrap().attributes;
     attributes[Attribute::Collide] = 4;
@@ -342,10 +340,13 @@ fn ordinary_update_walking_off_an_edge_restores_the_stable_position_and_jumps() 
             [600, 600],
             OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: Some(8),
-                    step_fps: Some(12),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: Some(8),
+                        step_fps: Some(12),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 scene: Some(&scene),
@@ -365,10 +366,13 @@ fn ordinary_update_walking_off_an_edge_restores_the_stable_position_and_jumps() 
             [600, 600],
             OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: Some(8),
-                    step_fps: Some(12),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: Some(8),
+                        step_fps: Some(12),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 scene: Some(&scene),
@@ -392,7 +396,8 @@ fn ordinary_update_walking_off_an_edge_restores_the_stable_position_and_jumps() 
 #[test]
 fn selected_walk_off_recovery_starts_jump_through_ordinary_update() {
     use cyrus_script::script::{
-        OrdinaryInputs, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryInputs, PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock,
+        ScriptInputs,
     };
     let (scripts, world, mut data, mut scene) = player_walking_fixture_with(|scripts| {
         let actor = scripts.actors.get_mut("CYRUS").unwrap();
@@ -445,18 +450,24 @@ fn selected_walk_off_recovery_starts_jump_through_ordinary_update() {
             OrdinaryInputs {
                 scripts: ScriptInputs {
                     hud: Some(&hud),
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: Some(8),
-                    step_fps: Some(12),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: Some(8),
+                        step_fps: Some(12),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
                     ..Default::default()
                 },

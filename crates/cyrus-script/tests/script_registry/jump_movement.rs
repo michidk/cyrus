@@ -4,8 +4,8 @@ use super::*;
 #[test]
 fn held_jump_preserves_the_low_climb_pending_owner() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs, WorldRestoreContext,
-        WorldSnapshotSources,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion, ScriptClock,
+        ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
     };
     let (scripts, mut world, mut data, scene) = player_walking_fixture_with_animation(
         |_| {},
@@ -82,24 +82,33 @@ fn held_jump_preserves_the_low_climb_pending_owner() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &cyrus_script::player::input::PlayerInput {
-                            forward: true,
-                            jump,
-                            ..Default::default()
-                        },
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &cyrus_script::player::input::PlayerInput {
+                                forward: true,
+                                jump,
+                                ..Default::default()
+                            },
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    nominal_ticks: Some(0),
-                    fine_ticks: Some(0),
-                    frame_scale: Some(256),
-                    forward_step_clear: Some(true),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(0),
+                        fine_ticks: Some(0),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),

@@ -82,8 +82,11 @@ fn a_positive_rope_grab_retains_height_before_three_animation_progress_values() 
                 player,
                 ScriptStage::Animation,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(256),
-                    frame_scale: Some(0),
+                    clock: cyrus_script::script::ScriptClock {
+                        nominal_ticks: Some(256),
+                        frame_scale: Some(0),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -261,7 +264,10 @@ fn second_jump_release_advances_regrab_countdown_on_its_ordinary_update() {
 #[test]
 fn directional_release_carries_the_new_speed_only_on_the_next_ordinary_update() {
     use cyrus_script::player::input::PlayerInput;
-    use cyrus_script::script::{OrdinaryInputs, PlayerControllerInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        EngineSwitches, OrdinaryInputs, PlayerControllerInput, PlayerInputs, ScriptClock,
+        ScriptHud, ScriptInputs,
+    };
 
     let (_, mut world, data, scene) = rope_classification_fixture_with(
         |scripts| {
@@ -286,21 +292,30 @@ fn directional_release_carries_the_new_speed_only_on_the_next_ordinary_update() 
                 OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        fine_ticks: Some(8),
-                        frame_scale: Some(256),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            fine_ticks: Some(8),
+                            frame_scale: Some(256),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        magic_carpet: Some(true),
-                        player_controller: Some(PlayerControllerInput {
-                            held,
-                            walk_mode: true,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        switches: EngineSwitches {
+                            magic_carpet: Some(true),
+                            ..Default::default()
+                        },
+                        player: PlayerInputs {
+                            player_controller: Some(PlayerControllerInput {
+                                held,
+                                walk_mode: true,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },

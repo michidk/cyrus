@@ -1,7 +1,7 @@
 //! MoveAboveMe places the selected player through the pending placement the world loop consumes,
 //! relative to the running script's actor, with a prepared player collision shape.
 use super::*;
-use cyrus_script::script::{PlayerCollisionSource, ScriptInputs, WorldLoopOutcome};
+use cyrus_script::script::{PlayerCollisionSource, ScriptClock, ScriptInputs, WorldLoopOutcome};
 
 const ORIGIN: [i32; 3] = [123, 456, 789];
 /// The prepared player shape's positive Y extent, in whole map units.
@@ -101,8 +101,7 @@ impl PlacementWorld {
             self.world.id(0).unwrap(),
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 player_collision: settings.then_some(source),
                 ..Default::default()
             },

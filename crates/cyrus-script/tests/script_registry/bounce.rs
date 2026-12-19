@@ -174,7 +174,7 @@ fn the_bounce_handler_prefix_ends_bounce_object_states_and_drops_an_invalid_supp
 
 #[test]
 fn an_actor_on_a_bouncy_support_bounces_through_the_ground_probe() {
-    use cyrus_script::script::{ModelSupportOwners, OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{ModelSupportOwners, OrdinaryInputs, ScriptClock, ScriptInputs};
     for misc_group in [true, false] {
         let (mut world, data, scene, ids) =
             animated_bounce_pair_with_group([10, 20, 30], misc_group);
@@ -197,10 +197,13 @@ fn an_actor_on_a_bouncy_support_bounces_through_the_ground_probe() {
                 [10, 30],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
-                        step_fps: Some(30),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            step_fps: Some(30),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -231,7 +234,7 @@ fn an_actor_on_a_bouncy_support_bounces_through_the_ground_probe() {
 
 #[test]
 fn queued_motion_resolves_before_the_support_query_and_needs_the_fine_tick_increment() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     // The early queued resolution runs for an actor with the ground-collision bit before any
     // support query; without the step's fine-tick increment it refuses explicitly.
     let (mut world, data, scene, ids) = animated_bounce_pair();
@@ -242,10 +245,13 @@ fn queued_motion_resolves_before_the_support_query_and_needs_the_fine_tick_incre
             [10, 30],
             OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: None,
-                    step_fps: Some(30),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: None,
+                        step_fps: Some(30),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 scene: Some(&scene),
@@ -266,7 +272,7 @@ fn queued_motion_resolves_before_the_support_query_and_needs_the_fine_tick_incre
 
 #[test]
 fn a_bounce_object_early_exit_still_retains_the_stable_position_when_nothing_is_moving() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for (falling, retained) in [(false, true), (true, false)] {
         let (mut world, data, scene, ids) = animated_bounce_pair();
         world.set_living_state_for_test(ids[0], LivingState::BOUNCE_RISING);
@@ -280,10 +286,13 @@ fn a_bounce_object_early_exit_still_retains_the_stable_position_when_nothing_is_
                 [10, 30],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
-                        step_fps: Some(30),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            step_fps: Some(30),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),

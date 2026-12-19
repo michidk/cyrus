@@ -295,8 +295,7 @@ fn exported_island_flag_mapping_binds_a_real_frame_and_restores_the_mesh() {
                     id,
                     stage,
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(ticks),
                         ..Default::default()
                     },
                     None,

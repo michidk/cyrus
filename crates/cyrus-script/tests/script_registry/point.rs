@@ -45,8 +45,7 @@ fn point_wrapper_fixture(
             world.id(0).unwrap(),
             cyrus_script::script::ScriptStage::Tasks,
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -59,7 +58,7 @@ fn point_wrapper_fixture(
 
 #[test]
 fn point_wrapper_retains_actor_fields_separately_and_consumes_shared_unsigned_pause() {
-    use cyrus_script::script::{NativeCommandState, PointCommandState, ScriptInputs};
+    use cyrus_script::script::{NativeCommandState, PointCommandState, ScriptClock, ScriptInputs};
     let (world, _, _) = navigation_owner_fixture();
     assert_eq!(
         world.actors()[0].control_state().unwrap().point_command,
@@ -74,8 +73,7 @@ fn point_wrapper_retains_actor_fields_separately_and_consumes_shared_unsigned_pa
     let first = world.id(0).unwrap();
     let second = world.id(1).unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(3),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(3),
         ..Default::default()
     };
     assert_eq!(
@@ -149,7 +147,7 @@ fn point_wrapper_retains_actor_fields_separately_and_consumes_shared_unsigned_pa
 
 #[test]
 fn point_wrapper_validates_before_pause_and_restores_all_coordinates_above_horizontal_bound() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (scale, distance, expected) in [
         (256, 8192, [9892, -1991, 3300]),
         (256, 8193, [1700, -2000, 3300]),
@@ -169,8 +167,7 @@ fn point_wrapper_validates_before_pause_and_restores_all_coordinates_above_horiz
                 world.id(0).unwrap(),
                 cyrus_script::script::ScriptStage::Tasks,
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -186,8 +183,11 @@ fn point_wrapper_validates_before_pause_and_restores_all_coordinates_above_horiz
                     [0; 3],
                     0,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(scale),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(scale),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -223,7 +223,7 @@ fn point_wrapper_validates_before_pause_and_restores_all_coordinates_above_horiz
 
 #[test]
 fn point_entry_completes_horizontal_arrival_and_retains_pending_motion() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The last column is the motion direction: 15 (a ledge update only the selected player has)
     // takes the same pending branch for any other actor.
     for (
@@ -267,8 +267,7 @@ fn point_entry_completes_horizontal_arrival_and_retains_pending_motion() {
                 id,
                 ScriptStage::Tasks,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -283,8 +282,7 @@ fn point_entry_completes_horizontal_arrival_and_retains_pending_motion() {
                     [101, 999, 303],
                     17,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -321,7 +319,7 @@ fn point_entry_completes_horizontal_arrival_and_retains_pending_motion() {
 
 #[test]
 fn point_immediate_animation_uses_forced_default_and_live_guards() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (enabled, excluded, current, expected) in [
         (false, false, 18, 18),
         (true, true, 18, 18),
@@ -349,8 +347,7 @@ fn point_immediate_animation_uses_forced_default_and_live_guards() {
                     destination,
                     0,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -368,7 +365,7 @@ fn point_immediate_animation_uses_forced_default_and_live_guards() {
 
 #[test]
 fn point_arrival_accepts_horizontal_equality_and_uses_current_or_fallback_speed() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (group, distance, tolerance, arrived) in [
         (18, 2560, 0, true),
         (18, 2561, 0, false),
@@ -386,8 +383,7 @@ fn point_arrival_accepts_horizontal_equality_and_uses_current_or_fallback_speed(
             destination,
             tolerance,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -406,7 +402,7 @@ fn point_arrival_accepts_horizontal_equality_and_uses_current_or_fallback_speed(
 
 #[test]
 fn point_entry_rejects_unavailable_branches_before_pending_motion() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut world = point_movement_fixture(
         0,
         false,
@@ -427,8 +423,7 @@ fn point_entry_rejects_unavailable_branches_before_pending_motion() {
                 position,
                 0,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -463,7 +458,7 @@ fn point_movement_fixture(
 
 #[test]
 fn point_default_animation_dispatches_sound_before_completion_and_propagates_failure() {
-    use cyrus_script::script::{ScriptInputs, ScriptSound};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptSound};
     use cyrus_world::animation::AnimationSound;
     for fail in [false, true] {
         let (_, scripts, mut data) = point_movement_fixture(18, false, true, |_| {}, |_| {});
@@ -480,7 +475,7 @@ fn point_default_animation_dispatches_sound_before_completion_and_propagates_fai
             .unwrap();
         let position = world.spatial(id).unwrap().local.position;
         let mut cues = 0;
-        let result=world.move_ordinary_point(id,position,0,ScriptInputs {nominal_ticks:Some(1),frame_scale:Some(256),..Default::default()}, None,Some(&mut |actor,sound| {
+        let result=world.move_ordinary_point(id,position,0,ScriptInputs { clock: ScriptClock::nominal(1), ..Default::default() }, None,Some(&mut |actor,sound| {
             assert_eq!(actor,id);
             assert!(matches!(sound,ScriptSound::Animation {sound:AnimationSound::Play {effect:17,..},position:Some(p),..} if p==position));
             cues+=1;
@@ -625,7 +620,7 @@ fn node_assignment_releases_before_claim_and_only_current_updates_history() {
 
 #[test]
 fn point_node_arrival_advances_even_when_claim_is_rejected_and_registers_once() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (phase, next, foreign, speed, expected_phase) in [
         (1, 1, false, 8, 8),
         (27, 1, true, 8, 8),
@@ -652,8 +647,7 @@ fn point_node_arrival_advances_even_when_claim_is_rejected_and_registers_once() 
                     [1000000, 999, 1000000],
                     17,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -699,7 +693,7 @@ fn point_node_arrival_advances_even_when_claim_is_rejected_and_registers_once() 
 
 #[test]
 fn point_leap_without_animation_receiver_keeps_logical_start_and_wrapper_save() {
-    use cyrus_script::script::{JumpMotion, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{JumpMotion, ScriptClock, ScriptHud, ScriptInputs};
     for (enabled, deep_water) in [(false, false), (true, false), (true, true)] {
         let (_, mut scripts, mut data) = point_node_fixture(8);
         scripts.updates.animation_system = enabled;
@@ -732,8 +726,7 @@ fn point_leap_without_animation_receiver_keeps_logical_start_and_wrapper_save() 
                     0,
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -770,7 +763,7 @@ fn point_leap_without_animation_receiver_keeps_logical_start_and_wrapper_save() 
 
 #[test]
 fn point_phase_twelve_claims_the_node_on_arrival_like_a_walked_link() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (world, scripts, data) = point_node_fixture(8);
     let mut saved = movement_snapshot(&world, &scripts, &data);
     saved["actors"][0]["control"]["navigation"] =
@@ -790,8 +783,7 @@ fn point_phase_twelve_claims_the_node_on_arrival_like_a_walked_link() {
             [1000000, 999, 1000000],
             17,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -809,7 +801,7 @@ fn point_phase_twelve_claims_the_node_on_arrival_like_a_walked_link() {
 
 #[test]
 fn point_node_rejects_missing_weapon_owner_without_claiming_or_registering() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (world, scripts, data) = point_node_fixture(8);
     let mut saved = movement_snapshot(&world, &scripts, &data);
     saved["actors"][0]["control"]["navigation"] =
@@ -825,8 +817,7 @@ fn point_node_rejects_missing_weapon_owner_without_claiming_or_registering() {
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -845,7 +836,7 @@ fn point_node_rejects_missing_weapon_owner_without_claiming_or_registering() {
 
 #[test]
 fn point_node_animation_sound_failure_precedes_reservation_assignment() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for fail in [false, true] {
         let (_, mut scripts, mut data) = point_node_fixture(8);
         scripts.updates.animation_system = true;
@@ -877,8 +868,7 @@ fn point_node_animation_sound_failure_precedes_reservation_assignment() {
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -917,7 +907,7 @@ fn point_node_animation_sound_failure_precedes_reservation_assignment() {
 
 #[test]
 fn point_phase_zero_claims_the_nearest_free_node_or_stays_in_phase_zero_without_a_map() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (position, hit) in [([0, 0, 0], true), ([90_000_000, 0, 90_000_000], false)] {
         let (mut world, scripts, data) = free_node_fixture(
             serde_json::json!([{"node_count":2,"walk_nodes":[walk_node([0,0,0]),walk_node([5,0,0])]}]),
@@ -936,8 +926,7 @@ fn point_phase_zero_claims_the_nearest_free_node_or_stays_in_phase_zero_without_
                 [1000000, 0, 1000000],
                 0,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -965,7 +954,7 @@ fn point_phase_zero_claims_the_nearest_free_node_or_stays_in_phase_zero_without_
 
 #[test]
 fn point_node_facing_turns_then_selects_walk_or_shared_random_delay() {
-    use cyrus_script::script::{CombatControlState, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptHud, ScriptInputs};
     for phase in [1, 27] {
         for (
             heading,
@@ -1016,8 +1005,7 @@ fn point_node_facing_turns_then_selects_walk_or_shared_random_delay() {
                         0,
                         ScriptInputs {
                             hud: Some(&hud),
-                            nominal_ticks: Some(1),
-                            frame_scale: Some(256),
+                            clock: ScriptClock::nominal(1),
                             ..Default::default()
                         },
                         Some(&mut random),
@@ -1056,7 +1044,7 @@ fn point_node_facing_turns_then_selects_walk_or_shared_random_delay() {
 
 #[test]
 fn point_node_facing_sound_failure_precedes_heading_phase_and_random_changes() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (_, mut scripts, mut data) = point_node_fixture(8);
     scripts.updates.animation_system = true;
     scripts.content_id = scripts.content_identity().unwrap();
@@ -1099,8 +1087,7 @@ fn point_node_facing_sound_failure_precedes_heading_phase_and_random_changes() {
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut random),
@@ -1144,7 +1131,7 @@ fn point_node_facing_sound_failure_precedes_heading_phase_and_random_changes() {
 
 #[test]
 fn point_node_facing_requires_the_shared_random_owner_only_after_alignment() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (world, scripts, data) = point_node_fixture(8);
     let mut saved = movement_snapshot(&world, &scripts, &data);
     saved["actors"][0]["attributes"][110] = 1.into();
@@ -1166,8 +1153,7 @@ fn point_node_facing_requires_the_shared_random_owner_only_after_alignment() {
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1231,8 +1217,7 @@ fn point_delay_fixture(
             id,
             cyrus_script::script::ScriptStage::Animation,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1259,7 +1244,7 @@ fn point_delay_fixture(
 
 #[test]
 fn point_delay_countdown_preserves_signed_word_comparison_and_weapon_exit() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for (word, ticks, weapon, expected_word, expected_phase) in [
         (0, 0, false, 0, 2),
         (1, 1, false, 0, 2),
@@ -1283,8 +1268,7 @@ fn point_delay_countdown_preserves_signed_word_comparison_and_weapon_exit() {
                     17,
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(ticks),
                         ..Default::default()
                     },
                     Some(&mut random),
@@ -1326,7 +1310,7 @@ fn point_delay_countdown_preserves_signed_word_comparison_and_weapon_exit() {
 
 #[test]
 fn point_delay_idle_uses_shared_draws_rejects_three_and_dispatches_before_return() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for (seed, group, expected_state) in [
         (71, 1, 3472157085),
         (5, 2, 2701728395),
@@ -1348,8 +1332,7 @@ fn point_delay_idle_uses_shared_draws_rejects_three_and_dispatches_before_return
                     0,
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     Some(&mut random),
@@ -1404,8 +1387,7 @@ fn point_delay_idle_uses_shared_draws_rejects_three_and_dispatches_before_return
                 0,
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -1426,7 +1408,7 @@ fn point_delay_idle_uses_shared_draws_rejects_three_and_dispatches_before_return
 
 #[test]
 fn point_delay_disabled_animation_retains_group_without_idle_sound_and_continues() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, scripts, data) = point_delay_fixture(16, false, true, false);
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
@@ -1439,8 +1421,7 @@ fn point_delay_disabled_animation_retains_group_without_idle_sound_and_continues
                 0,
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut random),
@@ -1463,7 +1444,7 @@ fn point_delay_disabled_animation_retains_group_without_idle_sound_and_continues
 
 #[test]
 fn point_delay_excluded_receiver_retains_animation_while_command_continues() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for excluded in [true, false] {
         let (world, scripts, data) = point_delay_fixture(16, false, true, true);
         let mut saved = movement_snapshot(&world, &scripts, &data);
@@ -1482,8 +1463,7 @@ fn point_delay_excluded_receiver_retains_animation_while_command_continues() {
                     0,
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     Some(&mut random),
@@ -1529,7 +1509,7 @@ fn point_delay_excluded_receiver_retains_animation_while_command_continues() {
 
 #[test]
 fn point_delay_sound_failure_retains_consumed_random_and_stops_before_wrapper_save() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, scripts, data) = point_delay_fixture(16, false, true, true);
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
@@ -1542,8 +1522,7 @@ fn point_delay_sound_failure_retains_consumed_random_and_stops_before_wrapper_sa
             0,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut random),
@@ -1594,7 +1573,7 @@ fn point_delay_sound_failure_retains_consumed_random_and_stops_before_wrapper_sa
 
 #[test]
 fn point_delay_snapshot_resumes_countdown_and_zero_exit_needs_no_optional_owners() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, scripts, data) = point_delay_fixture(2, false, true, false);
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
@@ -1606,8 +1585,7 @@ fn point_delay_snapshot_resumes_countdown_and_zero_exit_needs_no_optional_owners
             0,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut random),
@@ -1632,8 +1610,7 @@ fn point_delay_snapshot_resumes_countdown_and_zero_exit_needs_no_optional_owners
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1665,7 +1642,7 @@ fn point_delay_snapshot_resumes_countdown_and_zero_exit_needs_no_optional_owners
 
 #[test]
 fn point_delay_missing_random_or_sound_owner_preserves_failure_order() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     for missing_random in [false, true] {
         let (mut world, scripts, data) = point_delay_fixture(16, false, true, true);
         let id = world.id(0).unwrap();
@@ -1678,8 +1655,7 @@ fn point_delay_missing_random_or_sound_owner_preserves_failure_order() {
                 0,
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 if missing_random {
@@ -1723,7 +1699,9 @@ fn point_delay_missing_random_or_sound_owner_preserves_failure_order() {
 
 #[test]
 fn coordinate_walking_restores_only_overshoot_owned_state_at_inclusive_boundaries() {
-    use cyrus_script::script::{OrdinaryMovement, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryMovement, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (heading, snapped) in [
         (0, false),
         (255, false),
@@ -1754,11 +1732,13 @@ fn coordinate_walking_restores_only_overshoot_owned_state_at_inclusive_boundarie
         let moved_id = moved.id(0).unwrap();
         let hud = ScriptHud::default();
         let inputs = ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
-            forward_step_clear: Some(true),
+            sampled_locomotion: SampledLocomotion {
+                forward_step_clear: Some(true),
+                ..Default::default()
+            },
             ..Default::default()
         };
         moved
@@ -1819,7 +1799,7 @@ fn coordinate_walking_restores_only_overshoot_owned_state_at_inclusive_boundarie
 
 #[test]
 fn coordinate_walking_initial_arrival_needs_no_movement_or_sound_owner() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (destination, tolerance) in [([0, i32::MAX, 2560], 0), ([0, i32::MIN, 2577], 17)] {
         let (mut world, scripts, data) = movement_fixture(18, false, false, |_| {}, |_| {});
         let id = world.id(0).unwrap();
@@ -1830,7 +1810,10 @@ fn coordinate_walking_initial_arrival_needs_no_movement_or_sound_owner() {
                     destination,
                     tolerance,
                     ScriptInputs {
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None
@@ -1852,7 +1835,7 @@ fn coordinate_walking_initial_arrival_needs_no_movement_or_sound_owner() {
 
 #[test]
 fn coordinate_walking_reports_live_walk_admission_instead_of_using_run() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs};
     // Collision attribute bits make the step check need live geometry.
     let (mut world, _, _) = movement_fixture(
         18,
@@ -1871,11 +1854,13 @@ fn coordinate_walking_reports_live_walk_admission_instead_of_using_run() {
             [0, 0, 20000],
             0,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                forward_step_clear: Some(true),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -1896,7 +1881,7 @@ fn coordinate_walking_reports_live_walk_admission_instead_of_using_run() {
 
 #[test]
 fn point_walking_continues_then_claims_or_releases_nodes_with_one_registration() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs};
     for (next, foreign, heading, distance, phase, z) in [
         (-1, false, 0, 4096, 0, -3328),
         (1, false, 0, 4096, 2, -2816),
@@ -1927,11 +1912,13 @@ fn point_walking_continues_then_claims_or_releases_nodes_with_one_registration()
                     [1000000, 0, 1000000],
                     0,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        forward_step_clear: Some(true),
+                        sampled_locomotion: SampledLocomotion {
+                            forward_step_clear: Some(true),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -1970,7 +1957,7 @@ fn point_walking_continues_then_claims_or_releases_nodes_with_one_registration()
 
 #[test]
 fn point_walking_faces_only_before_the_exit_marker_and_ignores_pending_turn_result() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs};
     for (exited, heading, distance, phase, movement_flags) in [
         (false, 56, 4096, 2, 0x10),
         (true, 64, 4096, 2, 0x10),
@@ -2000,11 +1987,13 @@ fn point_walking_faces_only_before_the_exit_marker_and_ignores_pending_turn_resu
                 [1000000, 0, 1000000],
                 0,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -2030,7 +2019,7 @@ fn point_walking_faces_only_before_the_exit_marker_and_ignores_pending_turn_resu
 
 #[test]
 fn coordinate_walking_reads_local_bearing_after_movement() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs};
     let (mut world, _, _) = movement_fixture(
         18,
         false,
@@ -2051,11 +2040,13 @@ fn coordinate_walking_reads_local_bearing_after_movement() {
                 [0, 999, 2561],
                 0,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(()))
@@ -2070,7 +2061,7 @@ fn coordinate_walking_reads_local_bearing_after_movement() {
 
 #[test]
 fn point_walking_failed_post_snap_arrival_retains_held_nodes_and_history() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs};
     let (world, scripts, data) = point_node_fixture(8);
     let mut saved = movement_snapshot(&world, &scripts, &data);
     saved["actors"][0]["attributes"][93] = 1.into();
@@ -2090,11 +2081,17 @@ fn point_walking_failed_post_snap_arrival_retains_held_nodes_and_history() {
             [1000000, 0, 1000000],
             0,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(1 << 20),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    frame_scale: Some(1 << 20),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                forward_step_clear: Some(true),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -2150,7 +2147,7 @@ fn point_destination_search_stays_on_current_map_and_ignores_reservations() {
 
 #[test]
 fn point_route_completion_releases_claims_and_retains_phase_and_history() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (current, link, next_owner, expected_result, expected_phase, completion) in [
         (-1, false, 0, 1, 0, None),
         (0, false, 0, 0, 8, Some(3)),
@@ -2204,8 +2201,7 @@ fn point_route_completion_releases_claims_and_retains_phase_and_history() {
                     },
                     17,
                     ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -2318,7 +2314,7 @@ fn point_and_ai_destination_queries_preserve_their_polygon_sidedness() {
 
 #[test]
 fn point_direct_attribute_gate_releases_before_pending_and_default_completion() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (phase, expected_result, expected_phase) in [(11, 1, 21), (22, 1, 21), (21, 0, 21)] {
         let (world, scripts, data) = point_node_fixture(8);
         let mut saved = movement_snapshot(&world, &scripts, &data);
@@ -2338,8 +2334,7 @@ fn point_direct_attribute_gate_releases_before_pending_and_default_completion() 
                     [1000000, 0, 1000000],
                     0,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -2369,7 +2364,9 @@ fn point_direct_attribute_gate_releases_before_pending_and_default_completion() 
 
 #[test]
 fn point_direct_visible_completion_and_rejection_use_live_geometry_owner() {
-    use cyrus_script::script::{LocomotionGeometry, OrdinaryGroundQuery, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        LocomotionGeometry, OrdinaryGroundQuery, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (phase, far, tolerance, expected_result, expected_phase, expected_attribute, sliding) in [
         (8, false, 0, 1, 22, 12, false),
         (11, true, 0, 1, 0, 12, false),
@@ -2417,8 +2414,7 @@ fn point_direct_visible_completion_and_rejection_use_live_geometry_owner() {
             [256, -512, 768]
         };
         let inputs = ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             locomotion_geometry: Some(LocomotionGeometry {
@@ -2574,7 +2570,7 @@ fn node_point_ledge_fixture(
 
 #[test]
 fn node_point_ledge_update_precedes_pending_exit_and_preserves_sound_failure() {
-    use cyrus_script::script::{PlayerCollisionSource, ScriptInputs};
+    use cyrus_script::script::{PlayerCollisionSource, ScriptClock, ScriptInputs};
     for fail in [false, true] {
         let (mut world, data, scene) = node_point_ledge_fixture(0);
         let player = world.selected_player().unwrap();
@@ -2592,9 +2588,12 @@ fn node_point_ledge_update_precedes_pending_exit_and_preserves_sound_failure() {
                     view: [10, 30],
                     actors: &actors,
                 }),
-                nominal_ticks: Some(0),
-                fine_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    fine_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -2647,7 +2646,10 @@ fn node_point_ledge_excluded_player_needs_no_ledge_services() {
                 before,
                 0,
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock {
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

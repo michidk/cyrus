@@ -176,8 +176,11 @@ fn original_load_with_native_source() -> anyhow::Result<(Scripts, ScriptWorld)> 
         world.id(0)?,
         ScriptStage::OrdinaryMain,
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(0),
+            clock: cyrus_script::script::ScriptClock {
+                nominal_ticks: Some(0),
+                frame_scale: Some(0),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -281,8 +284,7 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
     world.update_separate(
         [600, 600],
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             ..Default::default()
         },
         &mut cyrus_game::random::EngineRandom::default(),
@@ -378,8 +380,11 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
         receiver,
         cyrus_script::script::ScriptStage::OrdinaryMain,
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(0),
+            clock: cyrus_script::script::ScriptClock {
+                nominal_ticks: Some(0),
+                frame_scale: Some(0),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,

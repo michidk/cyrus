@@ -1,7 +1,7 @@
 //! `PlayerHealth`, `PlayerArmed` and `PlayerOffset` take the selected player whatever their receiver,
 //! and `GetMovementSpeed` maps the receiver's current group to a speed attribute.
 use super::*;
-use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage};
 
 /// LOGIC (health 20) calls `function(arguments)` into local 0; the selected player has health 77.
 fn run(
@@ -50,8 +50,7 @@ fn run(
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
             hud: with_hud.then_some(&hud),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,
@@ -180,8 +179,7 @@ fn get_movement_speed_maps_the_current_group_to_a_speed_attribute() {
             .bind_animation(id, &data, AnimationGroup::from_index(group))
             .unwrap();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         world
@@ -261,8 +259,7 @@ fn player_queries_follow_selected_state_and_model_presence() {
                     player,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -278,8 +275,7 @@ fn player_queries_follow_selected_state_and_model_presence() {
                 world.id(0).unwrap(),
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -330,8 +326,7 @@ fn player_movement_speed_reads_animation_without_a_model_or_spatial_state() {
             player,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -346,8 +341,7 @@ fn player_movement_speed_reads_animation_without_a_model_or_spatial_state() {
             world.id(0).unwrap(),
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

@@ -82,7 +82,9 @@ fn player_looking_preserves_attached_then_linked_position_priority() {
 
 #[test]
 fn player_looking_dispatch_returns_result_to_script_local() {
-    use cyrus_script::script::{PlayerQuery, QueryInputs, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        PlayerInputs, PlayerQuery, QueryInputs, ScriptClock, ScriptInputs, ScriptStage,
+    };
     for (heading, expected) in [(1024, 1), (1023, 0)] {
         let scripts = random_scripts(
             Native::PlayerLooking,
@@ -98,17 +100,19 @@ fn player_looking_dispatch_returns_result_to_script_local() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    player_query: Some(QueryInputs {
-                        player: Some(PlayerQuery {
-                            position: [origin[0], origin[1], origin[2].wrapping_add(100)],
-                            heading,
+                    clock: ScriptClock::nominal(1),
+                    player: PlayerInputs {
+                        player_query: Some(QueryInputs {
+                            player: Some(PlayerQuery {
+                                position: [origin[0], origin[1], origin[2].wrapping_add(100)],
+                                heading,
+                            }),
+                            distance_override: None,
+                            fallback_position: None,
+                            linked_position: None,
                         }),
-                        distance_override: None,
-                        fallback_position: None,
-                        linked_position: None,
-                    }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -173,7 +177,9 @@ fn player_stand_rejects_missing_player_and_arguments() {
 
 #[test]
 fn player_stand_validates_explicit_selected_identity() {
-    use cyrus_script::script::{ActivationInputs, ModelSupportOwners, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        ActivationInputs, ModelSupportOwners, ScriptClock, ScriptInputs, ScriptStage,
+    };
     for (selected_index, stale, expected_error) in [
         (2, false, None),
         (2, true, Some("stale script actor generation")),
@@ -218,8 +224,7 @@ fn player_stand_validates_explicit_selected_identity() {
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
                 activation: Some(&inputs),
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -333,7 +338,9 @@ fn player_arc_distinguishes_linked_position_from_attached_heading() {
 
 #[test]
 fn player_arc_dispatch_returns_receiver_relative_result() {
-    use cyrus_script::script::{PlayerQuery, QueryInputs, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        PlayerInputs, PlayerQuery, QueryInputs, ScriptClock, ScriptInputs, ScriptStage,
+    };
     for (offset_delta, expected) in [(0, 1), (1, 0)] {
         let mut scripts = random_scripts(
             Native::PlayerArc,
@@ -352,17 +359,19 @@ fn player_arc_dispatch_returns_receiver_relative_result() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
-                    player_query: Some(QueryInputs {
-                        player: Some(PlayerQuery {
-                            position: [origin[0], origin[1], origin[2].wrapping_sub(100)],
-                            heading: 777,
+                    clock: ScriptClock::nominal(1),
+                    player: PlayerInputs {
+                        player_query: Some(QueryInputs {
+                            player: Some(PlayerQuery {
+                                position: [origin[0], origin[1], origin[2].wrapping_sub(100)],
+                                heading: 777,
+                            }),
+                            linked_position: None,
+                            distance_override: None,
+                            fallback_position: None,
                         }),
-                        linked_position: None,
-                        distance_override: None,
-                        fallback_position: None,
-                    }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

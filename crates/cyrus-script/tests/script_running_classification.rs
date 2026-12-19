@@ -1,6 +1,8 @@
 //! Forward amount queries retain classification before animation admission.
 use cyrus_script::script::MotionDirection;
-use cyrus_script::script::{OrdinaryForwardAmountInputs, ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{
+    OrdinaryForwardAmountInputs, ScriptClock, ScriptInputs, ScriptStage, ScriptWorld,
+};
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
@@ -128,8 +130,7 @@ fn fixture(
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

@@ -1,8 +1,8 @@
 //! Native running and walking retain independent movement classifications.
 use cyrus_script::script::MotionDirection;
 use cyrus_script::script::{
-    OrdinaryForwardAmountInputs, OrdinaryMovement, ScriptHud, ScriptInputs, ScriptSound,
-    ScriptStage, ScriptWorld,
+    OrdinaryForwardAmountInputs, OrdinaryMovement, ScriptClock, ScriptHud, ScriptInputs,
+    ScriptSound, ScriptStage, ScriptWorld,
 };
 
 mod support;
@@ -135,8 +135,7 @@ fn advance(
         world.id(0)?,
         stage,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -332,8 +331,7 @@ fn native_poll_rewrites_classification_after_another_public_movement_producer() 
                     1,
                     0,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         hud: Some(&hud),
                         shell_execution: Some(false),
                         ..Default::default()

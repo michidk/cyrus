@@ -136,8 +136,7 @@ fn installed_rope_terminals_are_transient_collision_candidates() -> Result<()> {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                 },

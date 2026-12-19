@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn killed_map_actor_keeps_its_named_pose() -> anyhow::Result<()> {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.definition.references = vec![Property::AngleVy];
@@ -56,8 +56,7 @@ fn killed_map_actor_keeps_its_named_pose() -> anyhow::Result<()> {
     let mut world = ScriptWorld::prepare(&scripts, 1)?;
     world.prepare_spatial()?;
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     world.advance(
@@ -93,7 +92,9 @@ fn killed_map_actor_keeps_its_named_pose() -> anyhow::Result<()> {
 
 #[test]
 fn retired_created_references_are_unsupported_without_promoting_duplicates() -> anyhow::Result<()> {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     for (restore, target) in [false, true].into_iter().flat_map(|restore| {
         [Object::Named { string: 0 }, Object::Local { index: 1 }]
             .into_iter()
@@ -206,8 +207,7 @@ fn retired_created_references_are_unsupported_without_promoting_duplicates() -> 
         let first = world.create_object(creator, "PROJECTILE", [0; 3], [0, 111, 0])?;
         let reader = world.create_object(creator, "PROJECTILE", [0; 3], [0, 222, 0])?;
         let inputs = ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         world.advance(
@@ -436,8 +436,7 @@ fn created_objects_use_identifier_zero_and_first_namespace_registration_wins() {
             second,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -454,7 +453,7 @@ fn created_objects_use_identifier_zero_and_first_namespace_registration_wins() {
 #[test]
 fn map_animation_initialization_retains_independent_frames_and_rejects_reinitialization() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     for instance in &mut scripts.instances {
         instance.object_type = PlacementType::MODEL;
@@ -514,7 +513,10 @@ fn map_animation_initialization_retains_independent_frames_and_rejects_reinitial
             first,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -1001,7 +1003,7 @@ fn bevy_world_removal_and_same_handle_reload_expire_actor_ids() {
 
 #[test]
 fn kill_me_marks_the_receiver_dead_hides_its_model_and_stops_its_sounds() {
-    use cyrus_script::script::{ScriptInputs, ScriptSound, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptSound, ScriptStage};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.content_id = scripts.content_identity().unwrap();
@@ -1017,7 +1019,10 @@ fn kill_me_marks_the_receiver_dead_hides_its_model_and_stops_its_sounds() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut record),
@@ -1034,7 +1039,7 @@ fn kill_me_marks_the_receiver_dead_hides_its_model_and_stops_its_sounds() {
 
 #[test]
 fn kill_me_releases_the_receivers_light_and_flat_records() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions.push(Function {
         name: Native::Light,
@@ -1065,7 +1070,10 @@ fn kill_me_releases_the_receivers_light_and_flat_records() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut record),
@@ -1080,7 +1088,7 @@ fn kill_me_releases_the_receivers_light_and_flat_records() {
 
 #[test]
 fn fresh_preparation_after_kill_me_leaks_no_killed_state_records_or_tasks() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions.push(Function {
         name: Native::Light,
@@ -1108,7 +1116,10 @@ fn fresh_preparation_after_kill_me_leaks_no_killed_state_records_or_tasks() {
             old,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut record),
@@ -1140,7 +1151,10 @@ fn fresh_preparation_after_kill_me_leaks_no_killed_state_records_or_tasks() {
             fresh,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut fresh_record),
@@ -1218,7 +1232,7 @@ fn kill_my_tasks_clears_every_task_slot_at_once_and_later_tasks_survive() {
 
 #[test]
 fn kill_me_clears_receiver_tasks_before_marking_the_actor_dead() {
-    use cyrus_script::script::{ScriptInputs, ScriptSound, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptSound, ScriptStage};
     let mut scripts = wait_cache(vec![
         wait(
             4,
@@ -1254,7 +1268,10 @@ fn kill_me_clears_receiver_tasks_before_marking_the_actor_dead() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut record),
@@ -1270,7 +1287,7 @@ fn kill_me_clears_receiver_tasks_before_marking_the_actor_dead() {
 #[test]
 fn a_created_object_takes_its_creators_frame_runs_each_update_and_survives_a_snapshot() {
     use cyrus_script::script::{
-        ScriptActorSource, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+        ScriptActorSource, ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
     };
     let mut scripts = cache();
     let mut projectile = scripts.actors["LOGIC"].clone();
@@ -1309,8 +1326,7 @@ fn a_created_object_takes_its_creators_frame_runs_each_update_and_survives_a_sna
     world
         .update_created(
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1349,7 +1365,7 @@ fn killed_created_lineup_receiver_never_resumes_its_waiting_main() -> anyhow::Re
     use anyhow::{Context, ensure};
     use cyrus_script::script::{
         LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, PlayerCollisionSource,
-        ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
     };
     for restore_before_cleanup in [false, true] {
         let (scripts, mut world, mut data, scene) = player_walking_fixture_with(|scripts| {
@@ -1427,8 +1443,7 @@ fn killed_created_lineup_receiver_never_resumes_its_waiting_main() -> anyhow::Re
         let prepared =
             world.prepare_ordinary_collision_query(player, &scene, &data, [10, 30], &actors)?;
         let inputs = ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             shell_execution: Some(false),
             hud: Some(&hud),
             player_collision: Some(PlayerCollisionSource {
@@ -1536,8 +1551,7 @@ fn killed_created_lineup_receiver_never_resumes_its_waiting_main() -> anyhow::Re
         for _ in 0..3 {
             world.update_created(
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut random,
@@ -1571,7 +1585,7 @@ fn killed_created_lineup_receiver_never_resumes_its_waiting_main() -> anyhow::Re
 
 #[test]
 fn created_object_killed_by_its_hook_does_not_run_main() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut scripts = cache();
     let kill_id = scripts.definition.functions.len() as u16;
     scripts.definition.functions.push(Function {
@@ -1597,8 +1611,7 @@ fn created_object_killed_by_its_hook_does_not_run_main() {
     world
         .update_created(
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1705,8 +1718,7 @@ fn retained_world_places_player_roles_at_the_new_destination() {
                 logic,
                 ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -1750,8 +1762,7 @@ fn retained_world_places_player_roles_at_the_new_destination() {
             logic,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

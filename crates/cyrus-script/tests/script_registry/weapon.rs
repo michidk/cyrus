@@ -134,14 +134,13 @@ fn run_display_script(
     world: &mut ScriptWorld,
     data: &cyrus_assets::animation::Animations,
 ) -> anyhow::Result<()> {
-    use cyrus_script::script::{AnimationData, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{AnimationData, ScriptClock, ScriptInputs, ScriptStage};
     let id = world.id(0)?;
     world.advance(
         id,
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             animations: Some(AnimationData(data)),
             ..Default::default()
         },
@@ -228,8 +227,7 @@ fn display_models_replace_the_equipped_placements_retained_words_and_expire_with
             [10, 30],
             OrdinaryInputs {
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,
@@ -346,14 +344,13 @@ fn run_display_items(
     data: &cyrus_assets::animation::Animations,
     hud: &cyrus_script::script::ScriptHud,
 ) -> anyhow::Result<()> {
-    use cyrus_script::script::{AnimationData, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{AnimationData, ScriptClock, ScriptInputs, ScriptStage};
     let id = world.id(0)?;
     world.advance(
         id,
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             animations: Some(AnimationData(data)),
             hud: Some(hud),
             ..Default::default()
@@ -413,8 +410,7 @@ fn display_items_place_the_item_list_hand_model_for_the_frame() {
             [10, 30],
             OrdinaryInputs {
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,
@@ -789,7 +785,7 @@ fn static_weapon_contact_uses_retained_tip_first_and_keeps_attack_intent() {
 
 #[test]
 fn draw_sword_enters_the_draw_state_and_a_weapon_item_use_draws_it() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for item_use in [false, true] {
         let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
             let name = if item_use {
@@ -856,8 +852,7 @@ fn draw_sword_enters_the_draw_state_and_a_weapon_item_use_draws_it() {
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -885,7 +880,7 @@ fn draw_sword_enters_the_draw_state_and_a_weapon_item_use_draws_it() {
 
 #[test]
 fn sheath_sword_and_end_combat_dispatch_to_the_combat_services() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // An unarmed player cannot sheathe, so SheathSword completes without a state change; endCombat
     // still runs its unconditional reset of the lifecycle selector, AI mode and combat flag.
     for function in [Native::SheathSword, Native::EndCombat] {
@@ -950,8 +945,7 @@ fn sheath_sword_and_end_combat_dispatch_to_the_combat_services() {
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -983,7 +977,7 @@ fn sheath_sword_and_end_combat_dispatch_to_the_combat_services() {
 #[test]
 fn kill_me_releases_equipped_weapon_presentation_before_resurrection() {
     use cyrus_assets::animation::AnimationModel;
-    use cyrus_script::script::{ScriptInputs, WeaponInputs};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, WeaponInputs};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.definition.functions.push(Function {
@@ -1063,8 +1057,7 @@ fn kill_me_releases_equipped_weapon_presentation_before_resurrection() {
     assert!(world.model_presentation(id).unwrap().is_some());
     assert_eq!(world.equipped_weapon(id).unwrap().unwrap().model, "HILT");
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world

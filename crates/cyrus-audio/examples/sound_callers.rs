@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
 };
 use cyrus_audio::sound::{Effect, SoundEffects, SoundPlugin};
-use cyrus_script::script::{ScriptInputs, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_world::sound::SoundCue;
 use std::time::Duration;
 
@@ -128,8 +128,7 @@ fn step(
         Ok(())
     };
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     if *shells {

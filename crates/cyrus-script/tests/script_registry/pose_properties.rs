@@ -1,6 +1,6 @@
 //! `last_pos`, `start_pos` and `last_angle` are the previous position, the saved start and the angle history.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{EngineSwitches, PlayerInputs, ScriptClock, ScriptInputs, ScriptStage};
 
 fn int(value: i32) -> Value {
     Value::Integer { value }
@@ -144,14 +144,16 @@ fn try_pose_world(
         id,
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
-            player_query: Some(cyrus_script::script::QueryInputs {
-                player: None,
-                distance_override: None,
-                fallback_position: None,
-                linked_position: None,
-            }),
+            clock: ScriptClock::nominal(1),
+            player: PlayerInputs {
+                player_query: Some(cyrus_script::script::QueryInputs {
+                    player: None,
+                    distance_override: None,
+                    fallback_position: None,
+                    linked_position: None,
+                }),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -568,8 +570,7 @@ fn a_script_that_marks_itself_dead_is_skipped_by_later_ordinary_updates() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -682,9 +683,11 @@ fn the_task_cheat_state_switches_the_ordinary_script_stage_off() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    task_system,
+                    clock: ScriptClock::nominal(1),
+                    switches: EngineSwitches {
+                        task_system,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -716,9 +719,15 @@ fn the_animation_state_two_runs_the_system_without_the_movement_natives_group_wa
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    animation_system: strict,
-                    animation_running: running,
+                    clock: ScriptClock {
+                        nominal_ticks: Some(0),
+                        ..Default::default()
+                    },
+                    switches: EngineSwitches {
+                        animation_system: strict,
+                        animation_running: running,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

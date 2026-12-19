@@ -122,6 +122,7 @@ impl ScriptWorld {
             )?;
             self.send_combat_message(defender, attacker, CombatMessageCode::BLOCK)?;
             let clock = inputs
+                .clock
                 .combat_clock_sample
                 .context("combat clock sample unavailable")? as i32;
             self.request_timed_combat_taunt(

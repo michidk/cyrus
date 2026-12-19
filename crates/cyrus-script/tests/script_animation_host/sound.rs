@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_playback() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{EngineSwitches, ScriptClock, ScriptInputs};
     use cyrus_world::sound::{AmbientSoundDriver, AmbientSoundRequest, AmbientSoundUpdate};
     use std::sync::Mutex;
     #[derive(Debug, Default)]
@@ -53,9 +53,11 @@ fn ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_pla
             ambient_sound: Some(&driver),
             ..Default::default()
         },
-        sound_reset: Some(false),
-        frame_scale: Some(256),
-        nominal_ticks: Some(0),
+        switches: EngineSwitches {
+            sound_reset: Some(false),
+            ..Default::default()
+        },
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -85,7 +87,10 @@ fn ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_pla
             id,
             ScriptStage::Tasks,
             ScriptInputs {
-                frame_scale: Some(50),
+                clock: ScriptClock {
+                    frame_scale: Some(50),
+                    ..inputs.clock
+                },
                 ..inputs
             },
             None,
@@ -114,7 +119,10 @@ fn ambient_slots_retain_separate_handles_reset_explicitly_and_cancel_without_pla
             id,
             ScriptStage::Tasks,
             ScriptInputs {
-                sound_reset: Some(true),
+                switches: EngineSwitches {
+                    sound_reset: Some(true),
+                    ..inputs.switches
+                },
                 ..inputs
             },
             None,
@@ -358,8 +366,7 @@ fn positional_sound_uses_live_slave_attribute_instead_of_retained_family_members
                 id,
                 BODY,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut |_, sound| {
@@ -387,7 +394,8 @@ fn positional_sound_uses_live_slave_attribute_instead_of_retained_family_members
 #[test]
 fn speech_animation_owns_pending_prompt_and_override_at_its_cycle_boundary() {
     use cyrus_script::script::{
-        DialogueLine, DialogueSource, PlayerQuery, QueryInputs, ScriptInputs,
+        DialogueLine, DialogueSource, EngineSwitches, PlayerInputs, PlayerQuery, QueryInputs,
+        ScriptClock, ScriptInputs,
     };
     #[derive(Debug)]
     struct Source;
@@ -503,8 +511,7 @@ fn speech_animation_owns_pending_prompt_and_override_at_its_cycle_boundary() {
                         ScriptStage::Body(Thread::Interrupt),
                         ScriptInputs {
                             activation: Some(&activation),
-                            nominal_ticks: Some(0),
-                            frame_scale: Some(256),
+                            clock: ScriptClock::nominal(0),
                             ..Default::default()
                         },
                         None,
@@ -525,18 +532,23 @@ fn speech_animation_owns_pending_prompt_and_override_at_its_cycle_boundary() {
                     dialogue_source: Some(&Source),
                     ..Default::default()
                 },
-                sound_reset: Some(reset),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                player_query: Some(QueryInputs {
-                    player: Some(PlayerQuery {
-                        position: [distance * 256, 0, 0],
-                        heading: 0,
+                switches: EngineSwitches {
+                    sound_reset: Some(reset),
+                    ..Default::default()
+                },
+                clock: ScriptClock::nominal(1),
+                player: PlayerInputs {
+                    player_query: Some(QueryInputs {
+                        player: Some(PlayerQuery {
+                            position: [distance * 256, 0, 0],
+                            heading: 0,
+                        }),
+                        distance_override: Some(false),
+                        fallback_position: None,
+                        linked_position: None,
                     }),
-                    distance_override: Some(false),
-                    fallback_position: None,
-                    linked_position: None,
-                }),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             world.advance(id, BODY, inputs, None, None, 30).unwrap();

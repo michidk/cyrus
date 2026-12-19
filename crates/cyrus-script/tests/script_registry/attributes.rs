@@ -256,7 +256,10 @@ fn set_attribute_forty_four_is_refused_for_a_dead_actor_without_a_combat_record(
             id,
             cyrus_script::script::ScriptStage::OrdinaryMain,
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut sink),

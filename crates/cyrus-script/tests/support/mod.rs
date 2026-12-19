@@ -2,7 +2,7 @@
 //! advance. Each test file is its own crate, so a helper one file does not call would warn.
 #![allow(dead_code)]
 use cyrus_assets::script::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::Thread;
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
@@ -121,8 +121,7 @@ pub fn advance(world: &mut ScriptWorld, caller: usize) -> anyhow::Result<()> {
         world.id(caller)?,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

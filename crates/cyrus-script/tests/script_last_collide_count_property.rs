@@ -1,7 +1,7 @@
 //! Receiver-owned collision-response age uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::surface::Surface;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 
 mod support;
@@ -143,8 +143,7 @@ fn ordinary_wrapper_consumes_property_age_after_real_water_response() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(ticks),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(ticks),
                     ..Default::default()
                 },
                 None,

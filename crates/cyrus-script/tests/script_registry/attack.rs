@@ -154,7 +154,9 @@ fn live_paced_pick_uses_receiver_geometry_and_branch_specific_damage() {
 
 #[test]
 fn live_attack_executor_uses_four_slots_and_orders_animation_before_combat_writes() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     let mut scripts = cache();
     scripts
         .actors
@@ -262,7 +264,10 @@ fn live_attack_executor_uses_four_slots_and_orders_animation_before_combat_write
                 id,
                 0,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut |_, _| panic!("missing metadata dispatched sound"),
@@ -330,7 +335,10 @@ fn live_attack_executor_uses_four_slots_and_orders_animation_before_combat_write
             id,
             0,
             ScriptInputs {
-                nominal_ticks: ticks,
+                clock: ScriptClock {
+                    nominal_ticks: ticks,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut |owner, _| {
@@ -398,8 +406,8 @@ fn live_attack_executor_uses_four_slots_and_orders_animation_before_combat_write
 fn armed_attack_retained_taunt_sample_suppresses_only_until_cache_cleared() {
     use cyrus_script::script::{
         CombatTauntPlayback, CombatTauntSource, DialogueLine, OrdinaryGroundQuery,
-        PlayerControllerInput, ScriptActorSource, ScriptInputs, WorldRestoreContext,
-        WorldSnapshotSources,
+        PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock, ScriptInputs,
+        WorldRestoreContext, WorldSnapshotSources,
     };
     #[derive(Debug)]
     struct Source(std::cell::RefCell<(Option<u8>, Vec<&'static str>)>);
@@ -554,16 +562,18 @@ fn armed_attack_retained_taunt_sample_suppresses_only_until_cache_cleared() {
                     },
                     ScriptInputs {
                         hud: Some(&hud),
-                        player_controller: Some(PlayerControllerInput {
-                            held: &held,
-                            walk_mode: false,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        player: PlayerInputs {
+                            player_controller: Some(PlayerControllerInput {
+                                held: &held,
+                                walk_mode: false,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
+                        clock: ScriptClock::nominal(1),
                         shell_execution: Some(false),
                         services: cyrus_script::script::ScriptServices {
                             combat_taunts: Some(&playback),

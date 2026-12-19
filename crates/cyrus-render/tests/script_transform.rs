@@ -8,7 +8,7 @@ use serde_json::json;
 
 #[test]
 fn script_visibility_and_stored_position_follow_binding_lifetime() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The third case shows the actor but marks its `invisible` byte, which hides only the body.
     for (function, expected, invisible) in [
         ("HideMe", Visibility::Hidden, false),
@@ -65,8 +65,7 @@ fn script_visibility_and_stored_position_follow_binding_lifetime() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

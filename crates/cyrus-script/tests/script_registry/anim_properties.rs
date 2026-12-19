@@ -2,7 +2,7 @@
 //! and the production playback advances from the assigned values.
 use super::*;
 use cyrus_assets::animation::Animations;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 fn int(value: i32) -> Value {
     Value::Integer { value }
@@ -184,7 +184,10 @@ impl Fixture {
                 self.id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(ticks),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(ticks),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -202,8 +205,7 @@ impl Fixture {
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
                     animations: Some(cyrus_script::script::AnimationData(&self.data)),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -348,8 +350,7 @@ fn run_body(fixture: &mut Fixture) -> anyhow::Result<()> {
         caller,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         },
         None,
@@ -403,8 +404,7 @@ fn the_frame_wait_completes_from_a_progress_byte_a_script_wrote() {
         run_body(&mut fixture).unwrap();
         let caller = fixture.world.id(0).unwrap();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         };
         fixture
@@ -478,7 +478,10 @@ fn a_cursor_outside_the_group_fails_playback_stickily_and_the_record_stops_readi
             fixture.id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -550,8 +553,7 @@ fn writing_anim_current_switches_the_commands_a_later_step_reads() {
             caller,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,

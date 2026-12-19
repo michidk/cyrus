@@ -41,8 +41,7 @@ fn face_object_step(world: &mut ScriptWorld, stage: ScriptStage) {
             id,
             stage,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 hud: Some(&hud),
                 shell_execution: Some(false),
                 ..Default::default()
@@ -85,7 +84,7 @@ pub(super) fn facing_world(
     cyrus_script::script::ScriptActorId,
     cyrus_script::script::ScriptActorId,
 ) {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.instances[0].map_position = [0, 5, 0];
     scripts.instances[0].angles[1] = heading;
@@ -132,8 +131,7 @@ pub(super) fn facing_world(
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

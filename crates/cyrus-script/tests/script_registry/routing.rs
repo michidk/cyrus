@@ -484,8 +484,7 @@ pub(super) fn actor_reference_step(
         id,
         ScriptStage::Body(Thread::Main),
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

@@ -133,7 +133,7 @@ fn ordinary_falling_caller_obeys_the_live_animation_vertical_marker() {
 
 #[test]
 fn ordinary_falling_reads_the_replacement_groups_vertical_marker() {
-    use cyrus_script::script::{ObstacleEnvironment, ScriptInputs};
+    use cyrus_script::script::{ObstacleEnvironment, ScriptClock, ScriptInputs};
     for replacement_suppressed in [false, true] {
         let (world, scripts, mut data) = movement_fixture(
             0,
@@ -170,8 +170,7 @@ fn ordinary_falling_reads_the_replacement_groups_vertical_marker() {
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -299,7 +298,7 @@ fn assert_static_fall_landing(
     fall_damage: bool,
     fall_hold: bool,
 ) {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for fps in [Some(9), Some(10), Some(30), None] {
         let mut scripts = cache();
         scripts.instances.truncate(1);
@@ -343,10 +342,13 @@ fn assert_static_fall_landing(
                 [600, 600],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
-                        step_fps: fps,
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            step_fps: fps,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -736,7 +738,7 @@ fn ordinary_update_defers_falling_to_the_active_model_vertical_marker() {
 }
 
 fn ordinary_animated_fall_landing(water: bool, fatal_distance: bool, model_vertical: bool) {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     scripts.updates.fall_landing = Some(cyrus_assets::script::FallLanding {
         death_height: if fatal_distance { 1 } else { 568 },
@@ -790,10 +792,13 @@ fn ordinary_animated_fall_landing(water: bool, fatal_distance: bool, model_verti
                 [600, 600],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(8),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(8),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(scene),
@@ -880,7 +885,7 @@ fn ordinary_animated_fall_landing(water: bool, fatal_distance: bool, model_verti
 
 #[test]
 fn a_support_miss_in_a_jump_group_carries_the_last_displacement_into_the_fall() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     let attributes = &mut scripts.actors.get_mut("LOGIC").unwrap().attributes;
     attributes[Attribute::Collide] = 4;
@@ -937,10 +942,13 @@ fn a_support_miss_in_a_jump_group_carries_the_last_displacement_into_the_fall() 
             [600, 600],
             OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: Some(8),
-                    step_fps: Some(12),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: Some(8),
+                        step_fps: Some(12),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 scene: Some(&scene),

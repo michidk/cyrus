@@ -75,6 +75,7 @@ impl<'h, 'a, 's, 'i, 'r> PlayerLineup<'h, 'a, 's, 'i, 'r> {
         Ok(self
             .host
             .inputs
+            .clock
             .frame_scale
             .context("lineup requires frame_scale")? as i32)
     }
@@ -147,6 +148,7 @@ impl<'h, 'a, 's, 'i, 'r> PlayerLineup<'h, 'a, 's, 'i, 'r> {
         let scale = self
             .host
             .inputs
+            .clock
             .frame_scale
             .context("lineup requires frame_scale")?;
         let turn = crate::script::ordinary_slope_turn(
@@ -163,6 +165,7 @@ impl<'h, 'a, 's, 'i, 'r> PlayerLineup<'h, 'a, 's, 'i, 'r> {
             let ticks = self
                 .host
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("lineup requires nominal_ticks")?;
             let sounds = self
@@ -229,6 +232,7 @@ impl<'h, 'a, 's, 'i, 'r> PlayerLineup<'h, 'a, 's, 'i, 'r> {
                     .unwrap_or(false),
                 shell_execution: inputs.shell_execution.unwrap_or(false),
                 ticks: inputs
+                    .clock
                     .nominal_ticks
                     .context("lineup requires nominal_ticks")?,
             },
@@ -336,6 +340,7 @@ impl LineupPort for PlayerLineup<'_, '_, '_, '_, '_> {
             let ticks = self
                 .host
                 .inputs
+                .clock
                 .nominal_ticks
                 .context("lineup requires nominal_ticks")?;
             angles[2] = alignment::level_roll(angles[2], ticks);
@@ -402,6 +407,7 @@ impl LineupPort for PlayerLineup<'_, '_, '_, '_, '_> {
                         let ticks = self
                             .host
                             .inputs
+                            .clock
                             .nominal_ticks
                             .context("lineup requires nominal_ticks")?;
                         let sounds = self

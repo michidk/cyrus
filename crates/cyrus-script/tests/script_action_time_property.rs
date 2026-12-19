@@ -2,7 +2,7 @@
 use cyrus_assets::script::PlacementType;
 use cyrus_script::script::JumpMotion;
 use cyrus_script::script::test_support::ScriptWorldTestExt;
-use cyrus_script::script::{ScriptInputs, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 
@@ -160,10 +160,13 @@ fn production_late_window_consumes_property_seed_at_unsigned_and_wrapping_bounda
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(ticks),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -215,8 +218,7 @@ fn missing_late_collision_input_keeps_timer_before_its_consumer_and_sticks_failu
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,
@@ -257,10 +259,13 @@ fn a_falling_byte_in_a_ledge_state_runs_the_late_stage_without_the_ground_respon
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),

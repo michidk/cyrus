@@ -27,7 +27,7 @@ fn wait_line_up_scripts(object: Object) -> Scripts {
 
 #[test]
 fn wait_line_up_stays_active_while_the_argument_actors_alignment_flag_is_set() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let scripts = wait_line_up_scripts(Object::Named { string: 0 });
     let data = cyrus_assets::animation::Animations {
         version: 2,
@@ -38,8 +38,7 @@ fn wait_line_up_stays_active_while_the_argument_actors_alignment_flag_is_set() {
         unsupported: Default::default(),
     };
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let world = ScriptWorld::prepare(&scripts, 17).unwrap();
@@ -253,13 +252,12 @@ impl OrdinaryLineUp {
     /// One scheduler round: the caller's ordinary update, then the receiver's task update, or its
     /// interrupt script when `receiver_script` is set.
     fn round(&mut self, receiver_script: bool) -> anyhow::Result<()> {
-        use cyrus_script::script::{PlayerCollisionSource, ScriptInputs, ScriptStage};
+        use cyrus_script::script::{PlayerCollisionSource, ScriptClock, ScriptInputs, ScriptStage};
         let (caller, receiver) = (self.world.id(1)?, self.world.id(0)?);
         let actors = [receiver, caller];
         let hud = cyrus_script::script::ScriptHud::default();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             player_collision: Some(PlayerCollisionSource {
@@ -415,7 +413,7 @@ fn cancelling_an_object_line_up_leaves_the_flag_that_wait_line_up_keeps_reading(
 fn a_receivers_lineup_natives_walk_the_selected_player_onto_the_target() {
     use cyrus_script::script::{
         LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, PlayerCollisionSource,
-        ScriptActorSource, ScriptInputs, ScriptStage,
+        ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage,
     };
     #[derive(Clone, Copy, Debug)]
     enum Continuation {
@@ -568,8 +566,7 @@ fn a_receivers_lineup_natives_walk_the_selected_player_onto_the_target() {
             let inputs = ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 player_collision: Some(PlayerCollisionSource {
                     scene: &scene,
                     animations: &data,
@@ -913,7 +910,7 @@ fn scheduler_round_for(
 ) -> anyhow::Result<()> {
     use cyrus_script::script::{
         LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery, PlayerCollisionSource,
-        ScriptActorSource, ScriptInputs, ScriptStage,
+        ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage,
     };
     let index = world
         .actors()
@@ -933,8 +930,7 @@ fn scheduler_round_for(
     let inputs = ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         player_collision: Some(PlayerCollisionSource {
             scene,
             animations: data,
@@ -1608,7 +1604,7 @@ fn initialized_lineup_references_are_validated_before_session_replacement() {
         script::{
             LocomotionGeometry, LogicalSessionRestoreInputs, LogicalSessionSnapshot,
             ObstacleEnvironment, OrdinaryGroundQuery, PlayerCollisionSource, ScriptActors,
-            ScriptHud, ScriptInputs, ScriptStage, WorldSnapshotSources,
+            ScriptClock, ScriptHud, ScriptInputs, ScriptStage, WorldSnapshotSources,
         },
     };
     struct Store;
@@ -1698,8 +1694,7 @@ fn initialized_lineup_references_are_validated_before_session_replacement() {
         .prepare_ordinary_collision_query(player, &scene, &data, [10, 30], &actors)
         .unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         hud: Some(&hud),
         shell_execution: Some(false),
         player_collision: Some(PlayerCollisionSource {

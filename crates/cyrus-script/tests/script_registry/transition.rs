@@ -130,7 +130,7 @@ fn selected_surface_transition_requests_swim_groups_and_plays_the_splash_sound()
 
 #[test]
 fn walking_continuation_enters_and_leaves_deep_water_facing_forward() {
-    use cyrus_script::script::{ScriptHud, ScriptInputs, ScriptSound};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs, ScriptSound};
     for (previous, stored, expected, effect) in [
         (
             Surface::UNKNOWN,
@@ -154,7 +154,10 @@ fn walking_continuation_enters_and_leaves_deep_water_facing_forward() {
                 id,
                 ScriptInputs {
                     hud: Some(&hud),
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

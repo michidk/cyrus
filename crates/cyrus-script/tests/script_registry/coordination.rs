@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn change_group_and_user_store_the_low_byte_and_reject_divergent_membership() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The attribute after one call by an actor created with `creation` and, optionally, a direct
     // attribute write between creation and the call.
     let run = |function: Native,
@@ -29,8 +29,7 @@ fn change_group_and_user_store_the_low_byte_and_reject_divergent_membership() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

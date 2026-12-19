@@ -38,7 +38,7 @@ impl GameHost<'_, '_, '_, '_> {
             let automatic;
             let activation = if self.inputs.activation.is_none()
                 && (function == Native::Activate || function == Native::TorchActivate)
-                && let Some(use_held) = self.inputs.activation_use_held
+                && let Some(use_held) = self.inputs.player.activation_use_held
             {
                 anyhow::ensure!(
                     self.inputs.shell_execution == Some(false),

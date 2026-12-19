@@ -1,6 +1,6 @@
 //! `task_variable*` are the four 32-bit words each of the actor's six task slots retains.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 fn int(value: i32) -> Value {
     Value::Integer { value }
@@ -70,8 +70,7 @@ fn gxa_world(write_progress: Option<i32>) -> ScriptWorld {
     scripts.content_id = scripts.content_identity().unwrap();
     let mut world = ScriptWorld::prepare(&scripts, 1).unwrap();
     let inputs = |ticks| ScriptInputs {
-        frame_scale: Some(256),
-        nominal_ticks: Some(ticks),
+        clock: ScriptClock::nominal(ticks),
         ..Default::default()
     };
     let id = world.id(0).unwrap();
@@ -168,8 +167,7 @@ fn task_words_round_trip_per_slot_with_their_widths_and_the_packed_point_command
             world.id(0).unwrap(),
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -255,8 +253,7 @@ fn pause_neighbour_world() -> ScriptWorld {
 fn another_actors_slot_fields_are_read_and_written_through_its_own_scheduler_state() {
     let mut world = pause_neighbour_world();
     let inputs = ScriptInputs {
-        frame_scale: Some(256),
-        nominal_ticks: Some(1),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let (me, master) = (world.id(0).unwrap(), world.id(1).unwrap());

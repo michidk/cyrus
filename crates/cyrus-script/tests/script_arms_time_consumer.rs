@@ -1,6 +1,6 @@
 //! Arms timer updates preserve directional actions and consume typed motion bytes.
 use cyrus_assets::script::PlacementType;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 
@@ -99,8 +99,7 @@ fn fixture(
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -114,8 +113,7 @@ fn fixture(
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
                 animations: Some(cyrus_script::script::AnimationData(&data)),
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -151,10 +149,13 @@ fn raised_motion_bytes_drive_early_clear_and_wrapping_timer_before_later_failure
                 [600, 600],
                 cyrus_script::script::OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(ticks),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: None,
@@ -205,8 +206,7 @@ fn high_bit_only_motion_clears_before_expiry_and_public_body_continues() {
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,
@@ -236,7 +236,10 @@ fn missing_clock_input_refuses_before_timer_and_motion_changes() {
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(2),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(2),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 scene: None,

@@ -1,6 +1,8 @@
 //! Lunge and ordinary continuation retain classification at their own admission boundaries.
 use crate::script::MotionDirection;
-use crate::script::{ScriptHud, ScriptInputs, ScriptSound, ScriptStage, ScriptWorld};
+use crate::script::{
+    SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs, ScriptSound, ScriptStage, ScriptWorld,
+};
 use cyrus_assets::script::*;
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
@@ -226,8 +228,7 @@ fn advance(world: &mut ScriptWorld, stage: ScriptStage) -> anyhow::Result<()> {
         world.id(0)?,
         stage,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -244,11 +245,17 @@ fn lunge(world: &mut ScriptWorld, clear: bool, ticks: Option<u32>) -> anyhow::Re
         world.id(0)?,
         crate::script::tasks::LocomotionOperation::Lunge,
         ScriptInputs {
-            nominal_ticks: ticks,
-            frame_scale: Some(256),
+            clock: ScriptClock {
+                nominal_ticks: ticks,
+                frame_scale: Some(256),
+                ..Default::default()
+            },
             hud: Some(&hud),
             shell_execution: Some(false),
-            forward_step_clear: Some(clear),
+            sampled_locomotion: SampledLocomotion {
+                forward_step_clear: Some(clear),
+                ..Default::default()
+            },
             ..Default::default()
         },
         &mut |_, _: ScriptSound| panic!("lunge requested animation sound"),
@@ -261,8 +268,7 @@ fn continuation(world: &mut ScriptWorld) -> anyhow::Result<()> {
     world.continue_ordinary_motion(
         world.id(0)?,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()

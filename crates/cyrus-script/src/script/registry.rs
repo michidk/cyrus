@@ -247,13 +247,13 @@ fn menu_input(
     inputs: &ScriptInputs<'_>,
     dialogue: Option<&super::DialogueState>,
 ) -> Option<super::menu::MenuInput> {
-    let held = inputs.player_controller?.held;
+    let held = inputs.player.player_controller?.held;
     Some(super::menu::MenuInput {
         up: held.forward,
         down: held.backward,
         select: held.action,
-        tick: inputs.combat_clock_sample?,
-        elapsed_delay: inputs.nominal_ticks? != 0,
+        tick: inputs.clock.combat_clock_sample?,
+        elapsed_delay: inputs.clock.nominal_ticks? != 0,
         traverse_delay: i32::try_from(dialogue?.settings().menu_traverse_delay).ok()?,
     })
 }
@@ -284,6 +284,51 @@ pub struct ScriptInputs<'a> {
     pub hud: Option<&'a super::ScriptHud>,
     /// Caller-established shell context for item operations; absence is unknown.
     pub shell_execution: Option<bool>,
+    pub clock: ScriptClock<'a>,
+    pub switches: EngineSwitches,
+    pub player: PlayerInputs<'a>,
+    pub activation: Option<&'a super::ActivationInputs>,
+    /// Installed animation data for natives that read model vertices; the ordinary update supplies it.
+    pub animations: Option<AnimationData<'a>>,
+    /// Caller-admitted weapon and taunt gates for synchronous beginCombat.
+    pub combat_entry: Option<CombatEntryInputs>,
+    pub sampled_locomotion: SampledLocomotion,
+    /// Live receiver-bound queries take precedence over caller-sampled checks.
+    pub locomotion_geometry: Option<LocomotionGeometry<'a>>,
+    /// What preparing collision geometry bound to the selected player needs, for natives that
+    /// move the player from another actor's script.
+    pub player_collision: Option<PlayerCollisionSource<'a>>,
+}
+
+/// Clock values of one scheduled update. Each value is absent unless the scheduler sampled it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScriptClock<'a> {
+    /// Raw current BIOS-clock sample for combat pacing, independent of nominal ticks.
+    pub combat_clock_sample: Option<u32>,
+    /// Optional recorded decision-entry service; ordinary gameplay uses the raw sample.
+    pub decision_clock: Option<&'a dyn super::replay_clock::DecisionClock>,
+    pub nominal_ticks: Option<u32>,
+    /// Q8 frame scale: 256 is one nominal tick at the normal frame rate.
+    pub frame_scale: Option<u32>,
+    /// Whole finer-counter increments and the measured FPS of this update's clock step.
+    pub fine_ticks: Option<u32>,
+    pub step_fps: Option<u32>,
+}
+
+impl ScriptClock<'_> {
+    /// `ticks` nominal ticks at the normal frame rate (frame scale 256), with nothing else sampled.
+    pub fn nominal(ticks: u32) -> Self {
+        Self {
+            nominal_ticks: Some(ticks),
+            frame_scale: Some(256),
+            ..Self::default()
+        }
+    }
+}
+
+/// Shared engine and cheat switches. Each field states what its absence means.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EngineSwitches {
     /// Shared drevil state; absence remains unknown when fatal health needs it.
     pub death_suppressed: Option<bool>,
     /// Shared goldfinger state: the selected player's burning torch is held at a full counter.
@@ -310,42 +355,34 @@ pub struct ScriptInputs<'a> {
     /// Shared moonraker state: the selected player skips the forward obstacle probes and the actor
     /// overlap pass of the late collision stage. Absence is the cheat being off.
     pub player_collision_skipped: Option<bool>,
-    pub activation: Option<&'a super::ActivationInputs>,
+    /// Explicit shared sample-reset flag from the owning engine update.
+    pub sound_reset: Option<bool>,
+}
+
+/// Player keys and controller state sampled for this update; absence is unknown.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlayerInputs<'a> {
     /// Held installed Activate binding for live logical-actor activation.
     pub activation_use_held: Option<bool>,
     /// Quick sword and quick health keys for the ordinary update's key handler.
     pub quick_keys: Option<super::QuickKeys>,
-    /// Held script keys for `InKey` and `SpacePressed`; absence is unknown.
+    /// Held script keys for `InKey` and `SpacePressed`.
     pub script_keys: Option<super::ScriptKeys>,
-    /// Installed animation data for natives that read model vertices; the ordinary update supplies it.
-    pub animations: Option<AnimationData<'a>>,
-    /// Raw current BIOS-clock sample for combat pacing, independent of nominal ticks.
-    pub combat_clock_sample: Option<u32>,
-    /// Optional recorded decision-entry service; ordinary gameplay uses the raw sample.
-    pub decision_clock: Option<&'a dyn super::replay_clock::DecisionClock>,
-    pub nominal_ticks: Option<u32>,
-    pub frame_scale: Option<u32>,
-    /// Whole finer-counter increments and the measured FPS of this update's clock step.
-    pub fine_ticks: Option<u32>,
-    pub step_fps: Option<u32>,
     pub player_query: Option<super::QueryInputs>,
     /// Explicit selected-player keyboard admission for the ordinary traversal.
     pub player_controller: Option<player::PlayerControllerInput<'a>>,
-    /// Caller-admitted weapon and taunt gates for synchronous beginCombat.
-    pub combat_entry: Option<CombatEntryInputs>,
-    /// Explicit shared sample-reset flag from the owning engine update.
-    pub sound_reset: Option<bool>,
-    /// Explicit inspection input for MoveBackward combat stance without live geometry.
+}
+
+/// Caller-sampled locomotion checks for inspection without live geometry.
+/// `ScriptInputs::locomotion_geometry` takes precedence when present.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SampledLocomotion {
+    /// MoveBackward combat stance: whether the way 30 units ahead is blocked.
     pub blocked_ahead_30: Option<bool>,
-    /// Explicit inspection input for MoveForward without live geometry.
+    /// MoveForward: whether the forward step is clear.
     pub forward_step_clear: Option<bool>,
-    /// Explicit inspection input for an ordinary MoveLeft or MoveRight without live geometry.
+    /// An ordinary MoveLeft or MoveRight: whether the lateral step is clear.
     pub lateral_step_clear: Option<bool>,
-    /// Live receiver-bound queries take precedence over caller-sampled checks.
-    pub locomotion_geometry: Option<LocomotionGeometry<'a>>,
-    /// What preparing collision geometry bound to the selected player needs, for natives that
-    /// move the player from another actor's script.
-    pub player_collision: Option<PlayerCollisionSource<'a>>,
 }
 
 /// Matching world geometry and traversal from which a native prepares the selected player's own
@@ -1401,6 +1438,7 @@ impl ScriptWorld {
             } else {
                 // The defence executor, then the attack executor, both cleaning up.
                 let clock = inputs
+                    .clock
                     .combat_clock_sample
                     .context("selected combat BIOS-clock sample unavailable")?
                     as i32;
@@ -2776,7 +2814,10 @@ impl ScriptWorld {
             id,
             ScriptStage::Tasks,
             ScriptInputs {
-                frame_scale: Some(frame_scale),
+                clock: ScriptClock {
+                    frame_scale: Some(frame_scale),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -2793,15 +2834,19 @@ impl ScriptWorld {
     /// The live `task` and `animation` cheat states replace the installed `SYSTEM.INI` switches the
     /// update gates read; absent inputs leave the installed values.
     pub(super) fn apply_system_switches(&mut self, inputs: &ScriptInputs<'_>) {
-        if let Some(task) = inputs.task_system {
+        if let Some(task) = inputs.switches.task_system {
             self.updates.task_system = task;
         }
         // `animation_system` is the value-one state and `animation_running` the nonzero state;
         // a host supplying only one gives both the same answer.
-        if let Some(running) = inputs.animation_running.or(inputs.animation_system) {
+        if let Some(running) = inputs
+            .switches
+            .animation_running
+            .or(inputs.switches.animation_system)
+        {
             self.updates.animation_system = running;
         }
-        if let Some(strict) = inputs.animation_system {
+        if let Some(strict) = inputs.switches.animation_system {
             self.animation_strict = Some(strict);
         }
     }
@@ -2863,23 +2908,23 @@ impl ScriptWorld {
         if matches!(stage, ScriptStage::SeparateMain | ScriptStage::SeparateHook) {
             self.retain_separate_native_source(index);
         }
-        let nominal_ticks = inputs.nominal_ticks;
+        let nominal_ticks = inputs.clock.nominal_ticks;
         if matches!(
             stage,
             ScriptStage::Tasks | ScriptStage::OrdinaryMain | ScriptStage::SeparateMain
         ) {
             anyhow::ensure!(
-                inputs.frame_scale.is_some(),
+                inputs.clock.frame_scale.is_some(),
                 "task stage requires frame_scale"
             );
         }
         if self.spatial.is_some() {
             anyhow::ensure!(
-                inputs.frame_scale.is_some() && nominal_ticks.is_some(),
+                inputs.clock.frame_scale.is_some() && nominal_ticks.is_some(),
                 "spatial script stages require frame_scale and nominal_ticks"
             );
         }
-        if let Some(query) = inputs.player_query {
+        if let Some(query) = inputs.player.player_query {
             anyhow::ensure!(
                 query.linked_position.is_none(),
                 "script query linked-position ownership must be established per receiver"
@@ -2901,7 +2946,7 @@ impl ScriptWorld {
         // its task update and its response timers (preservation `engine/cheats.md`), so nothing
         // runs here, including the response finish.
         if matches!(stage, ScriptStage::OrdinaryMain)
-            && inputs.actor_update_skipped.unwrap_or(false)
+            && inputs.switches.actor_update_skipped.unwrap_or(false)
             && self.selected_player() != Some(id)
             && self.camera.as_ref().map(|camera| camera.camera_actor) != Some(id)
         {
@@ -3014,6 +3059,7 @@ impl ScriptWorld {
         let mut flags = std::mem::take(&mut host.registry.flags);
         // Checked here so a missing input fails the stage without losing the taken runtime.
         let frame_scale = inputs
+            .clock
             .frame_scale
             .context("script main and task stages require frame_scale");
         let result = match stage {
@@ -3608,7 +3654,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
     ) -> Result<bool> {
         let clear = self.registry.player_step_clear(id, ground, direction);
         if !self.registry.pending_surface_transitions.is_empty() {
-            let ticks = self.inputs.nominal_ticks.unwrap_or(0);
+            let ticks = self.inputs.clock.nominal_ticks.unwrap_or(0);
             let random = self
                 .random
                 .as_deref_mut()
@@ -3842,7 +3888,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         });
         super::tasks::AmbientCall {
             driver: self.inputs.services.ambient_sound,
-            reset: self.inputs.sound_reset,
+            reset: self.inputs.switches.sound_reset,
             position,
             excluded: actor
                 .control
@@ -4084,6 +4130,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         };
         let ticks = self
             .inputs
+            .clock
             .nominal_ticks
             .context("DrawSword nominal ticks unavailable")?;
         let sounds = self
@@ -4176,9 +4223,9 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
     ) -> Result<super::tasks::LocomotionAdmission> {
         use super::tasks::LocomotionOperation;
         let mut admission = super::tasks::LocomotionAdmission {
-            blocked_ahead_30: self.inputs.blocked_ahead_30,
-            forward_step_clear: self.inputs.forward_step_clear,
-            lateral_step_clear: self.inputs.lateral_step_clear,
+            blocked_ahead_30: self.inputs.sampled_locomotion.blocked_ahead_30,
+            forward_step_clear: self.inputs.sampled_locomotion.forward_step_clear,
+            lateral_step_clear: self.inputs.sampled_locomotion.lateral_step_clear,
             ..Default::default()
         };
         let Some(operation) = operation else {
@@ -4289,6 +4336,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
                     shell_execution: self.inputs.shell_execution.unwrap_or(false),
                     ticks: self
                         .inputs
+                        .clock
                         .nominal_ticks
                         .context("routed locomotion needs nominal ticks")?,
                 },
@@ -4360,6 +4408,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
                     // The hanging player's lateral check is the ledge scan one step to the side.
                     let fine_ticks = self
                         .inputs
+                        .clock
                         .fine_ticks
                         .context("ledge sidestep needs the step's fine-tick increment")?;
                     let environment = self
@@ -4369,7 +4418,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
                     if let Some((ground, environment)) = environment {
                         let timing = ledge_states::LedgeTiming {
                             fine_ticks,
-                            frame_scale: self.inputs.frame_scale,
+                            frame_scale: self.inputs.clock.frame_scale,
                         };
                         admission.lateral_step_clear = Some(self.registry.ledge_lateral_clear(
                             id,
@@ -4463,6 +4512,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
                                 id,
                                 geometry.environment.selected_player,
                                 self.inputs
+                                    .clock
                                     .frame_scale
                                     .context("MoveForward requires frame_scale")?
                                     as i32,
@@ -4532,6 +4582,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             (|| -> Result<i32> {
                 let mut inputs = self
                     .inputs
+                    .player
                     .player_query
                     .context("player query inputs unavailable")?;
                 let spatial = self
@@ -4549,7 +4600,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         super::tasks::PlayerDialogueCall {
             source: self.inputs.services.dialogue_source,
             player,
-            reset: self.inputs.sound_reset,
+            reset: self.inputs.switches.sound_reset,
             speaker: ScriptActorId {
                 generation: self.generation,
                 index: self.index,
@@ -4569,6 +4620,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         };
         let ticks = self
             .inputs
+            .clock
             .nominal_ticks
             .context("animation requires nominal_ticks")?;
         // A mod's tempo scales the selected player's animation ticks, carrying the remainder.
@@ -4589,6 +4641,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         let selected_player = self.registry.selected_player_index() == Some(self.index);
         let forward_held = self
             .inputs
+            .player
             .player_controller
             .map(|controller| controller.held.forward);
         // Only a taken mask-8 transition needs the weapon predicate, so its error is deferred.
@@ -4916,6 +4969,7 @@ impl GameHost<'_, '_, '_, '_> {
             let holding = self.receiver_weapon_predicates(Native::IsHoldingWeapon)?.0;
             let ticks = self
                 .inputs
+                .clock
                 .nominal_ticks
                 .with_context(|| format!("{function}: death nominal ticks unavailable"))?;
             let id = self.registry.id(self.index)?;
@@ -5455,7 +5509,8 @@ impl Host for GameHost<'_, '_, '_, '_> {
             anyhow::bail!("{error}");
         }
         anyhow::ensure!(
-            self.registry.actors[index].animation.is_none() || self.inputs.nominal_ticks.is_some(),
+            self.registry.actors[index].animation.is_none()
+                || self.inputs.clock.nominal_ticks.is_some(),
             "receiver instance {index}: animation requires nominal_ticks"
         );
         if index == self.index {

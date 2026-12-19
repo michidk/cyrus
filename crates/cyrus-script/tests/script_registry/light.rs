@@ -322,7 +322,7 @@ fn light_off_without_a_record_returns_zero_without_creating_a_light() {
 
 #[test]
 fn separate_light_cleanup_runs_with_tasks_disabled_and_uses_wrapping_byte_ticks() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage, WorldSnapshotSources};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, WorldSnapshotSources};
     for (ticks, retained) in [(32, true), (33, false), (256, true)] {
         let mut scripts = random_scripts(Native::LightOff, vec![], Object::Me);
         scripts.definition.functions[1].param_count = 0;
@@ -357,8 +357,7 @@ fn separate_light_cleanup_runs_with_tasks_disabled_and_uses_wrapping_byte_ticks(
             .update_separate(
                 [600, 600],
                 ScriptInputs {
-                    nominal_ticks: Some(ticks),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(ticks),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -437,7 +436,8 @@ fn installed_authored_lights_reach_logical_render_projection_in_map_order() {
 #[test]
 fn moved_authored_light_uses_current_pose_after_snapshot_replacement() {
     use cyrus_script::script::{
-        GameplayGlobals, ScriptInputs, ScriptStage, WorldRestoreContext, WorldSnapshotSources,
+        GameplayGlobals, ScriptClock, ScriptInputs, ScriptStage, WorldRestoreContext,
+        WorldSnapshotSources,
     };
     for initialize_rotation in [false, true] {
         let mut scripts = cache();
@@ -517,8 +517,7 @@ fn moved_authored_light_uses_current_pose_after_snapshot_replacement() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -532,8 +531,7 @@ fn moved_authored_light_uses_current_pose_after_snapshot_replacement() {
                 id,
                 ScriptStage::Tasks,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -637,8 +635,7 @@ pub(super) fn light_maintenance_update(
     random: &mut cyrus_game::random::EngineRandom,
 ) {
     let inputs = cyrus_script::script::ScriptInputs {
-        nominal_ticks: Some(ticks),
-        frame_scale: Some(256),
+        clock: cyrus_script::script::ScriptClock::nominal(ticks),
         ..Default::default()
     };
     if separate {
@@ -951,7 +948,7 @@ fn light_maintenance_keeps_hidden_ordinary_actor_phases_and_random_unchanged() {
 
 #[test]
 fn fx_light_size_configures_the_receiver_and_finishes_without_a_task_slot() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for authored in [false, true] {
         let mut scripts = random_scripts(Native::FxLightSize, vec![], Object::Me);
         scripts.definition.functions[1].kind = CallKind::Multitask;
@@ -979,7 +976,10 @@ fn fx_light_size_configures_the_receiver_and_finishes_without_a_task_slot() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1048,7 +1048,7 @@ fn fx_light_size_multitask_modulates_the_authored_spatial_light_after_dispatch()
 
 #[test]
 fn fx_flicker_on_off_toggles_radius_on_each_retained_multitask_poll() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (authored, bound) in [(false, 1), (true, 1), (false, 3), (true, 3)] {
         let mut scripts = random_scripts(Native::FxFlickerOnOff, vec![], Object::Me);
         scripts.definition.functions[1].kind = CallKind::Multitask;
@@ -1100,7 +1100,10 @@ fn fx_flicker_on_off_toggles_radius_on_each_retained_multitask_poll() {
                     id,
                     stage,
                     ScriptInputs {
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -1199,7 +1202,9 @@ fn phase_scripts(values: [i32; 7]) -> Scripts {
 
 #[test]
 fn fx_phase_tasks_keep_independent_colour_progress_and_resume_after_snapshot() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     let scripts = phase_scripts([0, 100, -100, 80, 20, 60, 4]);
     let (_, _, animations) = revisit_test_app(&scripts);
     let collision = Default::default();
@@ -1226,8 +1231,7 @@ fn fx_phase_tasks_keep_independent_colour_progress_and_resume_after_snapshot() {
                 world.id(index).unwrap(),
                 stage,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(ticks),
+                    clock: ScriptClock::nominal(ticks),
                     ..Default::default()
                 },
                 None,
@@ -1323,7 +1327,7 @@ fn fx_phase_zero_span_creates_a_record_and_completes_without_timing() {
 
 #[test]
 fn fx_phase_keeps_signed_word_channels_and_integer_interpolation() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (values, expected) in [
         ([0, 0, 0, 100, -100, 0, 3], [66, -67, 0]),
         (
@@ -1338,8 +1342,7 @@ fn fx_phase_keeps_signed_word_channels_and_integer_interpolation() {
                 world.id(0).unwrap(),
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -1356,7 +1359,7 @@ fn fx_phase_keeps_signed_word_channels_and_integer_interpolation() {
 
 #[test]
 fn fx_phase_reports_missing_timing_and_signed_division_overflow() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (values, ticks, expected) in [
         (
             [0, 0, 0, 80, 20, 60, 4],
@@ -1377,7 +1380,10 @@ fn fx_phase_reports_missing_timing_and_signed_division_overflow() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: ticks,
+                    clock: ScriptClock {
+                        nominal_ticks: ticks,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1419,7 +1425,9 @@ fn dim_scripts(kind: PlacementType, amount: i32, base: [i16; 3]) -> Scripts {
 
 #[test]
 fn fx_flicker_dim_uses_starting_colour_and_shared_random_after_snapshot() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     let scripts = dim_scripts(PlacementType::COLOURED_LIGHT, 257, [-10, 300, -32768]);
     let (_, _, animations) = revisit_test_app(&scripts);
     let collision = Default::default();
@@ -1453,7 +1461,10 @@ fn fx_flicker_dim_uses_starting_colour_and_shared_random_after_snapshot() {
                 world.id(index).unwrap(),
                 stage,
                 ScriptInputs {
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

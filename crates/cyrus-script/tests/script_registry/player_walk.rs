@@ -538,7 +538,8 @@ fn keyboard_walk_session(verify_drno: bool) {
 #[test]
 fn the_walk_key_with_left_sidesteps_the_player_without_turning() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -609,19 +610,24 @@ fn the_walk_key_with_left_sidesteps_the_player_without_turning() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: true,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: true,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                lateral_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    lateral_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -654,7 +660,8 @@ fn the_walk_key_with_left_sidesteps_the_player_without_turning() {
 #[test]
 fn forward_with_walk_mode_off_runs_the_player_along_the_heading() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -724,19 +731,24 @@ fn forward_with_walk_mode_off_runs_the_player_along_the_heading() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -766,7 +778,8 @@ fn forward_with_walk_mode_off_runs_the_player_along_the_heading() {
 #[test]
 fn a_mod_claim_replaces_the_original_locomotion_with_its_own_heading_and_speed() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -836,26 +849,31 @@ fn a_mod_claim_replaces_the_original_locomotion_with_its_own_heading_and_speed()
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: Some(cyrus_script::player::input::LocomotionClaim {
-                        heading: 512,
-                        travel: 512,
-                        speed: 4.0,
-                        gait: cyrus_script::player::input::Gait::Run,
-                        jump: false,
-                        tuning: Default::default(),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: Some(cyrus_script::player::input::LocomotionClaim {
+                            heading: 512,
+                            travel: 512,
+                            speed: 4.0,
+                            gait: cyrus_script::player::input::Gait::Run,
+                            jump: false,
+                            tuning: Default::default(),
+                        }),
+                        probes: None,
                     }),
-                    probes: None,
-                }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -892,7 +910,8 @@ fn a_mod_claim_replaces_the_original_locomotion_with_its_own_heading_and_speed()
 #[test]
 fn collision_probes_answer_in_request_order_while_a_mod_claims_locomotion() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -979,26 +998,31 @@ fn collision_probes_answer_in_request_order_while_a_mod_claims_locomotion() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: Some(cyrus_script::player::input::LocomotionClaim {
-                        heading: 512,
-                        travel: 512,
-                        speed: 4.0,
-                        gait: cyrus_script::player::input::Gait::Run,
-                        jump: false,
-                        tuning: Default::default(),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: Some(cyrus_script::player::input::LocomotionClaim {
+                            heading: 512,
+                            travel: 512,
+                            speed: 4.0,
+                            gait: cyrus_script::player::input::Gait::Run,
+                            jump: false,
+                            tuning: Default::default(),
+                        }),
+                        probes: Some(&probes),
                     }),
-                    probes: Some(&probes),
-                }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1021,7 +1045,8 @@ fn collision_probes_answer_in_request_order_while_a_mod_claims_locomotion() {
 #[test]
 fn a_mod_claim_steers_a_jump_in_the_air_and_scales_the_jump_only_on_the_ground() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1117,26 +1142,31 @@ fn a_mod_claim_steers_a_jump_in_the_air_and_scales_the_jump_only_on_the_ground()
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: Some(cyrus_script::player::input::LocomotionClaim {
-                        heading: 700,
-                        travel: 700,
-                        speed: 4.0,
-                        gait: cyrus_script::player::input::Gait::Run,
-                        jump: false,
-                        tuning: Default::default(),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: Some(cyrus_script::player::input::LocomotionClaim {
+                            heading: 700,
+                            travel: 700,
+                            speed: 4.0,
+                            gait: cyrus_script::player::input::Gait::Run,
+                            jump: false,
+                            tuning: Default::default(),
+                        }),
+                        probes: None,
                     }),
-                    probes: None,
-                }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1155,7 +1185,8 @@ fn a_mod_claim_steers_a_jump_in_the_air_and_scales_the_jump_only_on_the_ground()
 #[test]
 fn the_walk_key_swims_forward_in_deep_water_instead_of_walking() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1226,19 +1257,24 @@ fn the_walk_key_swims_forward_in_deep_water_instead_of_walking() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                     ground: OrdinaryGroundQuery {
                         scene: &scene,
@@ -1277,7 +1313,8 @@ fn the_walk_key_swims_forward_in_deep_water_instead_of_walking() {
 #[test]
 fn the_jump_key_from_the_backward_run_group_takes_the_backward_jump_row() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1343,20 +1380,29 @@ fn the_jump_key_from_the_backward_run_group_takes_the_backward_jump_row() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     hud: Some(&hud),
-                    fine_ticks: Some(0),
+                    clock: ScriptClock {
+                        fine_ticks: Some(0),
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    forward_step_clear: Some(true),
+                    sampled_locomotion: SampledLocomotion {
+                        forward_step_clear: Some(true),
+                        ..Default::default()
+                    },
                     locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                         ground: OrdinaryGroundQuery {
                             scene: &scene,
@@ -1393,8 +1439,7 @@ fn the_jump_key_from_the_backward_run_group_takes_the_backward_jump_row() {
             player,
             cyrus_script::script::ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -1419,7 +1464,8 @@ fn the_jump_key_from_the_backward_run_group_takes_the_backward_jump_row() {
 #[test]
 fn a_sliding_player_keeps_its_controller_running_but_takes_no_step() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1491,19 +1537,24 @@ fn a_sliding_player_keeps_its_controller_running_but_takes_no_step() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1522,7 +1573,8 @@ fn a_sliding_player_keeps_its_controller_running_but_takes_no_step() {
 #[test]
 fn backward_with_walk_mode_off_runs_the_player_against_the_heading() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, SampledLocomotion,
+        ScriptActorSource, ScriptClock, ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1592,19 +1644,24 @@ fn backward_with_walk_mode_off_runs_the_player_against_the_heading() {
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(1),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -1634,7 +1691,8 @@ fn backward_with_walk_mode_off_runs_the_player_against_the_heading() {
 #[test]
 fn backward_with_the_walk_key_walks_the_player_back_through_the_support_check() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock,
+        ScriptInputs,
     };
     let (_, mut world, data, scene) = player_walking_fixture();
     let index = world
@@ -1705,18 +1763,20 @@ fn backward_with_the_walk_key_walks_the_player_back_through_the_support_check() 
                 fine_ticks: 0,
             },
             ScriptInputs {
-                player_controller: Some(PlayerControllerInput {
-                    held: &held,
-                    walk_mode: false,
-                    auto_defend: false,
-                    steer: None,
-                    claim: None,
-                    probes: None,
-                }),
+                player: PlayerInputs {
+                    player_controller: Some(PlayerControllerInput {
+                        held: &held,
+                        walk_mode: false,
+                        auto_defend: false,
+                        steer: None,
+                        claim: None,
+                        probes: None,
+                    }),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                     ground: OrdinaryGroundQuery {
                         scene: &scene,
@@ -1761,7 +1821,7 @@ fn backward_with_the_walk_key_walks_the_player_back_through_the_support_check() 
 
 #[test]
 fn scripted_walk_steps_move_the_selected_player_through_the_support_check() {
-    use cyrus_script::script::{OrdinaryGroundQuery, ScriptActorSource, ScriptInputs};
+    use cyrus_script::script::{OrdinaryGroundQuery, ScriptActorSource, ScriptClock, ScriptInputs};
     // Walking forward advances Z along the heading (zero: +Z); walking backward reverses it.
     for (function, direction) in [(Native::WalkForward, 1), (Native::WalkBackward, -1)] {
         let (_, mut world, data, scene) = player_walking_fixture();
@@ -1781,8 +1841,7 @@ fn scripted_walk_steps_move_the_selected_player_through_the_support_check() {
         let inputs = ScriptInputs {
             hud: Some(&hud),
             shell_execution: Some(false),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             locomotion_geometry: Some(cyrus_script::script::LocomotionGeometry {
                 ground: OrdinaryGroundQuery {
                     scene: &scene,
@@ -1904,10 +1963,16 @@ fn walking_with_the_animation_system_off_still_advances_and_keeps_the_group() {
             player,
             cyrus_script::script::ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(timing.frame_scale),
-                nominal_ticks: Some(timing.nominal_ticks),
-                animation_running: Some(false),
-                animation_system: Some(false),
+                clock: cyrus_script::script::ScriptClock {
+                    frame_scale: Some(timing.frame_scale),
+                    nominal_ticks: Some(timing.nominal_ticks),
+                    ..Default::default()
+                },
+                switches: cyrus_script::script::EngineSwitches {
+                    animation_running: Some(false),
+                    animation_system: Some(false),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -1930,14 +1995,17 @@ fn walking_with_the_animation_system_off_still_advances_and_keeps_the_group() {
                 query(),
                 timing,
                 cyrus_script::script::ScriptInputs {
-                    player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                        held: &held,
-                        walk_mode: true,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: cyrus_script::script::PlayerInputs {
+                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                            held: &held,
+                            walk_mode: true,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -2092,17 +2160,20 @@ fn selected_player_collision_uses_logical_pose_and_live_map_support() {
                 query(),
                 timing,
                 cyrus_script::script::ScriptInputs {
-                    player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                        held: &cyrus_script::player::input::PlayerInput {
-                            forward: true,
-                            ..Default::default()
-                        },
-                        walk_mode: true,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: cyrus_script::script::PlayerInputs {
+                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                            held: &cyrus_script::player::input::PlayerInput {
+                                forward: true,
+                                ..Default::default()
+                            },
+                            walk_mode: true,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -2170,8 +2241,11 @@ fn selected_player_collision_uses_logical_pose_and_live_map_support() {
             player,
             cyrus_script::script::ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(timing.frame_scale),
-                nominal_ticks: Some(timing.nominal_ticks),
+                clock: cyrus_script::script::ScriptClock {
+                    frame_scale: Some(timing.frame_scale),
+                    nominal_ticks: Some(timing.nominal_ticks),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -2221,17 +2295,19 @@ fn selected_player_collision_uses_logical_pose_and_live_map_support() {
             cyrus_script::script::OrdinaryInputs {
                 scene: Some(&scene),
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     shell_execution: Some(false),
-                    player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                        held: &held,
-                        walk_mode: true,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: cyrus_script::script::PlayerInputs {
+                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                            held: &held,
+                            walk_mode: true,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             },
@@ -2267,17 +2343,19 @@ fn selected_player_collision_uses_logical_pose_and_live_map_support() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         shell_execution: Some(false),
-                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                            held: &released,
-                            walk_mode: true,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        player: cyrus_script::script::PlayerInputs {
+                            player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                                held: &released,
+                                walk_mode: true,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },
@@ -2316,8 +2394,8 @@ fn selected_player_collision_uses_logical_pose_and_live_map_support() {
 
 fn held_walk_turn_in_states(states: &[LivingState], sliding: u8) {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs, WorldRestoreContext,
-        WorldSnapshotSources,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptClock, ScriptInputs,
+        WorldRestoreContext, WorldSnapshotSources,
     };
     for &living in states {
         let (scripts, mut world, mut data, scene) = player_walking_fixture();
@@ -2337,18 +2415,24 @@ fn held_walk_turn_in_states(states: &[LivingState], sliding: u8) {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(0),
-                        fine_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(0),
+                            fine_ticks: Some(0),
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         shell_execution: Some(false),
-                        player_controller: Some(PlayerControllerInput {
-                            held: &held,
-                            walk_mode: false,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        player: PlayerInputs {
+                            player_controller: Some(PlayerControllerInput {
+                                held: &held,
+                                walk_mode: false,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },
@@ -2410,18 +2494,24 @@ fn held_walk_turn_in_states(states: &[LivingState], sliding: u8) {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    nominal_ticks: Some(0),
-                    fine_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(0),
+                        fine_ticks: Some(0),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -2468,7 +2558,9 @@ fn held_walk_forward_preserves_low_climb_without_stopping_controller() {
 
 #[test]
 fn armed_no_input_controller_samples_combat_proximity_once() {
-    use cyrus_script::script::{OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptInputs,
+    };
     for (armed, seed, expected) in [
         (false, 744964398, 744964398),
         (true, 744964398, 1969681615),
@@ -2509,14 +2601,17 @@ fn armed_no_input_controller_samples_combat_proximity_once() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: true,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: true,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
                     ..Default::default()
                 },
@@ -2540,8 +2635,8 @@ fn armed_no_input_controller_samples_combat_proximity_once() {
 #[test]
 fn airborne_armed_controller_samples_and_starts_falling_attack() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs, WorldRestoreContext,
-        WorldSnapshotSources,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptClock, ScriptInputs,
+        WorldRestoreContext, WorldSnapshotSources,
     };
     for (armed, queued, falling, jump, action, expected_attack) in [
         (true, 1, 0, false, false, false),
@@ -2644,18 +2739,24 @@ fn airborne_armed_controller_samples_and_starts_falling_attack() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
-                    combat_clock_sample: Some(100),
+                    clock: ScriptClock {
+                        frame_scale: Some(256),
+                        nominal_ticks: Some(0),
+                        combat_clock_sample: Some(100),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut random,
@@ -2726,7 +2827,9 @@ fn proximity_world_with_target(
 
 #[test]
 fn jump_key_uses_the_script_jump_weapon_rows() {
-    use cyrus_script::script::{OrdinaryGroundQuery, PlayerControllerInput, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptClock, ScriptInputs,
+    };
     for (holding, expected) in [
         (0, AnimationGroup::JUMP_START),
         (1, AnimationGroup::FIGHT_JUMP_START),
@@ -2764,17 +2867,23 @@ fn jump_key_uses_the_script_jump_weapon_rows() {
                     fine_ticks: 8,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
-                    fine_ticks: Some(8),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
+                    clock: ScriptClock {
+                        fine_ticks: Some(8),
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
                     ..Default::default()
                 },

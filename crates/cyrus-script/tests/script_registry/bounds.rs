@@ -66,7 +66,7 @@ fn ordinary_bounds_query_commits_raw_normals_to_all_axes_and_marks_only_nonzero_
         CollisionGeometry, CollisionModel, CollisionScene, CollisionSubobject, StaticPlacement,
     };
     use cyrus_collision::collision_world::StaticCollision;
-    use cyrus_script::script::{OrdinaryObstacleQuery, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{OrdinaryObstacleQuery, ScriptClock, ScriptInputs, ScriptStage};
     for (normal_scale, expected_position, expected_flags) in [
         (0.25, [133632, 5248, 7936], 0x4000),
         (0.75, [133632, 5120, 7680], 0),
@@ -79,8 +79,7 @@ fn ordinary_bounds_query_commits_raw_normals_to_all_axes_and_marks_only_nonzero_
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,

@@ -45,6 +45,7 @@ impl GameHost<'_, '_, '_, '_> {
                         },
                         nominal_ticks: self
                             .inputs
+                            .clock
                             .nominal_ticks
                             .context("beginCombat nominal ticks unavailable")?,
                         taunt_animation_admitted: self.animation_system

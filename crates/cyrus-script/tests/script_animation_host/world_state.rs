@@ -567,7 +567,7 @@ fn world_snapshot_rejects_changed_player_settings_terrain_and_missing_source() {
 
 #[test]
 fn incomplete_frame_timing_does_not_consume_an_ordinary_update() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let source = scripts(vec![Operation::End { target: 0 }]);
     let data = animations(&source, false);
     let mut world = ScriptWorld::prepare(&source, 1).unwrap();
@@ -582,8 +582,11 @@ fn incomplete_frame_timing_does_not_consume_an_ordinary_update() {
                 [0; 2],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks,
-                        frame_scale,
+                        clock: ScriptClock {
+                            nominal_ticks,
+                            frame_scale,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: None,

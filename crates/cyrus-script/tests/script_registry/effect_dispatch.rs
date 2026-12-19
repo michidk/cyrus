@@ -63,8 +63,7 @@ fn add_flat_effect_retains_native_speed_and_scatters_by_the_spread() {
                 id,
                 cyrus_script::script::ScriptStage::OrdinaryMain,
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -127,7 +126,9 @@ fn add_flat_effect_retains_native_speed_and_scatters_by_the_spread() {
 
 #[test]
 fn created_effects_maintain_before_scripts_and_preserve_hidden_phases_after_restore() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     for restore in [false, true] {
         for hidden in [false, true] {
             let mut calls: Vec<(Native, &[i32])> = vec![
@@ -147,8 +148,7 @@ fn created_effects_maintain_before_scripts_and_preserve_hidden_phases_after_rest
                 .create_object(world.id(0).unwrap(), "LOGIC", [0; 3], [0; 3])
                 .unwrap();
             let inputs = ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             };
             let mut random = cyrus_game::random::EngineRandom::from_state(1);
@@ -223,7 +223,9 @@ fn animate_gxa_scripts(first: i32, cycle: i32, count: i32) -> Scripts {
 
 #[test]
 fn animate_gxa_keeps_its_loaded_image_and_progress_in_the_task_slot_across_a_restore() {
-    use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
     let scripts = animate_gxa_scripts(2, 5, 100);
     let (_, _, animations) = revisit_test_app(&scripts);
     let collision = Default::default();
@@ -249,8 +251,7 @@ fn animate_gxa_keeps_its_loaded_image_and_progress_in_the_task_slot_across_a_res
     .enumerate()
     {
         let inputs = |nominal_ticks| ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(nominal_ticks),
+            clock: ScriptClock::nominal(nominal_ticks),
             ..Default::default()
         };
         // A restored world has no retained native source until an interpreter entry runs, as

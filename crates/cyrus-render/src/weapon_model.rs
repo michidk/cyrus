@@ -143,7 +143,9 @@ mod tests {
     use super::*;
     use crate::script_transform::scene_transform_at;
     use cyrus_assets::{animation::Animations, script::Scripts};
-    use cyrus_script::script::{AnimationData, ScriptHud, ScriptInputs, ScriptStage, ScriptWorld};
+    use cyrus_script::script::{
+        AnimationData, ScriptClock, ScriptHud, ScriptInputs, ScriptStage, ScriptWorld,
+    };
     use serde_json::json;
 
     fn world(native: &str, first_argument: &str) -> (ScriptWorld, Animations) {
@@ -199,8 +201,7 @@ mod tests {
     fn inputs<'a>(data: &'a Animations, hud: Option<&'a ScriptHud>) -> ScriptInputs<'a> {
         ScriptInputs {
             hud,
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             animations: Some(AnimationData(data)),
             ..Default::default()
         }

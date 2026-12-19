@@ -5,8 +5,8 @@ use super::*;
 fn overlapping_pickups_retain_one_owner_and_removed_records_cannot_restart_after_restore() {
     use cyrus_game::preferences::Preferences;
     use cyrus_script::script::{
-        ActivationOverlay, ScriptActors, ScriptHud, ScriptInputs, WorldRestoreContext,
-        WorldSnapshotSources,
+        ActivationOverlay, PlayerInputs, ScriptActors, ScriptClock, ScriptHud, ScriptInputs,
+        WorldRestoreContext, WorldSnapshotSources,
     };
     let (source, data, asset) = overlapping_pickup_sources();
     let hud = ScriptHud::default();
@@ -26,10 +26,12 @@ fn overlapping_pickups_retain_one_owner_and_removed_records_cannot_restart_after
                 stage,
                 ScriptInputs {
                     hud: Some(&hud),
-                    activation_use_held: Some(true),
+                    player: PlayerInputs {
+                        activation_use_held: Some(true),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),

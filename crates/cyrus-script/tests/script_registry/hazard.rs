@@ -2,7 +2,9 @@ use super::*;
 
 #[test]
 fn automatic_hazard_models_publish_displacement_before_selected_death() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage,
+    };
     for (surface, queued, directions) in [
         (5, 0, [0, 0]),
         (11, 0, [0, 0]),
@@ -32,8 +34,7 @@ fn automatic_hazard_models_publish_displacement_before_selected_death() {
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -61,8 +62,7 @@ fn automatic_hazard_models_publish_displacement_before_selected_death() {
                 world.id(0).unwrap(),
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -85,9 +85,11 @@ fn automatic_hazard_models_publish_displacement_before_selected_death() {
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    death_suppressed: Some(false),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    switches: EngineSwitches {
+                        death_suppressed: Some(false),
+                        ..Default::default()
+                    },
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut random),

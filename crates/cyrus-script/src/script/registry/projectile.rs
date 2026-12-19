@@ -25,6 +25,7 @@ impl GameHost<'_, '_, '_, '_> {
             .creator;
         let scale = self
             .inputs
+            .clock
             .frame_scale
             .context("projectileAI frame scale unavailable")?;
         let speed_attribute = self.registry.actors[self.index].attributes[Attribute::ForwardSpeed];

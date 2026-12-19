@@ -102,6 +102,7 @@ impl ScriptWorld {
                     receiver,
                     selected,
                     inputs
+                        .clock
                         .nominal_ticks
                         .context("hit response nominal ticks unavailable")?,
                     sounds,
@@ -110,6 +111,7 @@ impl ScriptWorld {
                     sender,
                     selected,
                     inputs
+                        .clock
                         .nominal_ticks
                         .context("hit response nominal ticks unavailable")?,
                     sounds,
@@ -117,6 +119,7 @@ impl ScriptWorld {
             }
 
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("hit response nominal ticks unavailable")?;
             let reaction_group =
@@ -192,6 +195,7 @@ impl ScriptWorld {
             // from a combat hit; the sender's charged weapon is still restored below.
             let damage_suppressed = selected
                 && inputs
+                    .switches
                     .death_suppressed
                     .context("combat hit damage-suppression state unavailable")?;
             if !damage_suppressed {
@@ -385,6 +389,7 @@ impl ScriptWorld {
                 return Ok(());
             }
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("direct damage nominal ticks unavailable")?;
             let group = if selected {
@@ -412,6 +417,7 @@ impl ScriptWorld {
             }
             if selected
                 && inputs
+                    .switches
                     .death_suppressed
                     .context("direct damage damage-suppression state unavailable")?
             {
@@ -641,6 +647,7 @@ impl ScriptWorld {
                 .remove(CombatFlags::INTENT);
             self.send_combat_message(id, defender, CombatMessageCode::HIT)?;
             let clock = inputs
+                .clock
                 .combat_clock_sample
                 .context("combat clock sample unavailable")? as i32;
             self.request_timed_combat_taunt(
@@ -829,7 +836,7 @@ impl ScriptWorld {
                 self.attribute_damage(defender, health_before, source);
             }
             if self.actors[defender.index].attributes[Attribute::Health] == 0 {
-                self.dispatch_contact_death(defender, 0, inputs.nominal_ticks, sounds)?;
+                self.dispatch_contact_death(defender, 0, inputs.clock.nominal_ticks, sounds)?;
             }
             Ok(())
         })();
@@ -1081,6 +1088,7 @@ impl ScriptWorld {
                 .context("combat death health owner unavailable")?;
             if state.hit_inhibited()
                 || inputs
+                    .switches
                     .death_suppressed
                     .context("combat death suppression state unavailable")?
             {
@@ -1109,6 +1117,7 @@ impl ScriptWorld {
             } else {
                 if animation.is_some() {
                     let ticks = inputs
+                        .clock
                         .nominal_ticks
                         .context("combat death nominal ticks unavailable")?;
                     self.force_death_group(id, index, group, ticks, sounds)?;
@@ -1237,7 +1246,12 @@ impl ScriptWorld {
                 .map(i32::from);
             let starting = combat.decision.attack_state.is_idle() && current != Some(group);
             let timing = if starting {
-                Some(inputs.nominal_ticks.context("nominal ticks unavailable")?)
+                Some(
+                    inputs
+                        .clock
+                        .nominal_ticks
+                        .context("nominal ticks unavailable")?,
+                )
             } else {
                 None
             };

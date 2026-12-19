@@ -183,7 +183,7 @@ fn spatial_setter_world(
     offsets: Vec<[i32; 3]>,
     rotation_mode: u8,
 ) -> anyhow::Result<ScriptWorld> {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(
         function,
         arguments
@@ -204,8 +204,7 @@ fn spatial_setter_world(
         id,
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,
@@ -413,7 +412,9 @@ fn reload_position_copies_the_local_position_into_the_history_and_changes_nothin
 
 #[test]
 fn placed_distance_queries_use_receiver_owned_initial_link_state() {
-    use cyrus_script::script::{PlayerQuery, QueryInputs, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{
+        PlayerInputs, PlayerQuery, QueryInputs, ScriptClock, ScriptInputs, ScriptStage,
+    };
     let mut scripts = cache();
     scripts.instances[1].map_position = [10, 0, 0];
     scripts.definition.functions.push(Function {
@@ -453,17 +454,19 @@ fn placed_distance_queries_use_receiver_owned_initial_link_state() {
                 world.id(index).unwrap(),
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
-                    player_query: Some(QueryInputs {
-                        player: Some(PlayerQuery {
-                            position: [256, 0, 0],
-                            heading: 0,
+                    clock: ScriptClock::nominal(0),
+                    player: PlayerInputs {
+                        player_query: Some(QueryInputs {
+                            player: Some(PlayerQuery {
+                                position: [256, 0, 0],
+                                heading: 0,
+                            }),
+                            distance_override: Some(false),
+                            fallback_position: None,
+                            linked_position: None,
                         }),
-                        distance_override: Some(false),
-                        fallback_position: None,
-                        linked_position: None,
-                    }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -477,7 +480,7 @@ fn placed_distance_queries_use_receiver_owned_initial_link_state() {
 
 #[test]
 fn reset_rotation_restores_only_the_selected_axes_and_rebuilds_the_matrix() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     use cyrus_world::transform::Matrix;
     for kind in [CallKind::Function, CallKind::Task, CallKind::Multitask] {
         let mut scripts = cache();
@@ -525,8 +528,7 @@ fn reset_rotation_restores_only_the_selected_axes_and_rebuilds_the_matrix() {
         world.prepare_spatial().unwrap();
         let id = world.id(0).unwrap();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(0),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(0),
             ..Default::default()
         };
         let run = |world: &mut ScriptWorld, stage| {
@@ -550,7 +552,7 @@ fn reset_rotation_restores_only_the_selected_axes_and_rebuilds_the_matrix() {
 
 #[test]
 fn reload_rotation_keeps_the_angles_and_rebuilds_the_matrix_and_history() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     use cyrus_world::transform::Matrix;
     let mut scripts = cache();
     for (name, kind, count) in [
@@ -596,8 +598,7 @@ fn reload_rotation_keeps_the_angles_and_rebuilds_the_matrix_and_history() {
     world.prepare_spatial().unwrap();
     let id = world.id(0).unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     let run = |world: &mut ScriptWorld, stage| {

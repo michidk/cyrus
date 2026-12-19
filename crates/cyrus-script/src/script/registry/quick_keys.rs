@@ -21,9 +21,15 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
     ) -> Result<()> {
         let held = inputs
+            .player
             .activation_use_held
             .or_else(|| inputs.activation.map(|activation| activation.use_held))
-            .or_else(|| inputs.player_controller.map(|input| input.held.action));
+            .or_else(|| {
+                inputs
+                    .player
+                    .player_controller
+                    .map(|input| input.held.action)
+            });
         if self
             .globals
             .activation_consumes_action(held.unwrap_or(true))
@@ -31,6 +37,7 @@ impl ScriptWorld {
             return Ok(());
         }
         let Some(keys) = inputs
+            .player
             .quick_keys
             .filter(|keys| keys.sword || keys.health || keys.use_selected)
         else {

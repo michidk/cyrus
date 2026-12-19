@@ -1,6 +1,6 @@
 //! Public weapon operations own ExtraTime independently of rope_wait.
 use cyrus_assets::script::PlacementType;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{AnimationGroup, Attribute, Thread};
 
@@ -110,8 +110,7 @@ fn fixture(living: i32, group: u16, sound: bool) -> ScriptWorld {
 
 fn inputs() -> ScriptInputs<'static> {
     ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     }
 }

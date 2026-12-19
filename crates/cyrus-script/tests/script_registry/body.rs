@@ -156,8 +156,7 @@ fn ordinary_body_uses_vertex_bound_shape_instead_of_initial_spheres() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                 },
@@ -356,8 +355,7 @@ fn ordinary_base_model_ravc_uses_scene_vertices_and_rebinds_working_records() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                 },

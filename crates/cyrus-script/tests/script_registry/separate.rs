@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn is_shell_script_returns_the_execution_context_only_while_a_shell_exists() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let run = |spawn: bool, context: Option<bool>| {
         let mut scripts = random_scripts(Native::IsShellScript, vec![], Object::Me);
         scripts.definition.functions[1].param_count = 0;
@@ -22,8 +22,7 @@ fn is_shell_script_returns_the_execution_context_only_while_a_shell_exists() {
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
                     shell_execution: context,
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -44,7 +43,7 @@ fn is_shell_script_returns_the_execution_context_only_while_a_shell_exists() {
 
 #[test]
 fn separate_updates_retain_locals_and_tasks_without_ordinary_control_or_attributes() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut scripts = cache();
     for instance in &mut scripts.instances {
         instance.object_type = PlacementType::SCRIPT_ONLY;
@@ -57,8 +56,7 @@ fn separate_updates_retain_locals_and_tasks_without_ordinary_control_or_attribut
             .update_separate(
                 [600, 600],
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -94,8 +92,7 @@ fn separate_updates_retain_locals_and_tasks_without_ordinary_control_or_attribut
             .update_separate(
                 [600, 600],
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -111,7 +108,7 @@ fn separate_updates_retain_locals_and_tasks_without_ordinary_control_or_attribut
 
 #[test]
 fn separate_kill_me_releases_the_actor_runtime_and_owned_sounds() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptSound};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptSound};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.instances.truncate(1);
@@ -126,8 +123,7 @@ fn separate_kill_me_releases_the_actor_runtime_and_owned_sounds() {
         .update_separate(
             [600, 600],
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -153,8 +149,7 @@ fn separate_kill_me_releases_the_actor_runtime_and_owned_sounds() {
         .update_separate(
             [600, 600],
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -171,7 +166,7 @@ fn separate_kill_me_releases_the_actor_runtime_and_owned_sounds() {
 
 #[test]
 fn shell_scripts_run_without_a_map_object_and_retain_locals() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     scripts.instances.clear();
     scripts.shells = vec!["LOGIC".into()];
@@ -186,8 +181,7 @@ fn shell_scripts_run_without_a_map_object_and_retain_locals() {
         world
             .update_shells(
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -204,7 +198,7 @@ fn shell_scripts_run_without_a_map_object_and_retain_locals() {
 
 #[test]
 fn separate_attribute_writes_are_temporary_and_activation_does_not_bypass_view_selection() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let mut scripts = cache();
     scripts.definition.functions.extend([
         Function {
@@ -276,8 +270,7 @@ fn separate_attribute_writes_are_temporary_and_activation_does_not_bypass_view_s
             .update_separate(
                 [600, 600],
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -297,7 +290,7 @@ fn separate_attribute_writes_are_temporary_and_activation_does_not_bypass_view_s
 
 #[test]
 fn separate_disabled_tasks_preserve_locals_and_maintain_authored_lights() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for object_type in [PlacementType::SCRIPT_ONLY, PlacementType::COLOURED_LIGHT] {
         let mut scripts = cache();
         scripts.updates.task_system = false;
@@ -311,8 +304,7 @@ fn separate_disabled_tasks_preserve_locals_and_maintain_authored_lights() {
             .update_separate(
                 [600, 600],
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -393,7 +385,7 @@ fn a_shell_started_after_preparation_survives_a_snapshot_roundtrip() {
 
 #[test]
 fn open_shell_starts_the_named_script_regardless_of_case_and_rejects_unknown_names() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let open = |name: &str| {
         let mut scripts = cache();
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -440,8 +432,7 @@ fn open_shell_starts_the_named_script_regardless_of_case_and_rejects_unknown_nam
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -478,9 +469,11 @@ fn separate_source_retains_attributes_after_copy_back_and_reuses_shared_storage(
         world.update_separate(
             [600, 600],
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                task_system: Some(task_system),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
+                switches: cyrus_script::script::EngineSwitches {
+                    task_system: Some(task_system),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),
@@ -533,8 +526,7 @@ fn separate_temporary_conversion_starts_with_a_cleared_orientation_matrix() -> a
         world.update_separate(
             [600, 600],
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),

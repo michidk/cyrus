@@ -2,7 +2,7 @@
 //! four handlers' arithmetic: all take (x, y, z, duration) and continue while `duration - 1` exceeds
 //! the elapsed input; `Rotate` and `sRotate` are one routine.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 fn int(value: i32) -> Value {
     Value::Integer { value }
@@ -33,8 +33,7 @@ fn run(world: &mut ScriptWorld, stage: ScriptStage, ticks: u32) {
             id,
             stage,
             ScriptInputs {
-                nominal_ticks: Some(ticks),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(ticks),
                 ..Default::default()
             },
             None,
@@ -124,8 +123,7 @@ fn a_zero_duration_has_no_successful_result() {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -213,8 +211,7 @@ fn smove_along_axis_without_a_frame_scale_step_has_no_successful_result() {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn finished_ledge_climb_releases_a_static_receiver_and_continues_ordinary_updates() {
-    use cyrus_script::script::{LivingState, OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{LivingState, OrdinaryInputs, ScriptClock, ScriptInputs};
     for animation_system in [false, true] {
         let mut scripts = cache();
         scripts.updates.animation_system = animation_system;
@@ -29,9 +29,12 @@ fn finished_ledge_climb_releases_a_static_receiver_and_continues_ordinary_update
                     [10, 30],
                     OrdinaryInputs {
                         scripts: ScriptInputs {
-                            nominal_ticks: Some(1),
-                            fine_ticks: Some(1),
-                            frame_scale: Some(256),
+                            clock: ScriptClock {
+                                nominal_ticks: Some(1),
+                                fine_ticks: Some(1),
+                                frame_scale: Some(256),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
                         scene: Some(&scene),
@@ -118,7 +121,8 @@ fn grounded_jump_selects_ledges_with_geometry(
     use cyrus_assets::collision::{CollisionGeometry, CollisionModel, StaticPlacement};
     use cyrus_collision::collision_world::StaticCollision;
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock,
+        ScriptInputs,
     };
 
     // Preservation player.md: grounded tops below the quarter-height boundary select class 2;
@@ -189,8 +193,7 @@ fn grounded_jump_selects_ledges_with_geometry(
                 player,
                 cyrus_script::script::ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -409,9 +412,12 @@ fn grounded_jump_selects_ledges_with_geometry(
                             actors: &[player, map],
                         }),
                         shell_execution: Some(false),
-                        fine_ticks: Some(0),
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            fine_ticks: Some(0),
+                            nominal_ticks: Some(0),
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     Some(&mut |_, sound| {
@@ -433,18 +439,24 @@ fn grounded_jump_selects_ledges_with_geometry(
                         fine_ticks: 0,
                     },
                     ScriptInputs {
-                        player_controller: Some(PlayerControllerInput {
-                            held: &held,
-                            walk_mode: false,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
+                        player: PlayerInputs {
+                            player_controller: Some(PlayerControllerInput {
+                                held: &held,
+                                walk_mode: false,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            ..Default::default()
+                        },
                         shell_execution: Some(false),
-                        fine_ticks: Some(0),
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: ScriptClock {
+                            fine_ticks: Some(0),
+                            nominal_ticks: Some(0),
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut cyrus_game::random::EngineRandom::default(),

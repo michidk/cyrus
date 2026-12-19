@@ -204,7 +204,7 @@ fn pushed_item_counts_survive_hud_restoration_and_validate_saved_identifiers() {
 #[test]
 fn pushed_item_counts_control_use_eligibility_without_changing_selection() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs};
     let make_world = || {
         player_walking_fixture_with(|scripts| {
             let id = scripts.definition.functions.len() as u16;
@@ -279,8 +279,7 @@ fn pushed_item_counts_control_use_eligibility_without_changing_selection() {
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(false),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -475,7 +474,7 @@ fn pop_all_items_skips_closed_and_empty_inventories_but_retains_partial_failure(
 
 #[test]
 fn pop_all_items_selects_item_one_and_assigns_the_player_weapon_when_nothing_is_selected() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         // Dropping everything leaves nothing selected for the pop to repair.
         let mut steps = Vec::new();
@@ -514,8 +513,7 @@ fn pop_all_items_selects_item_one_and_assigns_the_player_weapon_when_nothing_is_
             ScriptStage::OrdinaryMain,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),

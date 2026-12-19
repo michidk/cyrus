@@ -6,8 +6,8 @@ use cyrus_game::random::EngineRandom;
 use cyrus_script::{
     clock::ClockStep,
     script::{
-        ActorEvent, ScriptActorSource, ScriptHud, ScriptInputs, ScriptSound, ScriptStage,
-        WorldSnapshotSources, camera::CameraPose,
+        ActorEvent, EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs,
+        ScriptSound, ScriptStage, WorldSnapshotSources, camera::CameraPose,
     },
 };
 use cyrus_soup::Native;
@@ -77,8 +77,7 @@ fn routed_fatal_health_emits_retained_effects_and_roundtrips_live_slots() {
                 player,
                 ScriptStage::Entry,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -101,9 +100,11 @@ fn routed_fatal_health_emits_retained_effects_and_roundtrips_live_slots() {
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
-                    death_suppressed: Some(false),
+                    clock: ScriptClock::nominal(0),
+                    switches: EngineSwitches {
+                        death_suppressed: Some(false),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -385,8 +386,7 @@ fn actor_events_spawn_surface_effects_in_bit_order_and_shake_the_camera() {
             player,
             ScriptStage::Entry,
             ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -492,8 +492,7 @@ fn animation_stage_commits_actor_events_before_a_later_sound_failure() {
             actor,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| panic!("initial frame selected before event commands")),
@@ -507,8 +506,7 @@ fn animation_stage_commits_actor_events_before_a_later_sound_failure() {
             actor,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |receiver, sound| {
@@ -622,8 +620,7 @@ fn animation_events_without_matching_bits_need_no_external_sound_or_effect_servi
                 actor,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -636,8 +633,7 @@ fn animation_events_without_matching_bits_need_no_external_sound_or_effect_servi
                 actor,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -785,8 +781,7 @@ fn selected_death_animation_events_allocate_before_the_death_controller_effect()
     world = replace_health_test_animation(world, &scripts, &mut data, index, 0, |_| {});
     let player = world.id(index).unwrap();
     let timing = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -807,7 +802,10 @@ fn selected_death_animation_events_allocate_before_the_death_controller_effect()
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
                 hud: Some(&hud),
-                death_suppressed: Some(false),
+                switches: EngineSwitches {
+                    death_suppressed: Some(false),
+                    ..timing.switches
+                },
                 ..timing
             },
             None,
@@ -928,8 +926,7 @@ fn initialization_events_allocate_before_water_model_effects_in_the_shared_pool(
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1063,8 +1060,7 @@ fn call_add_light_effect(world: &mut ScriptWorld) -> i32 {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -1282,8 +1278,7 @@ fn shell_list_world(shells: &[&str], queries: &[(Native, &str)]) -> anyhow::Resu
         id,
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

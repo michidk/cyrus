@@ -4,7 +4,9 @@ use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
 use cyrus_assets::surface::Surface;
 use cyrus_script::script::MotionDirection;
-use cyrus_script::script::{ScriptHud, ScriptInputs, ScriptSound, ScriptStage, ScriptWorld};
+use cyrus_script::script::{
+    ScriptClock, ScriptHud, ScriptInputs, ScriptSound, ScriptStage, ScriptWorld,
+};
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
@@ -236,8 +238,7 @@ fn advance(world: &mut ScriptWorld, stage: ScriptStage) -> anyhow::Result<()> {
         world.id(0)?,
         stage,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -267,8 +268,7 @@ fn continue_walk(
     world.continue_ordinary_motion(
         world.id(0)?,
         ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(1),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             locomotion_geometry: geometry,
             shell_execution: Some(false),

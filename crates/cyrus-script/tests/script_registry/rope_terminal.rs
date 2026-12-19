@@ -372,7 +372,7 @@ fn a_weapon_tip_through_a_rope_terminal_clanks_once_like_any_unowned_model() {
 
 #[test]
 fn rope_swing_suspends_outside_the_retained_window_and_resumes_on_reentry() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs, camera::CameraPose};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs, camera::CameraPose};
     let (world, data, scene) = rope_world(rope("TERMINAL"), true);
     let mut scripts = cache();
     scripts.updates.ropes_load = Some(true);
@@ -411,8 +411,7 @@ fn rope_swing_suspends_outside_the_retained_window_and_resumes_on_reentry() {
                 OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                 },
@@ -439,7 +438,7 @@ fn rope_swing_suspends_outside_the_retained_window_and_resumes_on_reentry() {
 
 #[test]
 fn terminal_collision_keeps_the_geometry_published_before_the_oscillator() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut records = rope("TERMINAL");
     records[0]["swing"] = 18.into();
     records[0]["length"] = 30.into();
@@ -465,8 +464,7 @@ fn terminal_collision_keeps_the_geometry_published_before_the_oscillator() {
             OrdinaryInputs {
                 scene: Some(&scene),
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
             },

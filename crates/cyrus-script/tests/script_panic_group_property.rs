@@ -1,7 +1,7 @@
 //! Receiver-owned panic-group stored default uses public property dispatch.
 use cyrus_assets::script::*;
 use cyrus_script::script::MotionDirection;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::AnimationGroup;
 use cyrus_soup::program::*;
 
@@ -95,8 +95,7 @@ fn panic_group_write_is_deferred_until_the_public_animation_stage() {
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| {

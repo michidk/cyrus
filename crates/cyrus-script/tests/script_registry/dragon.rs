@@ -2,7 +2,7 @@ use super::*;
 
 /// A living receiver with a combat record, running `DragonBreath` once with the given combat flags.
 fn dragon_breath_once(flags: u8) -> (anyhow::Result<i32>, usize, f64) {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (mut world, _, _) = movement_fixture(
         18,
         false,
@@ -59,8 +59,7 @@ fn dragon_breath_once(flags: u8) -> (anyhow::Result<i32>, usize, f64) {
             dragon,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -86,7 +85,7 @@ fn a_dragon_closer_than_its_minimum_range_to_its_target_keeps_breathing_without_
 
 #[test]
 fn a_dead_dragon_swaps_the_taken_item_for_the_given_one_and_returns_zero() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let mut steps = Vec::new();
         for name in [Native::KillMe, Native::DragonBreath] {
@@ -125,8 +124,7 @@ fn a_dead_dragon_swaps_the_taken_item_for_the_given_one_and_returns_zero() {
             ScriptStage::OrdinaryMain,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -181,8 +179,7 @@ fn golem_steam_acts_on_one_draw_in_four_and_needs_animation_data_then() {
             actor,
             cyrus_script::script::ScriptStage::OrdinaryMain,
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

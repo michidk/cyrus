@@ -369,7 +369,7 @@ fn ordinary_queued_clearance_truncates_fractional_terrain_toward_zero() {
 
 #[test]
 fn ordinary_update_promotes_action_words_at_the_window_boundary_and_selects_both_jump_rows() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for (group, bit, queued, request) in [
         (18, 1, JumpMotion::RUNNING, 34),
         (18, 2, JumpMotion::RUNNING_LEFT_LEAD, 36),
@@ -432,10 +432,13 @@ fn ordinary_update_promotes_action_words_at_the_window_boundary_and_selects_both
                         [600, 600],
                         OrdinaryInputs {
                             scripts: ScriptInputs {
-                                nominal_ticks: Some(if promoted { second_ticks } else { 1 }),
-                                frame_scale: Some(256),
-                                fine_ticks: Some(0),
-                                step_fps: Some(12),
+                                clock: ScriptClock {
+                                    nominal_ticks: Some(if promoted { second_ticks } else { 1 }),
+                                    frame_scale: Some(256),
+                                    fine_ticks: Some(0),
+                                    step_fps: Some(12),
+                                    ..Default::default()
+                                },
                                 ..Default::default()
                             },
                             scene: Some(&scene),
@@ -470,7 +473,7 @@ fn ordinary_update_promotes_action_words_at_the_window_boundary_and_selects_both
 
 #[test]
 fn ordinary_update_consumes_both_authored_jump_masks_before_the_fallback() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for (group, mask, queued, request) in [
         (18, 1, JumpMotion::RUNNING, 34),
         (18, 2, JumpMotion::RUNNING_LEFT_LEAD, 36),
@@ -523,10 +526,13 @@ fn ordinary_update_consumes_both_authored_jump_masks_before_the_fallback() {
                 [600, 600],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(0),
-                        step_fps: Some(12),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(0),
+                            step_fps: Some(12),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: Some(&scene),

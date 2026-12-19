@@ -244,7 +244,7 @@ fn script_menu_proc_highlights_with_the_controls_and_commits_on_release() {
     use cyrus_game::preferences::Preferences;
     use cyrus_script::{
         player::input::PlayerInput,
-        script::{PlayerControllerInput, ScriptHud, ScriptInputs},
+        script::{PlayerControllerInput, PlayerInputs, ScriptClock, ScriptHud, ScriptInputs},
     };
     use cyrus_script::{
         player::{
@@ -365,17 +365,23 @@ fn script_menu_proc_highlights_with_the_controls_and_commits_on_release() {
         let held = app.world().resource::<PlayerInput>();
         let inputs = ScriptInputs {
             hud: Some(&hud),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
-            combat_clock_sample: Some(100 + 10 * round as u32),
-            player_controller: Some(PlayerControllerInput {
-                held,
-                walk_mode: false,
-                auto_defend: false,
-                steer: None,
-                claim: None,
-                probes: None,
-            }),
+            clock: ScriptClock {
+                nominal_ticks: Some(1),
+                frame_scale: Some(256),
+                combat_clock_sample: Some(100 + 10 * round as u32),
+                ..Default::default()
+            },
+            player: PlayerInputs {
+                player_controller: Some(PlayerControllerInput {
+                    held,
+                    walk_mode: false,
+                    auto_defend: false,
+                    steer: None,
+                    claim: None,
+                    probes: None,
+                }),
+                ..Default::default()
+            },
             ..Default::default()
         };
         for stage in [TASKS, BODY] {

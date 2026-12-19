@@ -219,7 +219,10 @@ impl ScriptWorld {
                 target_position,
                 0,
                 super::ScriptInputs {
-                    nominal_ticks: Some(ticks),
+                    clock: super::ScriptClock {
+                        nominal_ticks: Some(ticks),
+                        ..inputs.clock
+                    },
                     ..inputs
                 },
                 random,

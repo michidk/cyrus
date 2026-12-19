@@ -219,7 +219,7 @@ fn ordinary_landing_requests_keep_selected_player_weapon_state_separate() {
 
 #[test]
 fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
-    use cyrus_script::script::{ScriptInputs, ScriptSound, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptSound, ScriptStage};
     use cyrus_world::sound::AnimationSoundState;
     let mut scripts = cache();
     scripts.actors.get_mut("LOGIC").unwrap().attributes[Attribute::Weight] = 7;
@@ -264,8 +264,7 @@ fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -278,8 +277,7 @@ fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -337,8 +335,7 @@ fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -351,8 +348,7 @@ fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
             id,
             ScriptStage::Animation,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -365,7 +361,7 @@ fn ordinary_water_rollback_restores_retained_position_frame_and_flags() {
 
 #[test]
 fn ordinary_automatic_ground_response_retains_support_and_sustained_script_updates() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     let actor = scripts.actors.get_mut("LOGIC").unwrap();
     actor.attributes[Attribute::Collide] = 4;
@@ -392,8 +388,7 @@ fn ordinary_automatic_ground_response_retains_support_and_sustained_script_updat
                 [10, 30],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     scene: Some(&scene),

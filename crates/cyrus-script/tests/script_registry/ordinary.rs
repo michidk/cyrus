@@ -194,7 +194,7 @@ fn native_hook_updates_only_its_receiver_without_advancing_the_script() {
 
 #[test]
 fn disabling_a_script_finishes_its_invocation_and_freezes_later_main_task_passes() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     for (name, param_count, kind) in [
         (Native::DisableScript, 0, CallKind::Function),
@@ -261,7 +261,10 @@ fn disabling_a_script_finishes_its_invocation_and_freezes_later_main_task_passes
     let mut world = ScriptWorld::prepare(&scripts, 31).unwrap();
     let id = world.id(0).unwrap();
     let inputs = ScriptInputs {
-        frame_scale: Some(256),
+        clock: ScriptClock {
+            frame_scale: Some(256),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world
@@ -312,7 +315,7 @@ fn disabling_a_script_finishes_its_invocation_and_freezes_later_main_task_passes
 
 #[test]
 fn ordinary_hook_observes_unpaused_multitasks_and_installed_task_switch() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for task_system in [false, true] {
         for paused in [false, true] {
             let mut operations = vec![wait(
@@ -343,7 +346,10 @@ fn ordinary_hook_observes_unpaused_multitasks_and_installed_task_switch() {
             let mut world = ScriptWorld::prepare(&scripts, 1).unwrap();
             let id = world.id(0).unwrap();
             let inputs = ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             world
@@ -365,7 +371,7 @@ fn ordinary_hook_observes_unpaused_multitasks_and_installed_task_switch() {
 
 #[test]
 fn disabled_task_system_preserves_main_continuation_and_task_state() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = wait_cache(vec![
         wait(
             1,
@@ -381,7 +387,10 @@ fn disabled_task_system_preserves_main_continuation_and_task_state() {
     let mut world = ScriptWorld::prepare(&scripts, 1).unwrap();
     let id = world.id(0).unwrap();
     let inputs = ScriptInputs {
-        frame_scale: Some(256),
+        clock: ScriptClock {
+            frame_scale: Some(256),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world
@@ -417,7 +426,7 @@ fn disabled_task_system_preserves_main_continuation_and_task_state() {
 
 #[test]
 fn deferred_movement_relocates_cells_and_retains_nearby_cached_order() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (excluded, distant_view) in [(false, false), (false, true), (true, false), (true, true)] {
         let mut scripts = cache();
         scripts.instances[0].map_position = [1024, 0, 512];
@@ -459,8 +468,7 @@ fn deferred_movement_relocates_cells_and_retains_nearby_cached_order() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -509,7 +517,7 @@ fn deferred_movement_relocates_cells_and_retains_nearby_cached_order() {
 fn ordinary_ground_retains_live_owner_excludes_self_and_has_no_player_fallback() {
     use cyrus_collision::ground::SupportSource;
     use cyrus_script::script::{
-        ModelSupportOwners, OrdinaryGroundQuery, ScriptInputs, ScriptStage,
+        ModelSupportOwners, OrdinaryGroundQuery, ScriptClock, ScriptInputs, ScriptStage,
     };
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
@@ -576,8 +584,7 @@ fn ordinary_ground_retains_live_owner_excludes_self_and_has_no_player_fallback()
     );
     assert_eq!(world.actor_surface(id).unwrap(), Surface::UNKNOWN);
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -729,7 +736,7 @@ fn ordinary_ground_retains_live_owner_excludes_self_and_has_no_player_fallback()
 
 #[test]
 fn ordinary_collision_admission_is_retained_across_script_movement() {
-    use cyrus_script::script::{OrdinaryGroundQuery, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{OrdinaryGroundQuery, ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.definition.functions.push(Function {
         name: Native::MoveByAxis,
@@ -767,8 +774,7 @@ fn ordinary_collision_admission_is_retained_across_script_movement() {
     let id = world.id(0).unwrap();
     let other = world.id(1).unwrap();
     let inputs = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(0),
         ..Default::default()
     };
     world
@@ -830,7 +836,7 @@ fn ordinary_collision_admission_is_retained_across_script_movement() {
 
 #[test]
 fn ordinary_collision_preparation_precedes_script_and_admitted_late_response() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for (available, terrain) in [(true, false), (true, true), (false, false)] {
         let mut scripts = cache();
         scripts
@@ -860,9 +866,12 @@ fn ordinary_collision_preparation_precedes_script_and_admitted_late_response() {
                 [600, 600],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     scene: available.then_some(&scene),
@@ -899,7 +908,7 @@ fn ordinary_collision_preparation_precedes_script_and_admitted_late_response() {
 
 #[test]
 fn ordinary_combat_respects_scheduler_shell_without_activation_inputs() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for shell in [true, false] {
         let mut scripts = cache();
         scripts.actors.get_mut("LOGIC").unwrap().attributes.extend([
@@ -931,8 +940,7 @@ fn ordinary_combat_respects_scheduler_shell_without_activation_inputs() {
                 OrdinaryInputs {
                     scripts: ScriptInputs {
                         shell_execution: Some(shell),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -980,7 +988,7 @@ fn a_falling_actor_hitting_a_wall_keeps_falling_without_turning() {
     use cyrus_collision::{collision_world::RuntimeBodyContact, ground::SupportSource};
     use cyrus_script::{
         player::data::MovementSettings,
-        script::{ScriptInputs, ScriptStage},
+        script::{ScriptClock, ScriptInputs, ScriptStage},
     };
     for (slide_range, expected) in [(-60000, [0, 0, 2019]), (0, [0; 3])] {
         let mut scripts = cache();
@@ -1058,8 +1066,7 @@ fn a_falling_actor_hitting_a_wall_keeps_falling_without_turning() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1124,7 +1131,7 @@ fn ordinary_primary_response_owns_grounded_pose_heading_and_marks() {
     use cyrus_collision::{collision_world::RuntimeBodyContact, ground::SupportSource};
     use cyrus_script::{
         player::data::MovementSettings,
-        script::{ScriptInputs, ScriptStage},
+        script::{ScriptClock, ScriptInputs, ScriptStage},
     };
     for (normals, slide_range, expected, heading, flags, sliding) in [
         (
@@ -1254,8 +1261,7 @@ fn ordinary_primary_response_owns_grounded_pose_heading_and_marks() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1514,7 +1520,7 @@ fn ordinary_script_wrapper_counts_and_clears_prior_response_marks() {
 
 #[test]
 fn drno_leaves_the_response_timers_of_a_skipped_actor_untouched() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{EngineSwitches, ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = cache();
     scripts.updates.task_system = false;
     let (mut world, _, _) = static_model_fixture(scripts);
@@ -1536,9 +1542,11 @@ fn drno_leaves_the_response_timers_of_a_skipped_actor_untouched() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
-                    actor_update_skipped: Some(skipped),
+                    clock: ScriptClock::nominal(1),
+                    switches: EngineSwitches {
+                        actor_update_skipped: Some(skipped),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1557,7 +1565,7 @@ fn drno_leaves_the_response_timers_of_a_skipped_actor_untouched() {
 
 #[test]
 fn drno_skips_the_ordinary_main_stage_of_an_actor_that_is_neither_the_player_nor_the_camera() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{EngineSwitches, ScriptClock, ScriptInputs, ScriptStage};
     let run = |skipped: Option<bool>| {
         let mut scripts = wait_cache(vec![
             wait(
@@ -1578,8 +1586,14 @@ fn drno_skips_the_ordinary_main_stage_of_an_actor_that_is_neither_the_player_nor
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    actor_update_skipped: skipped,
+                    clock: ScriptClock {
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
+                    switches: EngineSwitches {
+                        actor_update_skipped: skipped,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1609,7 +1623,7 @@ fn drno_skips_the_ordinary_main_stage_of_an_actor_that_is_neither_the_player_nor
 
 #[test]
 fn drno_leaves_the_selected_players_ordinary_main_stage_running() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{EngineSwitches, ScriptClock, ScriptInputs, ScriptStage};
     for skipped in [false, true] {
         let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
         let player = world.selected_player().unwrap();
@@ -1618,9 +1632,11 @@ fn drno_leaves_the_selected_players_ordinary_main_stage_running() {
                 player,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
-                    actor_update_skipped: Some(skipped),
+                    clock: ScriptClock::nominal(1),
+                    switches: EngineSwitches {
+                        actor_update_skipped: Some(skipped),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,

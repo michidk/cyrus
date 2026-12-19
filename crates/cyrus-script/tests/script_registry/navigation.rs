@@ -426,7 +426,7 @@ fn actor_navigation_restore_rejects_unknown_maps_and_unsupported_negative_indice
 
 #[test]
 fn resurrect_clears_the_killed_flag_after_kill_me_and_releases_held_nodes() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.definition.functions.push(Function {
@@ -485,7 +485,10 @@ fn resurrect_clears_the_killed_flag_after_kill_me_and_releases_held_nodes() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -504,7 +507,7 @@ fn resurrect_clears_the_killed_flag_after_kill_me_and_releases_held_nodes() {
 
 #[test]
 fn resurrect_runs_the_end_of_combat_reset_for_a_killed_selector_six_receiver() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut scripts = random_scripts(Native::Resurrect, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.content_id = scripts.content_identity().unwrap();
@@ -537,7 +540,10 @@ fn resurrect_runs_the_end_of_combat_reset_for_a_killed_selector_six_receiver() {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -552,7 +558,7 @@ fn resurrect_runs_the_end_of_combat_reset_for_a_killed_selector_six_receiver() {
 
 #[test]
 fn actor_navigation_kill_me_releases_held_nodes_before_owned_sound_cleanup() {
-    use cyrus_script::script::{ScriptInputs, ScriptSound, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptSound, ScriptStage};
     let mut scripts = random_scripts(Native::KillMe, vec![], Object::Me);
     scripts.definition.functions[1].param_count = 0;
     scripts.content_id = scripts.content_identity().unwrap();
@@ -574,7 +580,10 @@ fn actor_navigation_kill_me_releases_held_nodes_before_owned_sound_cleanup() {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |actor, sound| {
@@ -601,7 +610,10 @@ fn actor_navigation_kill_me_releases_held_nodes_before_owned_sound_cleanup() {
             world.id(0).unwrap(),
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |_, _| anyhow::bail!("sound cleanup unavailable")),
@@ -625,7 +637,7 @@ fn perception_case(
 ) -> (i32, i32, i32, bool) {
     use cyrus_script::script::{
         CombatControlState, LocomotionGeometry, ObstacleEnvironment, OrdinaryGroundQuery,
-        ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+        ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
     };
     let mut scripts = cache();
     scripts.node_timer = Some(delay);
@@ -683,7 +695,10 @@ fn perception_case(
         ids[1],
         ticks,
         ScriptInputs {
-            frame_scale: Some(256),
+            clock: ScriptClock {
+                frame_scale: Some(256),
+                ..Default::default()
+            },
             locomotion_geometry: Some(LocomotionGeometry {
                 ground: OrdinaryGroundQuery {
                     scene: &scene,

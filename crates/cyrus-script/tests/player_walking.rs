@@ -1188,8 +1188,7 @@ fn runtime_steps_select_current_models_keep_multiple_ticks_and_clear_stale_poses
                 current,
                 cyrus_script::script::ScriptStage::Body(cyrus_soup::Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),

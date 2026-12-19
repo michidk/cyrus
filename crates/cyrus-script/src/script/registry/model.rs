@@ -586,6 +586,7 @@ impl ScriptWorld {
                     weapon,
                     hud,
                     inputs
+                        .clock
                         .nominal_ticks
                         .context("weapon model nominal ticks unavailable")?,
                     sounds,
@@ -1020,6 +1021,7 @@ impl ScriptWorld {
                                 .shell_execution
                                 .context("model health shell context unavailable")?,
                             ticks: inputs
+                                .clock
                                 .nominal_ticks
                                 .context("model health nominal ticks unavailable")?,
                         },

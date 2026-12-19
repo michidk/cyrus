@@ -1345,9 +1345,15 @@ fn ordinary_prompt_renders_without_an_inspection_resource() {
                     cyrus_script::script::ScriptStage::Body(cyrus_script::script::Thread::Main),
                     cyrus_script::script::ScriptInputs {
                         hud: world.get_resource::<cyrus_script::script::ScriptHud>(),
-                        activation_use_held: Some(false),
+                        player: cyrus_script::script::PlayerInputs {
+                            activation_use_held: Some(false),
+                            ..default()
+                        },
                         shell_execution: Some(false),
-                        nominal_ticks: Some(0),
+                        clock: cyrus_script::script::ScriptClock {
+                            nominal_ticks: Some(0),
+                            ..default()
+                        },
                         ..default()
                     },
                     None,

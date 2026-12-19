@@ -229,7 +229,8 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
         budget: usize,
     ) -> Result<()> {
-        let (Some(nominal_ticks), Some(_)) = (inputs.nominal_ticks, inputs.frame_scale) else {
+        let (Some(nominal_ticks), Some(_)) = (inputs.clock.nominal_ticks, inputs.clock.frame_scale)
+        else {
             anyhow::bail!("created-object update requires nominal_ticks and frame_scale");
         };
         let created: Vec<_> = (0..self.actors.len())
@@ -372,7 +373,7 @@ impl ScriptWorld {
         budget: usize,
     ) -> Result<()> {
         ensure!(
-            inputs.nominal_ticks.is_some() && inputs.frame_scale.is_some(),
+            inputs.clock.nominal_ticks.is_some() && inputs.clock.frame_scale.is_some(),
             "shell update requires nominal_ticks and frame_scale"
         );
         let inputs = ScriptInputs {
@@ -461,7 +462,8 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, crate::script::ScriptSound) -> Result<()>,
         budget: usize,
     ) -> Result<()> {
-        let (Some(nominal_ticks), Some(_)) = (inputs.nominal_ticks, inputs.frame_scale) else {
+        let (Some(nominal_ticks), Some(_)) = (inputs.clock.nominal_ticks, inputs.clock.frame_scale)
+        else {
             anyhow::bail!("separate update requires nominal_ticks and frame_scale");
         };
         if self.spatial.is_none() {

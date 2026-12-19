@@ -1,7 +1,8 @@
 //! `size.psize.v*` and `size.msize.v*` are the extents of the actor's collision shape.
 use super::*;
 use cyrus_script::script::{
-    ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptInputs, ScriptStage,
+    ActivationInputs, PlayerCollisionSource, ScriptActorSource, ScriptClock, ScriptInputs,
+    ScriptStage,
 };
 
 /// The selected player runs one property write on its first ordinary update; returns the world
@@ -73,9 +74,12 @@ fn write_extent(
                     actors: &[player, map],
                 }),
                 shell_execution: Some(false),
-                fine_ticks: Some(0),
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    fine_ticks: Some(0),
+                    nominal_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),

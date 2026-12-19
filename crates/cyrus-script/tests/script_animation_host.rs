@@ -165,8 +165,7 @@ fn stage(world: &mut ScriptWorld, id: ScriptActorId, stage: ScriptStage) {
             id,
             stage,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -797,8 +796,7 @@ fn locomotion_stage(
             id,
             stage,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 hud: Some(hud),
                 shell_execution: Some(false),
                 ..Default::default()
@@ -875,11 +873,13 @@ fn strafe_stage(
         id,
         stage,
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             hud: Some(hud),
             shell_execution: Some(false),
-            lateral_step_clear: clear,
+            sampled_locomotion: cyrus_script::script::SampledLocomotion {
+                lateral_step_clear: clear,
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -931,11 +931,13 @@ fn forward_stage(
         id,
         stage,
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             hud: Some(hud),
             shell_execution: Some(false),
-            forward_step_clear: clear,
+            sampled_locomotion: cyrus_script::script::SampledLocomotion {
+                forward_step_clear: clear,
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,

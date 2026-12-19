@@ -62,7 +62,9 @@ fn contact_death_prefers_122_then_121_and_retains_combat_default() {
 
 #[test]
 fn a_direct_damage_message_hurts_the_selected_player_through_shared_health() {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs,
+    };
     let (_, mut world, _, _) = player_health_fixture();
     let receiver = world.selected_player().unwrap();
     let sender = (0..world.actors().len())
@@ -92,9 +94,11 @@ fn a_direct_damage_message_hurts_the_selected_player_through_shared_health() {
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                death_suppressed: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                switches: EngineSwitches {
+                    death_suppressed: Some(false),
+                    ..Default::default()
+                },
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::from_state(42)),
@@ -124,7 +128,9 @@ fn a_direct_damage_message_hurts_the_selected_player_through_shared_health() {
 #[test]
 fn a_fatal_direct_damage_message_starts_the_selected_players_death_through_the_combat_death_service()
  {
-    use cyrus_script::script::{ScriptActorSource, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs,
+    };
     let (_, mut world, _, _) = player_health_fixture();
     let receiver = world.selected_player().unwrap();
     let sender = (0..world.actors().len())
@@ -147,9 +153,11 @@ fn a_fatal_direct_damage_message_starts_the_selected_players_death_through_the_c
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                death_suppressed: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                switches: EngineSwitches {
+                    death_suppressed: Some(false),
+                    ..Default::default()
+                },
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::from_state(42)),
@@ -177,7 +185,7 @@ fn a_fatal_direct_damage_message_starts_the_selected_players_death_through_the_c
 
 #[test]
 fn a_direct_damage_message_displaces_hurts_and_hands_coordination_off_without_clearing_intent() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (mut world, _, _) = coordination_message_fixture(|saved| {
         saved["actors"][0]["control"]["combat"]["attacker_selection_state"] = 0.into();
         saved["actors"][1]["control"]["combat"]["flags"] = 3.into();
@@ -198,8 +206,7 @@ fn a_direct_damage_message_displaces_hurts_and_hands_coordination_off_without_cl
             receiver,
             None,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::default()),
@@ -240,7 +247,7 @@ fn a_direct_damage_message_displaces_hurts_and_hands_coordination_off_without_cl
 
 #[test]
 fn a_fatal_direct_damage_message_runs_the_combat_death_service_for_a_nonplayer() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let (mut world, _, _) = coordination_message_fixture(|saved| {
         saved["actors"][0]["control"]["combat"]["attacker_selection_state"] = 1.into();
         saved["actors"][0]["control"]["combat"]["close_distance_passes"] = 7.into();
@@ -262,8 +269,7 @@ fn a_fatal_direct_damage_message_runs_the_combat_death_service_for_a_nonplayer()
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::default()),
@@ -296,7 +302,7 @@ fn a_fatal_direct_damage_message_runs_the_combat_death_service_for_a_nonplayer()
 
 #[test]
 fn direct_damage_uses_generic_nonplayer_health_admission_gates() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
 
     for gate in [120usize, 97] {
         let (mut world, _, _) = coordination_message_fixture(|saved| {
@@ -317,8 +323,7 @@ fn direct_damage_uses_generic_nonplayer_health_admission_gates() {
                 receiver,
                 None,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut cyrus_game::random::EngineRandom::default()),
@@ -335,7 +340,7 @@ fn direct_damage_uses_generic_nonplayer_health_admission_gates() {
 
 #[test]
 fn combat_hit_restores_a_charged_sender_weapon_after_damage() {
-    use cyrus_script::script::{CombatControlState, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptHud, ScriptInputs};
 
     let (mut world, _, _) = movement_fixture(
         18,
@@ -402,8 +407,7 @@ fn combat_hit_restores_a_charged_sender_weapon_after_damage() {
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::default()),
@@ -433,7 +437,8 @@ fn combat_hit_restores_a_charged_sender_weapon_after_damage() {
 #[test]
 fn a_combat_hit_on_the_suppressed_selected_player_takes_no_damage() {
     use cyrus_script::script::{
-        CombatControlState, ScriptHud, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+        CombatControlState, EngineSwitches, ScriptClock, ScriptHud, ScriptInputs,
+        WorldRestoreContext, WorldSnapshotSources,
     };
     // One damage point from a sender with an attack slot: the unsuppressed player loses one
     // health, the suppressed one keeps all of it.
@@ -496,9 +501,11 @@ fn a_combat_hit_on_the_suppressed_selected_player_takes_no_damage() {
                 None,
                 ScriptInputs {
                     hud: Some(&hud),
-                    death_suppressed: Some(suppressed),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    switches: EngineSwitches {
+                        death_suppressed: Some(suppressed),
+                        ..Default::default()
+                    },
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut cyrus_game::random::EngineRandom::from_state(42)),
@@ -515,7 +522,7 @@ fn a_combat_hit_on_the_suppressed_selected_player_takes_no_damage() {
 
 #[test]
 fn combat_hit_from_a_sender_without_an_attack_slot_deals_no_damage() {
-    use cyrus_script::script::{CombatControlState, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptHud, ScriptInputs};
 
     let (mut world, _, _) = movement_fixture(
         18,
@@ -575,8 +582,7 @@ fn combat_hit_from_a_sender_without_an_attack_slot_deals_no_damage() {
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::default()),
@@ -591,7 +597,7 @@ fn combat_hit_from_a_sender_without_an_attack_slot_deals_no_damage() {
 
 #[test]
 fn direct_damage_restores_a_charged_sender_weapon_after_damage() {
-    use cyrus_script::script::{CombatControlState, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{CombatControlState, ScriptClock, ScriptHud, ScriptInputs};
 
     let (mut world, _, _) = movement_fixture(
         18,
@@ -659,8 +665,7 @@ fn direct_damage_restores_a_charged_sender_weapon_after_damage() {
             None,
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut cyrus_game::random::EngineRandom::default()),

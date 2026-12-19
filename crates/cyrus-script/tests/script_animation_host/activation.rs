@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn routed_torch_predicates_use_receiver_action_then_animation_without_mutation() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptHud, ScriptInputs, WorldSnapshotSources};
+    use cyrus_script::script::{ScriptClock, ScriptHud, ScriptInputs, WorldSnapshotSources};
     for (native, expected_states) in [
         (Native::IsLightingTorch, [0, 1, 0]),
         (Native::IsUnlightingTorch, [0, 0, 1]),
@@ -103,8 +103,7 @@ fn routed_torch_predicates_use_receiver_action_then_animation_without_mutation()
                             BODY,
                             ScriptInputs {
                                 hud: Some(&hud),
-                                nominal_ticks: Some(1),
-                                frame_scale: Some(256),
+                                clock: ScriptClock::nominal(1),
                                 shell_execution: (gate != 1 && gate != 2).then_some(gate == 3),
                                 ..Default::default()
                             },
@@ -525,7 +524,7 @@ fn empty_rtx_text_still_activates_an_existing_entry() {
 
 #[test]
 fn activation_distinguishes_animation_state_from_its_current_group() {
-    use cyrus_script::script::{ActivationAnimation, ScriptInputs};
+    use cyrus_script::script::{ActivationAnimation, ScriptClock, ScriptInputs};
     for (state, armed) in [
         (LivingState::DRAWING_SWORD, false),
         (LivingState::SHEATHING_SWORD, false),
@@ -560,7 +559,10 @@ fn activation_distinguishes_animation_state_from_its_current_group() {
                     ScriptStage::Body(Thread::Interrupt),
                     ScriptInputs {
                         activation: Some(&inputs),
-                        nominal_ticks: Some(0),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(0),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -585,7 +587,7 @@ fn activation_distinguishes_animation_state_from_its_current_group() {
 
 #[test]
 fn ordinary_activation_uses_live_player_and_installed_text_without_inspection_inputs() {
-    use cyrus_script::script::{ActivationOverlay, ScriptInputs};
+    use cyrus_script::script::{ActivationOverlay, PlayerInputs, ScriptClock, ScriptInputs};
     let (mut world, hud) = ordinary_activation_fixture(Native::Activate, false);
     let call = |world: &mut ScriptWorld, held| {
         world.advance(
@@ -593,8 +595,14 @@ fn ordinary_activation_uses_live_player_and_installed_text_without_inspection_in
             ScriptStage::Body(Thread::Interrupt),
             ScriptInputs {
                 hud: Some(&hud),
-                activation_use_held: Some(held),
-                nominal_ticks: Some(0),
+                player: PlayerInputs {
+                    activation_use_held: Some(held),
+                    ..Default::default()
+                },
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    ..Default::default()
+                },
                 shell_execution: Some(false),
                 ..Default::default()
             },
@@ -666,7 +674,10 @@ fn unsupported_lineup_invalidates_ordinary_activation_admission() {
             world.id(0).unwrap(),
             ScriptStage::Body(Thread::Interrupt),
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
+                clock: cyrus_script::script::ScriptClock {
+                    nominal_ticks: Some(0),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,

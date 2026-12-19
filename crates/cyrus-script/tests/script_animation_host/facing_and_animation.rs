@@ -29,17 +29,19 @@ fn face_player_turns_toward_the_selected_player_over_its_duration() {
     let id = world.id(0).unwrap();
     let origin = world.spatial(id).unwrap().local.position;
     let inputs = || cyrus_script::script::ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
-        player_query: Some(QueryInputs {
-            player: Some(PlayerQuery {
-                position: [origin[0], origin[1], origin[2] + 512],
-                heading: 0,
+        clock: cyrus_script::script::ScriptClock::nominal(1),
+        player: cyrus_script::script::PlayerInputs {
+            player_query: Some(QueryInputs {
+                player: Some(PlayerQuery {
+                    position: [origin[0], origin[1], origin[2] + 512],
+                    heading: 0,
+                }),
+                linked_position: None,
+                distance_override: None,
+                fallback_position: None,
             }),
-            linked_position: None,
-            distance_override: None,
-            fallback_position: None,
-        }),
+            ..Default::default()
+        },
         ..Default::default()
     };
     // Bearing zero: the heading closes a 1024-unit gap in four equal steps and wraps to zero.
@@ -63,9 +65,12 @@ fn face_location_turns_toward_the_start_by_the_tick_distance_to_its_deadline() {
     let (mut world, id) = face_location_world(1024, [0, 0, -512], 0, 4);
     for (tick, angle) in [(0, 1280), (1, 1536), (2, 1792), (3, 2048)] {
         let inputs = cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
-            combat_clock_sample: Some(tick),
+            clock: cyrus_script::script::ScriptClock {
+                nominal_ticks: Some(1),
+                frame_scale: Some(256),
+                combat_clock_sample: Some(tick),
+                ..Default::default()
+            },
             ..Default::default()
         };
         let stage = if tick == 0 { BODY } else { TASKS };
@@ -86,9 +91,12 @@ fn face_location_turns_toward_the_start_by_the_tick_distance_to_its_deadline() {
 #[test]
 fn face_location_completes_without_a_turn_when_already_facing_and_rejects_unsupported_inputs() {
     let inputs = |tick| cyrus_script::script::ScriptInputs {
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
-        combat_clock_sample: tick,
+        clock: cyrus_script::script::ScriptClock {
+            nominal_ticks: Some(1),
+            frame_scale: Some(256),
+            combat_clock_sample: tick,
+            ..Default::default()
+        },
         ..Default::default()
     };
     // Facing the start already: a zero gap returns zero at once and leaves the heading.
@@ -169,8 +177,7 @@ fn face_angle_and_face_pos_turn_one_step_per_invocation_and_complete_on_arrival(
         let id = world.id(0).unwrap();
         let origin = world.spatial(id).unwrap().local.position;
         let inputs = || cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -243,8 +250,7 @@ fn turn_to_angle_takes_one_ordinary_step_and_returns_the_signed_difference() {
         world.prepare_spatial().unwrap();
         let id = world.id(0).unwrap();
         let inputs = cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -335,8 +341,7 @@ fn turn_to_pos_snaps_within_the_threshold_or_turns_one_step_toward_the_point() {
         world.prepare_spatial().unwrap();
         let id = world.id(0).unwrap();
         let inputs = cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()
@@ -391,8 +396,7 @@ fn play_animation_requests_the_group_immediately_and_never_blocks_the_script() {
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -473,8 +477,7 @@ fn play_animation_task_encodings_reject_unrecovered_operands() {
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

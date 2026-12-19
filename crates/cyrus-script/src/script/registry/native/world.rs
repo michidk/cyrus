@@ -27,6 +27,7 @@ impl GameHost<'_, '_, '_, '_> {
             };
             let scale = self
                 .inputs
+                .clock
                 .frame_scale
                 .context("SpeedScale requires frame_scale")?;
             return Ok(Some(CallResult::Complete(

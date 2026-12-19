@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_action_key_draws_the_selected_sabre_once_and_defers_to_an_activation_owner() {
-    use cyrus_script::script::{QuickKeys, ScriptInputs};
+    use cyrus_script::script::{PlayerInputs, QuickKeys, ScriptClock, ScriptInputs};
     let draw = |owner: bool| {
         let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
         let player = world
@@ -28,13 +28,15 @@ fn the_action_key_draws_the_selected_sabre_once_and_defers_to_an_activation_owne
         let inputs = ScriptInputs {
             hud: Some(&hud),
             shell_execution: Some(false),
-            quick_keys: Some(QuickKeys {
-                sword: false,
-                health: false,
-                use_selected: true,
-            }),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            player: PlayerInputs {
+                quick_keys: Some(QuickKeys {
+                    sword: false,
+                    health: false,
+                    use_selected: true,
+                }),
+                ..Default::default()
+            },
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         let mut random = cyrus_game::random::EngineRandom::default();
@@ -61,7 +63,8 @@ fn the_action_key_draws_the_selected_sabre_once_and_defers_to_an_activation_owne
 #[test]
 fn ending_activation_keeps_the_action_press_consumed_until_release() {
     use cyrus_script::script::{
-        ActivationActor, ActivationAnimation, ActivationInputs, QuickKeys, ScriptInputs,
+        ActivationActor, ActivationAnimation, ActivationInputs, PlayerInputs, QuickKeys,
+        ScriptClock, ScriptInputs,
     };
     for deactivate in [false, true] {
         for item in [1, 4] {
@@ -161,8 +164,7 @@ fn ending_activation_keeps_the_action_press_consumed_until_release() {
                     ScriptStage::OrdinaryMain,
                     ScriptInputs {
                         activation: Some(&activation),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -187,13 +189,15 @@ fn ending_activation_keeps_the_action_press_consumed_until_release() {
                         ScriptInputs {
                             hud: Some(&hud),
                             shell_execution: Some(false),
-                            activation_use_held: Some(held),
-                            quick_keys: Some(QuickKeys {
-                                use_selected,
+                            player: PlayerInputs {
+                                activation_use_held: Some(held),
+                                quick_keys: Some(QuickKeys {
+                                    use_selected,
+                                    ..Default::default()
+                                }),
                                 ..Default::default()
-                            }),
-                            nominal_ticks: Some(1),
-                            frame_scale: Some(256),
+                            },
+                            clock: ScriptClock::nominal(1),
                             ..Default::default()
                         },
                         &mut random,
@@ -219,13 +223,15 @@ fn ending_activation_keeps_the_action_press_consumed_until_release() {
                     ScriptInputs {
                         hud: Some(&hud),
                         shell_execution: Some(false),
-                        activation_use_held: Some(true),
-                        quick_keys: Some(QuickKeys {
-                            use_selected: true,
+                        player: PlayerInputs {
+                            activation_use_held: Some(true),
+                            quick_keys: Some(QuickKeys {
+                                use_selected: true,
+                                ..Default::default()
+                            }),
                             ..Default::default()
-                        }),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        },
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     &mut random,
@@ -254,7 +260,7 @@ fn ending_activation_keeps_the_action_press_consumed_until_release() {
 
 #[test]
 fn compass_item_use_is_not_repeated_by_the_hud_for_the_same_press() {
-    use cyrus_script::script::{CompassUse, QuickKeys, ScriptInputs};
+    use cyrus_script::script::{CompassUse, PlayerInputs, QuickKeys, ScriptClock, ScriptInputs};
     let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
     let hud = cyrus_script::script::ScriptHud::default();
     hud.configure(
@@ -265,13 +271,15 @@ fn compass_item_use_is_not_repeated_by_the_hud_for_the_same_press() {
     let inputs = ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        quick_keys: Some(QuickKeys {
-            sword: false,
-            health: false,
-            use_selected: true,
-        }),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        player: PlayerInputs {
+            quick_keys: Some(QuickKeys {
+                sword: false,
+                health: false,
+                use_selected: true,
+            }),
+            ..Default::default()
+        },
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut random = cyrus_game::random::EngineRandom::default();
@@ -299,7 +307,7 @@ fn compass_item_use_is_not_repeated_by_the_hud_for_the_same_press() {
 
 #[test]
 fn the_action_key_does_not_use_the_selected_item_on_a_rope() {
-    use cyrus_script::script::{QuickKeys, ScriptInputs};
+    use cyrus_script::script::{PlayerInputs, QuickKeys, ScriptClock, ScriptInputs};
     let use_item = |rope: bool| {
         let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
         let player = world
@@ -328,13 +336,15 @@ fn the_action_key_does_not_use_the_selected_item_on_a_rope() {
         let inputs = ScriptInputs {
             hud: Some(&hud),
             shell_execution: Some(false),
-            quick_keys: Some(QuickKeys {
-                sword: false,
-                health: false,
-                use_selected: true,
-            }),
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            player: PlayerInputs {
+                quick_keys: Some(QuickKeys {
+                    sword: false,
+                    health: false,
+                    use_selected: true,
+                }),
+                ..Default::default()
+            },
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         let mut random = cyrus_game::random::EngineRandom::default();
@@ -350,7 +360,9 @@ fn the_action_key_does_not_use_the_selected_item_on_a_rope() {
 #[test]
 fn removed_pickup_revisit_skips_ordinary_calls_without_repeating_inventory_awards() {
     use cyrus_game::preferences::Preferences;
-    use cyrus_script::script::{ScriptActors, ScriptHud, ScriptInputs, WorldSnapshotSources};
+    use cyrus_script::script::{
+        ScriptActors, ScriptClock, ScriptHud, ScriptInputs, WorldSnapshotSources,
+    };
     use cyrus_world::lifecycle::PreparedWorld;
     let mut scripts = cache();
     scripts.definition.functions.extend([
@@ -401,8 +413,7 @@ fn removed_pickup_revisit_skips_ordinary_calls_without_repeating_inventory_award
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -529,8 +540,7 @@ fn removed_pickup_ordinary_hook_finishes_admitted_iteration_but_not_the_next() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: None,
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(0),
                         ..Default::default()
                     },
                 },

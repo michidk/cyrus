@@ -79,7 +79,7 @@ pub(super) fn wander_world(radius: i32, movement: i32, maps: serde_json::Value) 
 #[test]
 fn empty_map_wander_consumes_original_draws_and_restores_excess_displacement() {
     use cyrus_game::random::EngineRandom;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (radius, movement, scale, state, restore) in [
         (4, 0, 256, 2524885223, false),
         (5, 0, 256, 3295386429, false),
@@ -96,8 +96,11 @@ fn empty_map_wander_consumes_original_draws_and_restores_excess_displacement() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(scale),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock {
+                        frame_scale: Some(scale),
+                        nominal_ticks: Some(0),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -122,7 +125,7 @@ fn empty_map_wander_consumes_original_draws_and_restores_excess_displacement() {
 #[test]
 fn wander_rejects_a_zero_radius_without_consuming_random() {
     use cyrus_game::random::EngineRandom;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let mut world = wander_world(255, 0, serde_json::json!([]));
     let id = world.id(0).unwrap();
     let mut random = EngineRandom::default();
@@ -131,8 +134,7 @@ fn wander_rejects_a_zero_radius_without_consuming_random() {
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -151,7 +153,7 @@ fn wander_rejects_a_zero_radius_without_consuming_random() {
 #[test]
 fn wander_with_maps_picks_the_nearest_node_as_its_destination_and_ends_on_arrival() {
     use cyrus_game::random::EngineRandom;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The home is [1000, 2, 2000] map units; the first map has a node on it, the second none.
     for (maps, found) in [
         (
@@ -168,8 +170,7 @@ fn wander_with_maps_picks_the_nearest_node_as_its_destination_and_ends_on_arriva
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -227,7 +228,7 @@ fn ai_progress_fixture_with_delay(
     response: i32,
     heading: u32,
 ) -> (ScriptWorld, cyrus_assets::animation::Animations) {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (mut world, mut data) =
         overlap_response_fixture_tweaked(0, 0, 83, 0, LivingState::ORDINARY, |scripts| {
             scripts.instances[0].angles[1] = heading;
@@ -288,8 +289,7 @@ fn ai_progress_fixture_with_delay(
             world.id(0).unwrap(),
             ScriptStage::Animation,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -302,8 +302,7 @@ fn ai_progress_fixture_with_delay(
             world.id(0).unwrap(),
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -316,7 +315,9 @@ fn ai_progress_fixture_with_delay(
 
 #[test]
 fn ai_progress_preserves_or_resets_mode_after_retained_clearance() {
-    use cyrus_script::script::{OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptClock, ScriptInputs,
+    };
     for (mode, slide, response, distance, expected) in [
         (11, 0, 0, 0, Some((11, 17))),
         (11, 1, 0, 0, Some((0, 255))),
@@ -351,8 +352,7 @@ fn ai_progress_preserves_or_resets_mode_after_retained_clearance() {
                 ticks: 0,
             },
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
+                clock: ScriptClock::nominal(0),
                 ..Default::default()
             },
             &mut |_, _| Ok(()),
@@ -372,7 +372,9 @@ fn ai_progress_preserves_or_resets_mode_after_retained_clearance() {
 
 #[test]
 fn ai_progress_uses_full_response_word_from_real_overlap() {
-    use cyrus_script::script::{OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptClock, ScriptInputs,
+    };
     let (mut world, data) = ai_progress_fixture(11, 0, 0, 0);
     let ids = [world.id(0).unwrap(), world.id(1).unwrap()];
     world
@@ -412,8 +414,7 @@ fn ai_progress_uses_full_response_word_from_real_overlap() {
                     ticks: 0
                 },
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(0),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 &mut |_, _| Ok(())
@@ -434,7 +435,9 @@ fn ai_progress_uses_full_response_word_from_real_overlap() {
 
 #[test]
 fn ai_progress_strict_heading_gate_calls_real_movement_and_registers_position() {
-    use cyrus_script::script::{OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinaryObstacleQuery, OrdinarySlopeInputs, SampledLocomotion, ScriptClock, ScriptInputs,
+    };
     let hud = cyrus_script::script::ScriptHud::default();
     for (heading, admitted) in [
         (255, true),
@@ -470,9 +473,11 @@ fn ai_progress_strict_heading_gate_calls_real_movement_and_registers_position() 
                 ticks: 0,
             },
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(0),
-                forward_step_clear: Some(true),
+                clock: ScriptClock::nominal(0),
+                sampled_locomotion: SampledLocomotion {
+                    forward_step_clear: Some(true),
+                    ..Default::default()
+                },
                 hud: Some(&hud),
                 shell_execution: Some(false),
                 ..Default::default()

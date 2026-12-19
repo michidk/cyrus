@@ -1,5 +1,5 @@
 use super::*;
-use cyrus_script::script::{CombatControlState, ScriptHud, ScriptInputs};
+use cyrus_script::script::{CombatControlState, ScriptClock, ScriptHud, ScriptInputs};
 
 #[test]
 fn hit_message_cancels_contact_even_when_attack_playback_continues() {
@@ -84,8 +84,7 @@ fn hit_message_cancels_contact_even_when_attack_playback_continues() {
         let opponent = world.id(1).unwrap();
         world.ordinary_actors([0, 0]).unwrap();
         let inputs = ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         };
         let opponent_health = world.actors()[opponent.index].attributes()[Attribute::Health];

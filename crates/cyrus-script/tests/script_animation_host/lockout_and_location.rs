@@ -281,8 +281,7 @@ fn location_count_boundary_reports_original_out_of_range_access() {
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -341,8 +340,11 @@ fn location_movement_quantizes_normalized_components_and_snaps_after_overshoot()
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(384),
+                clock: cyrus_script::script::ScriptClock {
+                    nominal_ticks: Some(1),
+                    frame_scale: Some(384),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,

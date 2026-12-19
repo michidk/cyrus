@@ -236,6 +236,7 @@ impl ScriptWorld {
                     });
             if !torch_burning && !blocked {
                 let ticks = inputs
+                    .clock
                     .nominal_ticks
                     .context("selected action nominal ticks unavailable")?;
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
@@ -404,6 +405,7 @@ impl ScriptWorld {
                 (true, true) => AnimationGroup::FIGHT_HURT_1,
             };
             let ticks = inputs
+                .clock
                 .nominal_ticks
                 .context("selected reaction nominal ticks unavailable")?;
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
@@ -802,6 +804,7 @@ impl ScriptWorld {
                 .displayed = health;
             if health == 0
                 && !inputs
+                    .switches
                     .death_suppressed
                     .context("selected death suppression input unavailable")?
             {
@@ -940,6 +943,7 @@ impl ScriptWorld {
                     AnimationGroup::DEATH_EXPLORE
                 };
                 let ticks = inputs
+                    .clock
                     .nominal_ticks
                     .context("selected death nominal ticks unavailable")?;
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);

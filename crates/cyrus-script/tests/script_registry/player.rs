@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn player_hanging_is_false_outside_the_hanging_state() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -39,8 +39,7 @@ fn player_hanging_is_false_outside_the_hanging_state() {
     let inputs = ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     world
@@ -62,7 +61,7 @@ fn player_hanging_is_false_outside_the_hanging_state() {
 
 #[test]
 fn player_on_scape_reads_the_selected_players_ground_response_and_needs_a_player() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // A player that has not run a ground update has no response record: not on terrain.
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -97,8 +96,7 @@ fn player_on_scape_reads_the_selected_players_ground_response_and_needs_a_player
             ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -121,7 +119,7 @@ fn player_on_scape_reads_the_selected_players_ground_response_and_needs_a_player
 
 #[test]
 fn player_status_classifies_the_selected_player_through_the_public_native() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -155,8 +153,7 @@ fn player_status_classifies_the_selected_player_through_the_public_native() {
             ScriptInputs {
                 hud: Some(&hud),
                 shell_execution: Some(false),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut |_, _| Ok(())),
@@ -179,7 +176,7 @@ fn player_status_classifies_the_selected_player_through_the_public_native() {
 
 #[test]
 fn update_player_view_attrib_is_an_empty_call_and_reset_position_keeps_the_home_position() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // updatePlayerViewAttrib is an empty routine in the original: it completes and changes nothing.
     // ResetPosition on an actor already at home leaves it there.
     for (function, arguments, param_count) in [
@@ -226,8 +223,7 @@ fn update_player_view_attrib_is_an_empty_call_and_reset_position_keeps_the_home_
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -246,7 +242,7 @@ fn update_player_view_attrib_is_an_empty_call_and_reset_position_keeps_the_home_
 
 #[test]
 fn move_player_above_me_names_the_missing_input_instead_of_guessing_a_placement() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // The placement needs the selected player and the installed standing height, which the ground
     // service supplies; a world without them stops with an error that names the native.
     let mut scripts = random_scripts(
@@ -266,8 +262,7 @@ fn move_player_above_me_names_the_missing_input_instead_of_guessing_a_placement(
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -461,8 +456,7 @@ fn player_moved_needs_a_selected_player_with_spatial_state() {
             player,
             cyrus_script::script::ScriptStage::OrdinaryMain,
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(3),
+                clock: cyrus_script::script::ScriptClock::nominal(3),
                 ..Default::default()
             },
             None,
@@ -511,8 +505,7 @@ fn update_player_swap_world(world: &mut ScriptWorld, data: &cyrus_assets::animat
             cyrus_script::script::OrdinaryInputs {
                 scene: None,
                 scripts: cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
             },

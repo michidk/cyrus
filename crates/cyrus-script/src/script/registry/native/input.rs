@@ -13,6 +13,7 @@ impl GameHost<'_, '_, '_, '_> {
             anyhow::ensure!(arguments.is_empty(), "SpacePressed requires no arguments");
             let keys = self
                 .inputs
+                .player
                 .script_keys
                 .context("SpacePressed keyboard sample unavailable")?;
             return Ok(Some(CallResult::Complete(i32::from(keys.space))));
@@ -27,6 +28,7 @@ impl GameHost<'_, '_, '_, '_> {
             let code = code.integer()? as u32;
             let keys = self
                 .inputs
+                .player
                 .script_keys
                 .context("PressKey keyboard sample unavailable")?;
             let pressed = keys
@@ -46,6 +48,7 @@ impl GameHost<'_, '_, '_, '_> {
             let code = code.integer()? as u32;
             let keys = self
                 .inputs
+                .player
                 .script_keys
                 .context("InKey keyboard sample unavailable")?;
             let down = keys.in_key(code).with_context(|| {

@@ -50,8 +50,7 @@ fn routed_animation_owns_receiver_task_and_emits_receiver_identity_synchronously
             caller,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             Some(&mut |id, sound| {
@@ -151,8 +150,11 @@ fn missing_ticks_and_stale_or_mismatched_identity_fail_before_mutation() {
                     id,
                     stage,
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: None,
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock {
+                            nominal_ticks: None,
+                            frame_scale: Some(256),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -172,8 +174,7 @@ fn missing_ticks_and_stale_or_mismatched_identity_fail_before_mutation() {
                     },
                     stage,
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -192,8 +193,11 @@ fn missing_ticks_and_stale_or_mismatched_identity_fail_before_mutation() {
                 unbound,
                 BODY,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: None,
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock {
+                        nominal_ticks: None,
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -242,8 +246,7 @@ fn animation_stage_sound_failure_stops_later_effects_and_is_visible() {
             id,
             ScriptStage::Animation,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             Some(&mut emit),
@@ -260,8 +263,7 @@ fn animation_stage_sound_failure_stops_later_effects_and_is_visible() {
                 id,
                 BODY,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut emit),
@@ -278,8 +280,7 @@ fn animation_stage_sound_failure_stops_later_effects_and_is_visible() {
                 id,
                 ScriptStage::Animation,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut emit),
@@ -356,8 +357,7 @@ fn unsupported_animation_group_is_not_narrowed_into_a_valid_request() {
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -421,8 +421,7 @@ fn routed_animation_failure_is_reported_on_both_receiver_and_caller() {
                 caller,
                 BODY,
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut fail),
@@ -444,8 +443,7 @@ fn routed_animation_failure_is_reported_on_both_receiver_and_caller() {
                     id,
                     ScriptStage::Animation,
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(0),
                         ..Default::default()
                     },
                     Some(&mut fail),

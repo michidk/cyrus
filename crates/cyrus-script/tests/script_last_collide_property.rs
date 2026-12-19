@@ -1,7 +1,7 @@
 //! Receiver-owned collision-response low byte uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::surface::Surface;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
 
@@ -174,8 +174,7 @@ fn wrapper_distinguishes_low_byte_from_independent_transition_and_age() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

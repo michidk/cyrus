@@ -714,6 +714,7 @@ impl GameHost<'_, '_, '_, '_> {
             };
             let mut inputs = self
                 .inputs
+                .player
                 .player_query
                 .context("player query inputs unavailable")?;
             let spatial = self
@@ -737,6 +738,7 @@ impl GameHost<'_, '_, '_, '_> {
         {
             let mut inputs = self
                 .inputs
+                .player
                 .player_query
                 .context("player query inputs unavailable")?;
             let spatial = self

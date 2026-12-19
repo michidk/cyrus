@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let shoot = |name_known: bool| {
         let mut scripts = cache();
         let mut projectile = scripts.actors["LOGIC"].clone();
@@ -55,8 +55,7 @@ fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
                 creator,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -86,7 +85,7 @@ fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
 
 #[test]
 fn shoot_player_aims_the_created_object_at_the_selected_player() {
-    use cyrus_script::script::{ScriptActorSource, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let mut projectile = scripts.actors["LOGIC"].clone();
         projectile.code_origin += 1000;
@@ -136,8 +135,7 @@ fn shoot_player_aims_the_created_object_at_the_selected_player() {
             map,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -178,7 +176,7 @@ fn shoot_player_aims_the_created_object_at_the_selected_player() {
 
 #[test]
 fn projectile_ai_flies_along_its_heading_until_its_parent_range_then_continues_the_script() {
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     let mut scripts = cache();
     scripts.definition.functions.extend([
         Function {
@@ -247,8 +245,7 @@ fn projectile_ai_flies_along_its_heading_until_its_parent_range_then_continues_t
                 [600, 600],
                 OrdinaryInputs {
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     scene: Some(&scene),
@@ -294,7 +291,7 @@ fn projectile_ai_flies_along_its_heading_until_its_parent_range_then_continues_t
 fn projectile_ai_stops_at_a_wall_contact() {
     use cyrus_assets::collision::{CollisionScene, StaticPlacement};
     use cyrus_collision::collision_world::StaticCollision;
-    use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+    use cyrus_script::script::{OrdinaryInputs, ScriptClock, ScriptInputs};
     for yaw in [512u16, 1536] {
         let mut scripts = cache();
         scripts.definition.functions.extend([
@@ -380,8 +377,7 @@ fn projectile_ai_stops_at_a_wall_contact() {
                     [2000, 600],
                     OrdinaryInputs {
                         scripts: ScriptInputs {
-                            nominal_ticks: Some(1),
-                            frame_scale: Some(256),
+                            clock: ScriptClock::nominal(1),
                             ..Default::default()
                         },
                         scene: Some(&scene),
@@ -427,7 +423,7 @@ fn projectile_contact_uses_body_shape_despite_separate_vertex_collision_volumes(
         collision::ActorCollisionModels,
     };
     use cyrus_collision::actor_models::ActorModelCollision;
-    use cyrus_script::script::{PlayerCollisionSource, ScriptInputs};
+    use cyrus_script::script::{PlayerCollisionSource, ScriptClock, ScriptInputs};
     for (exclude_body, target_x, group, combat, alternate, expected_hit) in [
         (false, 600, 0, false, false, true),
         (true, 600, 0, false, false, false),
@@ -579,8 +575,7 @@ fn projectile_contact_uses_body_shape_despite_separate_vertex_collision_volumes(
                 ids[1],
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -607,8 +602,7 @@ fn projectile_contact_uses_body_shape_despite_separate_vertex_collision_volumes(
             world
                 .update_created(
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         player_collision: Some(PlayerCollisionSource {
                             scene: &scene,
                             animations: &data,

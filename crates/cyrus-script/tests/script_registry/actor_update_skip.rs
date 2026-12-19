@@ -1,6 +1,6 @@
 //! Actor isolation must suspend the ordinary owner, not only its script body.
 use super::*;
-use cyrus_script::script::{OrdinaryInputs, ScriptInputs};
+use cyrus_script::script::{EngineSwitches, OrdinaryInputs, ScriptClock, ScriptInputs};
 
 #[test]
 fn actor_update_skip_retains_response_timers_until_ordinary_continuation() {
@@ -24,9 +24,11 @@ fn actor_update_skip_retains_response_timers_until_ordinary_continuation() {
                 OrdinaryInputs {
                     scene: None,
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
-                        actor_update_skipped: Some(skipped),
+                        clock: ScriptClock::nominal(1),
+                        switches: EngineSwitches {
+                            actor_update_skipped: Some(skipped),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },

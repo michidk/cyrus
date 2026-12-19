@@ -1,6 +1,6 @@
 //! TurnToAngle and TurnToPos turn the selected player like any receiver and rebuild its matrix.
 use super::*;
-use cyrus_script::script::{ScriptActorId, ScriptHud, ScriptInputs, ScriptSound};
+use cyrus_script::script::{ScriptActorId, ScriptClock, ScriptHud, ScriptInputs, ScriptSound};
 
 fn turn_world(native: Native, arguments: Vec<i32>) -> ScriptWorld {
     let call = Call {
@@ -53,8 +53,7 @@ fn run(world: &mut ScriptWorld, with_sounds: bool) -> anyhow::Result<()> {
         world.id(0).unwrap(),
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
             ..Default::default()

@@ -128,8 +128,7 @@ fn axis_movement_keeps_distinct_invalid_axis_and_zero_duration_rules() {
             id,
             BODY,
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -191,14 +190,17 @@ fn absolute_rotation_matches_original_angle_sequences_and_completion() {
 #[test]
 fn absolute_rotation_nominal_fallback_preserves_direction_and_scaled_duration_fault_is_contextual()
 {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let data = axis_task_scripts(Native::RotateToAxis, 1, 1536, 4);
     let mut world = ScriptWorld::prepare(&data, 1).unwrap();
     world.prepare_spatial().unwrap();
     let id = world.id(0).unwrap();
     let zero = ScriptInputs {
-        nominal_ticks: Some(0),
-        frame_scale: Some(0),
+        clock: ScriptClock {
+            nominal_ticks: Some(0),
+            frame_scale: Some(0),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world.advance(id, BODY, zero, None, None, 30).unwrap();
@@ -208,7 +210,10 @@ fn absolute_rotation_nominal_fallback_preserves_direction_and_scaled_duration_fa
             id,
             TASKS,
             ScriptInputs {
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..zero.clock
+                },
                 ..zero
             },
             None,
@@ -251,20 +256,26 @@ fn rotation_changes_local_angles_and_completes_before_body_continues() {
 
 #[test]
 fn rotation_zero_scale_and_nominal_tick_fallback_remain_distinct() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     let data = axis_task_scripts(Native::RotateByAxis, -1, -128, 4);
     let mut world = ScriptWorld::prepare(&data, 1).unwrap();
     world.prepare_spatial().unwrap();
     let id = world.id(0).unwrap();
     let zero = ScriptInputs {
-        frame_scale: Some(0),
-        nominal_ticks: Some(0),
+        clock: ScriptClock {
+            frame_scale: Some(0),
+            nominal_ticks: Some(0),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world.advance(id, BODY, zero, None, None, 30).unwrap();
     assert_eq!(world.spatial(id).unwrap().local.angles, [0; 3]);
     let tick = ScriptInputs {
-        nominal_ticks: Some(256),
+        clock: ScriptClock {
+            nominal_ticks: Some(256),
+            ..zero.clock
+        },
         ..zero
     };
     world.advance(id, TASKS, tick, None, None, 30).unwrap();

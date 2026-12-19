@@ -1,6 +1,6 @@
 //! Explicit InKey inputs execute through the public native dispatcher.
 use cyrus_assets::script::*;
-use cyrus_script::script::{ScriptInputs, ScriptKeys, ScriptStage, ScriptWorld};
+use cyrus_script::script::{PlayerInputs, ScriptInputs, ScriptKeys, ScriptStage, ScriptWorld};
 use cyrus_soup::Thread;
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
@@ -218,7 +218,10 @@ fn in_key_accepts_only_the_supplied_post_clear_event_without_consuming_it() -> a
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    script_keys: Some(keys),
+                    player: PlayerInputs {
+                        script_keys: Some(keys),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -236,10 +239,13 @@ fn in_key_accepts_only_the_supplied_post_clear_event_without_consuming_it() -> a
             id,
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                script_keys: Some(ScriptKeys {
-                    latest_letter: None,
-                    ..keys
-                }),
+                player: PlayerInputs {
+                    script_keys: Some(ScriptKeys {
+                        latest_letter: None,
+                        ..keys
+                    }),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             None,
@@ -322,7 +328,10 @@ fn space_pressed_reads_held_space_repeatedly_without_using_latest_events() {
                     id,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        script_keys: Some(keys),
+                        player: PlayerInputs {
+                            script_keys: Some(keys),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     None,
@@ -347,10 +356,13 @@ fn space_pressed_reads_held_space_repeatedly_without_using_latest_events() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    script_keys: Some(ScriptKeys {
-                        space: false,
-                        ..keys
-                    }),
+                    player: PlayerInputs {
+                        script_keys: Some(ScriptKeys {
+                            space: false,
+                            ..keys
+                        }),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -429,7 +441,10 @@ fn press(world: &mut ScriptWorld, keys: ScriptKeys) -> anyhow::Result<i32> {
         id,
         ScriptStage::Body(Thread::Main),
         ScriptInputs {
-            script_keys: Some(keys),
+            player: PlayerInputs {
+                script_keys: Some(keys),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,

@@ -211,11 +211,12 @@ pub use cyrus_soup::Thread;
 pub use playback::ScriptedPlayback;
 pub use presentation::{ScriptBinding, ScriptEntityBinding, ScriptScene};
 pub use registry::{
-    ActorControlState, CombatEntryInputs, LocomotionGeometry, LogicalSessionCandidate,
-    LogicalSessionRestoreInputs, LogicalSessionRestorePlan, LogicalSessionSnapshot,
-    PlayerCollisionSource, ScriptActor, ScriptActorId, ScriptActorSource, ScriptActors,
-    ScriptInputs, ScriptServices, ScriptStage, ScriptWorld, WeaponInputs, WorldRestoreContext,
-    WorldSnapshot, WorldSnapshotSources,
+    ActorControlState, CombatEntryInputs, EngineSwitches, LocomotionGeometry,
+    LogicalSessionCandidate, LogicalSessionRestoreInputs, LogicalSessionRestorePlan,
+    LogicalSessionSnapshot, PlayerCollisionSource, PlayerInputs, SampledLocomotion, ScriptActor,
+    ScriptActorId, ScriptActorSource, ScriptActors, ScriptClock, ScriptInputs, ScriptServices,
+    ScriptStage, ScriptWorld, WeaponInputs, WorldRestoreContext, WorldSnapshot,
+    WorldSnapshotSources,
 };
 pub use spatial::{ActorSpatial, PlayerQuery, Pose, QueryInputs, rounded_distance};
 pub use status::{PlaybackDiagnostic, PlaybackDiagnostics, ScriptStatus};

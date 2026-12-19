@@ -5,7 +5,7 @@
 //! before anything else; the RAHK native hook and the script-control `0x04` alternate path do not,
 //! so a native they run reads the actor of the most recent publishing entry.
 use super::*;
-use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+use cyrus_script::script::{ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
 
 /// Two actors run `PointAt()` on themselves from their main body and from their native hook.
 /// Actor 0 stands at the origin and actor 1 five units along X, so facing each other is told
@@ -79,8 +79,7 @@ fn stage(world: &mut ScriptWorld, index: usize, stage: ScriptStage) -> anyhow::R
         world.id(index).unwrap(),
         stage,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

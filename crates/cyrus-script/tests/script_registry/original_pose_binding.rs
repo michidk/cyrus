@@ -97,8 +97,7 @@ fn original_allocated_pose_is_atomic_and_survives_first_explicit_update() -> any
         player,
         ScriptStage::Animation,
         cyrus_script::script::ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: cyrus_script::script::ScriptClock::nominal(1),
             ..Default::default()
         },
         None,

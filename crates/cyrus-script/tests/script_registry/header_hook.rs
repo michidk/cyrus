@@ -1,6 +1,6 @@
 //! HeaderHook's three console lines, and the AI record properties it reports.
 use super::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
 
 /// Actor 0 runs `Me.<property> = value` for each write, then HeaderHook, then stores the
 /// HeaderHook result in a local and reads each property back into locals 1.. .
@@ -87,8 +87,7 @@ fn header_world(writes: &[(Property, i32)], reads: &[Property]) -> ScriptWorld {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,

@@ -1,6 +1,6 @@
 //! PointAt turns its receiver toward the actor whose script runs the call.
 use super::*;
-use cyrus_script::script::{ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
+use cyrus_script::script::{ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources};
 
 /// Actor 0 runs `target.PointAt()`; its own stored model position is `caller` and the selected
 /// player's (actor 2) is `player`, both in map units.
@@ -86,8 +86,7 @@ fn run_as(world: &mut ScriptWorld, index: usize) -> anyhow::Result<()> {
         world.id(index).unwrap(),
         ScriptStage::OrdinaryMain,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             ..Default::default()
         },
         None,
@@ -167,8 +166,7 @@ fn point_at_faces_the_actor_whose_interpreter_entry_ran_last_and_needs_one() {
                 world.id(0).unwrap(),
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,

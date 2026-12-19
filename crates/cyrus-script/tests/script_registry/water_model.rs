@@ -2,7 +2,8 @@ use super::*;
 use cyrus_assets::effects::{EffectImage, Effects};
 use cyrus_assets::surface::Surface;
 use cyrus_script::script::{
-    ScriptActorSource, ScriptHud, ScriptInputs, ScriptStage, camera::CameraPose,
+    EngineSwitches, ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage,
+    camera::CameraPose,
 };
 use cyrus_soup::Attribute;
 
@@ -61,8 +62,7 @@ fn water_models_use_installed_depth_and_strict_prior_height_effect_threshold() {
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -160,8 +160,7 @@ fn selected_water_prepass_clears_direction_and_uses_null_source_death() {
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -213,9 +212,11 @@ fn selected_water_prepass_clears_direction_and_uses_null_source_death() {
                 Some(&scene),
                 ScriptInputs {
                     hud: Some(&hud),
-                    death_suppressed: Some(false),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    switches: EngineSwitches {
+                        death_suppressed: Some(false),
+                        ..Default::default()
+                    },
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 Some(&mut random),
@@ -274,8 +275,7 @@ fn shoreline_models_sample_stored_map_units_and_double_partial_coverage() {
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -350,8 +350,7 @@ fn water_models_reject_missing_depth_mismatched_scene_and_unknown_prior_height()
                 player,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,

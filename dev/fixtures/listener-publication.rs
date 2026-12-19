@@ -8,7 +8,7 @@ use cyrus_audio::{
     AudioListener,
     sound::{Effect, SampleRepetitions, SoundEffects, SoundPlugin},
 };
-use cyrus_script::script::{ScriptInputs, ScriptServices, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptServices, ScriptStage, ScriptWorld};
 
 use cyrus_soup::{Attribute, Native, Thread};
 use serde::{Deserialize, Serialize};
@@ -283,8 +283,7 @@ fn step(
                     camera,
                     ScriptStage::NativeHook,
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         services: ScriptServices {
                             camera_update: Some(&service),
                             ambient_sound: Some(driver),
@@ -313,8 +312,7 @@ fn step(
                     id,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         services: ScriptServices {
                             ambient_sound: Some(driver),
                             ..Default::default()

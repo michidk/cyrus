@@ -366,7 +366,8 @@ fn topic_menu_owner_keeps_its_state_separate_from_dialogue_and_lockout() {
 #[test]
 fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
     use cyrus_script::script::{
-        DialogueLine, DialogueSource, ScriptActorId, ScriptInputs, ScriptStage,
+        DialogueLine, DialogueSource, EngineSwitches, ScriptActorId, ScriptClock, ScriptInputs,
+        ScriptStage,
     };
     use std::cell::RefCell;
     #[derive(Debug, Default)]
@@ -431,8 +432,14 @@ fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
             dialogue_source: Some(&source),
             ..Default::default()
         },
-        sound_reset: Some(false),
-        frame_scale: Some(256),
+        switches: EngineSwitches {
+            sound_reset: Some(false),
+            ..Default::default()
+        },
+        clock: ScriptClock {
+            frame_scale: Some(256),
+            ..Default::default()
+        },
         ..Default::default()
     };
     world
@@ -491,7 +498,10 @@ fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
             dialogue_source: Some(&pending_source),
             ..Default::default()
         },
-        nominal_ticks: Some(17),
+        clock: ScriptClock {
+            nominal_ticks: Some(17),
+            ..inputs.clock
+        },
         ..inputs
     };
     for stage in [ScriptStage::Body(Thread::Main), ScriptStage::Tasks] {
@@ -527,8 +537,14 @@ fn player_dialogue_task_uses_reserved_record_once_and_reset_bypasses_lookup() {
     let mut reset_world = ScriptWorld::prepare(&scripts, 10).unwrap();
     let speaker = reset_world.id(0).unwrap();
     let inputs = ScriptInputs {
-        sound_reset: Some(true),
-        frame_scale: Some(256),
+        switches: EngineSwitches {
+            sound_reset: Some(true),
+            ..Default::default()
+        },
+        clock: ScriptClock {
+            frame_scale: Some(256),
+            ..Default::default()
+        },
         ..Default::default()
     };
     reset_world
@@ -917,7 +933,10 @@ fn combat_taunt_presentation_owns_cache_dialogue_animation_and_active_result() {
     let mut random = cyrus_game::random::EngineRandom::from_state(1);
     let source = Source(std::cell::RefCell::new(&mut playback));
     let inputs = cyrus_script::script::ScriptInputs {
-        nominal_ticks: Some(0),
+        clock: cyrus_script::script::ScriptClock {
+            nominal_ticks: Some(0),
+            ..Default::default()
+        },
         combat_entry: Some(cyrus_script::script::CombatEntryInputs {
             weapon: cyrus_script::script::WeaponInputs {
                 selected_player: id,
@@ -1001,8 +1020,8 @@ fn combat_taunt_presentation_owns_cache_dialogue_animation_and_active_result() {
 #[test]
 fn speaker_dialogue_task_gates_on_distance_owns_a_record_and_cuts_far_lines() {
     use cyrus_script::script::{
-        DialogueLine, DialogueSource, PlayerQuery, QueryInputs, ScriptActorId, ScriptInputs,
-        ScriptStage,
+        DialogueLine, DialogueSource, EngineSwitches, PlayerInputs, PlayerQuery, QueryInputs,
+        ScriptActorId, ScriptClock, ScriptInputs, ScriptStage,
     };
     use std::cell::RefCell;
     #[derive(Debug, Default)]
@@ -1058,18 +1077,23 @@ fn speaker_dialogue_task_gates_on_distance_owns_a_record_and_cuts_far_lines() {
                 dialogue_source: Some(source),
                 ..Default::default()
             },
-            sound_reset: Some(reset),
-            frame_scale: Some(256),
-            nominal_ticks: Some(0),
-            player_query: Some(QueryInputs {
-                player: Some(PlayerQuery {
-                    position: [units * 256, 0, 0],
-                    heading: 0,
+            switches: EngineSwitches {
+                sound_reset: Some(reset),
+                ..Default::default()
+            },
+            clock: ScriptClock::nominal(0),
+            player: PlayerInputs {
+                player_query: Some(QueryInputs {
+                    player: Some(PlayerQuery {
+                        position: [units * 256, 0, 0],
+                        heading: 0,
+                    }),
+                    distance_override: Some(false),
+                    fallback_position: None,
+                    linked_position: None,
                 }),
-                distance_override: Some(false),
-                fallback_position: None,
-                linked_position: None,
-            }),
+                ..Default::default()
+            },
             ..Default::default()
         }
     }
@@ -1198,7 +1222,7 @@ fn dialog_and_menu_natives_write_their_mode_words() {
 #[test]
 fn timed_taunt_request_uses_live_period_shared_rng_and_synchronous_playback() {
     use cyrus_script::script::{
-        CombatTauntPlayback, CombatTauntSource, DialogueLine, ScriptInputs,
+        CombatTauntPlayback, CombatTauntSource, DialogueLine, ScriptClock, ScriptInputs,
     };
     #[derive(Debug, Default)]
     struct Playback {
@@ -1444,7 +1468,10 @@ fn timed_taunt_request_uses_live_period_shared_rng_and_synchronous_playback() {
         let source = Source::default();
         source.0.borrow_mut().fail = fail;
         let inputs = ScriptInputs {
-            nominal_ticks: Some(0),
+            clock: ScriptClock {
+                nominal_ticks: Some(0),
+                ..Default::default()
+            },
             services: cyrus_script::script::ScriptServices {
                 combat_taunts: Some(&source),
                 ..Default::default()

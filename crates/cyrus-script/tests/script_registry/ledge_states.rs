@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn climbing_forward_queues_motion_without_leaving_the_climb() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
-        WorldRestoreContext, WorldSnapshotSources,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock,
+        ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
     };
     let (scripts, mut world, mut data, scene) = player_walking_fixture();
     let index = world
@@ -101,18 +101,24 @@ fn climbing_forward_queues_motion_without_leaving_the_climb() {
                             ticks: 0,
                         },
                     }),
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    fine_ticks: Some(0),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        fine_ticks: Some(0),
+                        nominal_ticks: Some(0),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -141,7 +147,8 @@ fn climbing_forward_queues_motion_without_leaving_the_climb() {
 #[test]
 fn hanging_backward_releases_without_the_walk_key() {
     use cyrus_script::script::{
-        OrdinaryGroundQuery, PlayerControllerInput, ScriptActorSource, ScriptInputs,
+        OrdinaryGroundQuery, PlayerControllerInput, PlayerInputs, ScriptActorSource, ScriptClock,
+        ScriptInputs,
     };
     {
         let (scripts, world, mut data, scene) = player_walking_fixture();
@@ -186,18 +193,24 @@ fn hanging_backward_releases_without_the_walk_key() {
                     fine_ticks: 0,
                 },
                 ScriptInputs {
-                    player_controller: Some(PlayerControllerInput {
-                        held: &held,
-                        walk_mode: false,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
+                    player: PlayerInputs {
+                        player_controller: Some(PlayerControllerInput {
+                            held: &held,
+                            walk_mode: false,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    fine_ticks: Some(0),
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock {
+                        fine_ticks: Some(0),
+                        nominal_ticks: Some(0),
+                        frame_scale: Some(256),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut cyrus_game::random::EngineRandom::default(),
@@ -361,7 +374,9 @@ pub(super) fn advance_selected_hang_stage(
     fail: bool,
     stage: ScriptStage,
 ) -> anyhow::Result<()> {
-    use cyrus_script::script::{ActivationInputs, PlayerCollisionSource, ScriptInputs};
+    use cyrus_script::script::{
+        ActivationInputs, PlayerCollisionSource, ScriptClock, ScriptInputs,
+    };
     let player = world
         .selected_player()
         .ok_or_else(|| anyhow::anyhow!("selected hang player absent"))?;
@@ -390,9 +405,12 @@ pub(super) fn advance_selected_hang_stage(
                     view: [10, 30],
                     actors: &actors,
                 }),
-                nominal_ticks: Some(0),
-                fine_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: ScriptClock {
+                    nominal_ticks: Some(0),
+                    fine_ticks: Some(0),
+                    frame_scale: Some(256),
+                    ..Default::default()
+                },
                 shell_execution: Some(false),
                 ..Default::default()
             },

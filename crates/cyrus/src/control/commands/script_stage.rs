@@ -196,20 +196,29 @@ pub(super) fn script_inputs<'a>(
     cyrus_script::script::ScriptInputs {
         hud,
         activation,
-        death_suppressed: cheats.death_suppressed().ok(),
-        torch_retained: cheats.torch_retained().ok(),
-        actor_update_skipped: cheats.actor_update_skipped().ok(),
-        ground_bypass: cheats.ground_bypass().ok(),
-        magic_carpet: cheats.magic_carpet().ok(),
-        player_collision_skipped: cheats.player_collision_skipped().ok(),
-        nominal_ticks,
-        frame_scale,
-        player_query: Some(cyrus_script::script::QueryInputs {
-            distance_override: query
-                .distance_override
-                .or_else(|| cheats.distance_override().ok()),
-            ..query
-        }),
+        switches: cyrus_script::script::EngineSwitches {
+            death_suppressed: cheats.death_suppressed().ok(),
+            torch_retained: cheats.torch_retained().ok(),
+            actor_update_skipped: cheats.actor_update_skipped().ok(),
+            ground_bypass: cheats.ground_bypass().ok(),
+            magic_carpet: cheats.magic_carpet().ok(),
+            player_collision_skipped: cheats.player_collision_skipped().ok(),
+            ..Default::default()
+        },
+        clock: cyrus_script::script::ScriptClock {
+            nominal_ticks,
+            frame_scale,
+            ..Default::default()
+        },
+        player: cyrus_script::script::PlayerInputs {
+            player_query: Some(cyrus_script::script::QueryInputs {
+                distance_override: query
+                    .distance_override
+                    .or_else(|| cheats.distance_override().ok()),
+                ..query
+            }),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

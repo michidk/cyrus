@@ -26,6 +26,7 @@ impl GameHost<'_, '_, '_, '_> {
                     .with_context(|| format!("{function}: shell context unavailable"))?;
                 let ticks = self
                     .inputs
+                    .clock
                     .nominal_ticks
                     .with_context(|| format!("{function}: nominal ticks unavailable"))?;
                 let sounds = self

@@ -1,6 +1,6 @@
 //! Receiver-owned accumulated displacement uses public property dispatch.
 use cyrus_assets::script::PlacementType;
-use cyrus_script::script::{ScriptInputs, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 
@@ -163,8 +163,11 @@ fn real_automatic_displacement_consumes_seed_and_the_update_completes() {
                 cyrus_script::script::OrdinaryInputs {
                     scene: None,
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(scale),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(scale),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },
@@ -199,8 +202,7 @@ fn missing_jump_divisor_fails_before_accumulator_or_position_changes() {
             cyrus_script::script::OrdinaryInputs {
                 scene: None,
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
             },

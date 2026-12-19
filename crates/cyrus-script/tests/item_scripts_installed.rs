@@ -3,8 +3,8 @@
 use cyrus_assets::{animation::Animations, hud::HudAsset, script::Scripts};
 use cyrus_script::script::test_support::GameplayGlobalsTestExt;
 use cyrus_script::script::{
-    AnimationData, DialogueLine, DialogueSource, ScriptActorId, ScriptActorSource, ScriptHud,
-    ScriptInputs, ScriptStage, ScriptWorld,
+    AnimationData, DialogueLine, DialogueSource, EngineSwitches, PlayerInputs, ScriptActorId,
+    ScriptActorSource, ScriptClock, ScriptHud, ScriptInputs, ScriptStage, ScriptWorld,
 };
 use cyrus_soup::program::{Call, CallKind, Object, Operation, Value};
 use cyrus_soup::{Attribute, Native};
@@ -124,9 +124,11 @@ fn installed_item_scripts_run_to_completion() {
         for tick in 0..600 {
             let inputs = ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
-                sound_reset: Some(false),
+                clock: ScriptClock::nominal(1),
+                switches: EngineSwitches {
+                    sound_reset: Some(false),
+                    ..Default::default()
+                },
                 services: cyrus_script::script::ScriptServices {
                     dialogue_source: Some(&NoLines),
                     ..Default::default()
@@ -240,14 +242,19 @@ fn installed_flask_second_use_ends_the_throw_loop() {
     let inputs = ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        quick_keys: Some(QuickKeys {
-            sword: false,
-            health: false,
-            use_selected: true,
-        }),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
-        sound_reset: Some(false),
+        player: PlayerInputs {
+            quick_keys: Some(QuickKeys {
+                sword: false,
+                health: false,
+                use_selected: true,
+            }),
+            ..Default::default()
+        },
+        clock: ScriptClock::nominal(1),
+        switches: EngineSwitches {
+            sound_reset: Some(false),
+            ..Default::default()
+        },
         services: cyrus_script::script::ScriptServices {
             dialogue_source: Some(&NoLines),
             ..Default::default()

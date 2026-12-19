@@ -69,7 +69,7 @@ fn burning_held_torch_publishes_tip_light_and_dousing_removes_it() {
 
 #[test]
 fn a_torch_is_lit_burns_down_is_doused_and_relit_from_its_saved_counter() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let id = u16::try_from(scripts.definition.functions.len()).unwrap();
         scripts.definition.functions.push(Function {
@@ -122,8 +122,7 @@ fn a_torch_is_lit_burns_down_is_doused_and_relit_from_its_saved_counter() {
     let inputs = || ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        nominal_ticks: Some(2),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(2),
         ..Default::default()
     };
     let torch = |world: &ScriptWorld| {
@@ -206,7 +205,7 @@ fn a_torch_is_lit_burns_down_is_doused_and_relit_from_its_saved_counter() {
 
 #[test]
 fn goldfinger_holds_the_selected_players_burning_torch_at_a_hundred_instead_of_counting_down() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{EngineSwitches, ScriptInputs};
     let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
     let player = world.selected_player().unwrap();
     let counter = |world: &ScriptWorld| {
@@ -216,7 +215,10 @@ fn goldfinger_holds_the_selected_players_burning_torch_at_a_hundred_instead_of_c
             .torch_burning
     };
     let retained = || ScriptInputs {
-        torch_retained: Some(true),
+        switches: EngineSwitches {
+            torch_retained: Some(true),
+            ..Default::default()
+        },
         ..Default::default()
     };
     // Without the cheat the burn update loses the nominal ticks.
@@ -240,7 +242,7 @@ fn goldfinger_holds_the_selected_players_burning_torch_at_a_hundred_instead_of_c
 
 #[test]
 fn goldfinger_replaces_the_water_branches_and_the_last_tick_of_the_torch_burn() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{EngineSwitches, ScriptInputs};
     let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
     let player = world.selected_player().unwrap();
     let state = |world: &ScriptWorld| {
@@ -256,7 +258,10 @@ fn goldfinger_replaces_the_water_branches_and_the_last_tick_of_the_torch_burn() 
             .advance_torch_burn(
                 player,
                 ScriptInputs {
-                    torch_retained: Some(retained),
+                    switches: EngineSwitches {
+                        torch_retained: Some(retained),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 2,
@@ -294,7 +299,7 @@ fn goldfinger_replaces_the_water_branches_and_the_last_tick_of_the_torch_burn() 
 
 #[test]
 fn light_torch_starts_the_lighting_state_and_unlight_torch_waits_for_a_burning_torch() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     let (_, mut world, _, _) = player_walking_fixture_with(|scripts| {
         let mut call = |name: Native| {
             let id = u16::try_from(scripts.definition.functions.len()).unwrap();
@@ -355,8 +360,7 @@ fn light_torch_starts_the_lighting_state_and_unlight_torch_waits_for_a_burning_t
     let inputs = || ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        nominal_ticks: Some(2),
-        frame_scale: Some(256),
+        clock: ScriptClock::nominal(2),
         ..Default::default()
     };
     let torch = |world: &ScriptWorld| {

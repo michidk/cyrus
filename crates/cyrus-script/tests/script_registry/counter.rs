@@ -270,8 +270,7 @@ pub(super) fn counter_fixture_timing(
                     id,
                     cyrus_script::script::ScriptStage::Animation,
                     cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(0),
-                        frame_scale: Some(256),
+                        clock: cyrus_script::script::ScriptClock::nominal(0),
                         ..Default::default()
                     },
                     None,
@@ -295,7 +294,7 @@ pub(super) fn counter_fixture_timing(
 #[test]
 fn live_counter_starts_receiver_animation_then_marks_target_without_a_task() {
     use cyrus_script::script::decision::CounterAttack;
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     let mut world = counter_fixture(|_| {});
     let id = world.id(0).unwrap();
     let hud = ScriptHud::default();
@@ -310,7 +309,10 @@ fn live_counter_starts_receiver_animation_then_marks_target_without_a_task() {
                 },
                 ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 &mut random,
@@ -471,7 +473,7 @@ fn live_counter_admission_bypasses_unavailable_timing_and_keeps_rng() {
 #[test]
 fn live_counter_uses_shared_rng_lazily_for_random_fit() {
     use cyrus_script::script::decision::CounterAttack;
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs};
     for (seed, draws, outcome) in [
         (1, 1, CounterAttack::Idle),
         (0, 2, CounterAttack::Attack { index: 0 }),
@@ -494,7 +496,10 @@ fn live_counter_uses_shared_rng_lazily_for_random_fit() {
                     },
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
+                        clock: ScriptClock {
+                            nominal_ticks: Some(1),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut random,
@@ -521,7 +526,9 @@ fn live_counter_uses_shared_rng_lazily_for_random_fit() {
 #[test]
 fn live_counter_reads_command_cursor_and_runs_direct_sidestep_primitives() {
     use cyrus_script::script::decision::{CounterAttack, Sidestep};
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs};
+    use cyrus_script::script::{
+        OrdinarySpacingInput, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    };
     for (slot, tick, step, position) in [
         (3, 0, Sidestep::Right, [256, 0, 0]),
         (4, 1, Sidestep::Left, [-256, 0, 0]),
@@ -550,10 +557,12 @@ fn live_counter_reads_command_cursor_and_runs_direct_sidestep_primitives() {
                     },
                     ScriptInputs {
                         hud: Some(&hud),
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         shell_execution: Some(false),
-                        blocked_ahead_30: Some(false),
+                        sampled_locomotion: SampledLocomotion {
+                            blocked_ahead_30: Some(false),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                     &mut random,
@@ -591,7 +600,9 @@ fn live_counter_reads_command_cursor_and_runs_direct_sidestep_primitives() {
 
 #[test]
 fn live_counter_sound_failure_retains_start_action_but_does_not_mark_target() {
-    use cyrus_script::script::{OrdinarySpacingInput, ScriptHud, ScriptInputs, ScriptSound};
+    use cyrus_script::script::{
+        OrdinarySpacingInput, ScriptClock, ScriptHud, ScriptInputs, ScriptSound,
+    };
     use cyrus_world::animation::AnimationSound;
     for fail in [false, true] {
         let mut world = counter_fixture_sound(true, |_| {});
@@ -606,7 +617,10 @@ fn live_counter_sound_failure_retains_start_action_but_does_not_mark_target() {
             },
             ScriptInputs {
                 hud: Some(&hud),
-                nominal_ticks: Some(1),
+                clock: ScriptClock {
+                    nominal_ticks: Some(1),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             &mut cyrus_game::random::EngineRandom::default(),

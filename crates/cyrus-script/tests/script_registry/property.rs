@@ -58,8 +58,7 @@ fn heading_property_reads_installed_name_with_full_reference_and_receiver() {
                     caller,
                     cyrus_script::script::ScriptStage::Body(Thread::Main),
                     cyrus_script::script::ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -87,8 +86,7 @@ fn heading_property_rejects_missing_owner_unknown_name_and_unrepresentable_write
             caller,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -168,8 +166,7 @@ fn local_angle_properties_read_and_write_each_axis_without_refreshing_pose() {
                 caller,
                 cyrus_script::script::ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -219,8 +216,7 @@ fn position_properties_read_local_coordinates_without_refreshing_pose() {
                     caller,
                     cyrus_script::script::ScriptStage::Body(Thread::Main),
                     cyrus_script::script::ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -306,8 +302,7 @@ fn position_property_writes_change_only_the_selected_local_coordinate() {
                         caller,
                         cyrus_script::script::ScriptStage::Body(Thread::Main),
                         cyrus_script::script::ScriptInputs {
-                            frame_scale: Some(256),
-                            nominal_ticks: Some(1),
+                            clock: cyrus_script::script::ScriptClock::nominal(1),
                             ..Default::default()
                         },
                         None,
@@ -383,8 +378,7 @@ fn position_property_access_keeps_attached_effective_pose_until_family_refresh()
             child,
             cyrus_script::script::ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                frame_scale: Some(256),
-                nominal_ticks: Some(1),
+                clock: cyrus_script::script::ScriptClock::nominal(1),
                 ..Default::default()
             },
             None,
@@ -447,8 +441,7 @@ fn position_property_rejects_unavailable_owner_and_unknown_reference() {
                 caller,
                 cyrus_script::script::ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -469,7 +462,7 @@ fn position_property_rejects_unavailable_owner_and_unknown_reference() {
 #[test]
 fn current_animation_property_reads_signed_group_without_advancing_playback() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (group, start, expected) in [
         (None, false, 0),
         (Some(7), false, -1),
@@ -510,7 +503,10 @@ fn current_animation_property_reads_signed_group_without_advancing_playback() {
                         receiver,
                         ScriptStage::Animation,
                         ScriptInputs {
-                            nominal_ticks: Some(1),
+                            clock: ScriptClock {
+                                nominal_ticks: Some(1),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
                         None,
@@ -525,8 +521,7 @@ fn current_animation_property_reads_signed_group_without_advancing_playback() {
                     caller,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -545,7 +540,7 @@ fn current_animation_property_reads_signed_group_without_advancing_playback() {
 
 #[test]
 fn torch_property_wraps_writes_and_reads_the_shared_counter_without_other_changes() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (value, expected) in [
         (-1, 255),
         (0, 0),
@@ -610,8 +605,7 @@ fn torch_property_wraps_writes_and_reads_the_shared_counter_without_other_change
                     caller,
                     ScriptStage::Body(Thread::Main),
                     ScriptInputs {
-                        nominal_ticks: Some(1),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,
@@ -634,7 +628,7 @@ fn torch_property_wraps_writes_and_reads_the_shared_counter_without_other_change
 
 #[test]
 fn motion_byte_properties_read_and_write_the_actor_motion_bytes() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     for (name, field) in [
         (Property::RopeWait, "jump_selector"),
         (Property::SlideFlag, "sliding_state"),
@@ -684,8 +678,7 @@ fn motion_byte_properties_read_and_write_the_actor_motion_bytes() {
                 caller,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -705,7 +698,7 @@ fn motion_byte_properties_read_and_write_the_actor_motion_bytes() {
 
 #[test]
 fn hide_rope_scabbard_and_grip_properties_use_the_installed_descriptors() {
-    use cyrus_script::script::{ScriptInputs, ScriptStage};
+    use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage};
     // (property, value written first, then read back)
     for (name, write, read) in [
         (Property::Hide, Some(1), true),
@@ -754,8 +747,7 @@ fn hide_rope_scabbard_and_grip_properties_use_the_installed_descriptors() {
                 caller,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -796,7 +788,7 @@ fn hide_rope_scabbard_and_grip_properties_use_the_installed_descriptors() {
 #[test]
 fn scabbard_properties_read_signed_installed_raex_words() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{AnimationData, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{AnimationData, ScriptClock, ScriptInputs, ScriptStage};
     for (name, expected) in [(Property::Scabbard0, -32768), (Property::Scabbard1, 32767)] {
         let mut scripts = heading_property_scripts(294, Object::Me);
         scripts.definition.references[294] = name;
@@ -819,8 +811,7 @@ fn scabbard_properties_read_signed_installed_raex_words() {
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
                     animations: Some(AnimationData(&data)),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -839,7 +830,7 @@ fn scabbard_properties_read_signed_installed_raex_words() {
 #[test]
 fn grip_properties_read_signed_installed_raex_words() {
     use cyrus_assets::animation::Animations;
-    use cyrus_script::script::{AnimationData, ScriptInputs, ScriptStage};
+    use cyrus_script::script::{AnimationData, ScriptClock, ScriptInputs, ScriptStage};
     for (name, expected) in [(Property::Grip0, -32768), (Property::Grip1, 32767)] {
         let mut scripts = heading_property_scripts(294, Object::Me);
         scripts.definition.references[294] = name;
@@ -862,8 +853,7 @@ fn grip_properties_read_signed_installed_raex_words() {
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
                     animations: Some(AnimationData(&data)),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -888,8 +878,7 @@ fn current_animation_property_without_an_association_returns_zero() {
                 caller,
                 cyrus_script::script::ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -951,8 +940,7 @@ fn animation_and_torch_properties_reject_unprepared_owners_and_unanimated_writes
                 caller,
                 cyrus_script::script::ScriptStage::Body(Thread::Main),
                 cyrus_script::script::ScriptInputs {
-                    frame_scale: Some(256),
-                    nominal_ticks: Some(1),
+                    clock: cyrus_script::script::ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 None,
@@ -967,7 +955,7 @@ fn animation_and_torch_properties_reject_unprepared_owners_and_unanimated_writes
 
 #[test]
 fn action_statement_resets_preserve_high_words_through_snapshot_restore() {
-    use cyrus_script::script::ScriptInputs;
+    use cyrus_script::script::{ScriptClock, ScriptInputs};
     for (name, arguments, expected) in [
         (Native::ResetAction, vec![-2147483647], [258, 514]),
         (Native::ResetAllAction, vec![], [0, 0]),
@@ -1021,8 +1009,7 @@ fn action_statement_resets_preserve_high_words_through_snapshot_restore() {
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    nominal_ticks: Some(0),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(0),
                     ..Default::default()
                 },
                 None,
@@ -1142,25 +1129,34 @@ fn last_direction_reset_preserves_refusal_and_reads_the_taken_bypass_through_scr
                 cyrus_script::script::OrdinaryInputs {
                     scene: Some(&scene),
                     scripts: cyrus_script::script::ScriptInputs {
-                        nominal_ticks: Some(1),
-                        hud: Some(&hud),
-                        frame_scale: Some(256),
-                        fine_ticks: Some(1),
-                        step_fps: Some(30),
-                        shell_execution: Some(false),
-                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                            held: &held,
-                            walk_mode: true,
-                            auto_defend: false,
-                            steer: None,
-                            claim: None,
-                            probes: None,
-                        }),
-                        ground_bypass: Some(cheats.ground_bypass().unwrap()),
-                        script_keys: known_keys.then_some(ScriptKeys {
-                            page_up: enabled,
+                        clock: cyrus_script::script::ScriptClock {
+                            nominal_ticks: Some(1),
+                            frame_scale: Some(256),
+                            fine_ticks: Some(1),
+                            step_fps: Some(30),
                             ..Default::default()
-                        }),
+                        },
+                        hud: Some(&hud),
+                        shell_execution: Some(false),
+                        player: cyrus_script::script::PlayerInputs {
+                            player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                                held: &held,
+                                walk_mode: true,
+                                auto_defend: false,
+                                steer: None,
+                                claim: None,
+                                probes: None,
+                            }),
+                            script_keys: known_keys.then_some(ScriptKeys {
+                                page_up: enabled,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                        switches: cyrus_script::script::EngineSwitches {
+                            ground_bypass: Some(cheats.ground_bypass().unwrap()),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 },
@@ -1185,8 +1181,7 @@ fn last_direction_reset_preserves_refusal_and_reads_the_taken_bypass_through_scr
                     player,
                     ScriptStage::Body(Thread::Main),
                     cyrus_script::script::ScriptInputs {
-                        frame_scale: Some(256),
-                        nominal_ticks: Some(1),
+                        clock: cyrus_script::script::ScriptClock::nominal(1),
                         ..Default::default()
                     },
                     None,

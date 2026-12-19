@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn quick_health_key_drinks_the_installed_health_potion_once() {
-    use cyrus_script::script::{QuickKeys, ScriptInputs};
+    use cyrus_script::script::{PlayerInputs, QuickKeys, ScriptClock, ScriptInputs};
     let (_, mut world, _, _) = player_walking_fixture_with(|_| {});
     let player = world
         .id(world
@@ -28,13 +28,15 @@ fn quick_health_key_drinks_the_installed_health_potion_once() {
     let inputs = || ScriptInputs {
         hud: Some(&hud),
         shell_execution: Some(false),
-        quick_keys: Some(QuickKeys {
-            sword: false,
-            health: true,
-            use_selected: false,
-        }),
-        nominal_ticks: Some(1),
-        frame_scale: Some(256),
+        player: PlayerInputs {
+            quick_keys: Some(QuickKeys {
+                sword: false,
+                health: true,
+                use_selected: false,
+            }),
+            ..Default::default()
+        },
+        clock: ScriptClock::nominal(1),
         ..Default::default()
     };
     let mut random = cyrus_game::random::EngineRandom::default();
@@ -78,22 +80,31 @@ fn selected_player_update(
                 scene: Some(scene),
                 scripts: cyrus_script::script::ScriptInputs {
                     hud: Some(&hud),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
-                    fine_ticks: Some(1),
-                    step_fps: Some(30),
+                    clock: cyrus_script::script::ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(256),
+                        fine_ticks: Some(1),
+                        step_fps: Some(30),
+                        ..Default::default()
+                    },
                     shell_execution: Some(false),
-                    player_controller: Some(cyrus_script::script::PlayerControllerInput {
-                        held: &held,
-                        walk_mode: true,
-                        auto_defend: false,
-                        steer: None,
-                        claim: None,
-                        probes: None,
-                    }),
-                    ground_bypass: cheats.0,
-                    magic_carpet: cheats.1,
-                    script_keys: keys,
+                    player: cyrus_script::script::PlayerInputs {
+                        player_controller: Some(cyrus_script::script::PlayerControllerInput {
+                            held: &held,
+                            walk_mode: true,
+                            auto_defend: false,
+                            steer: None,
+                            claim: None,
+                            probes: None,
+                        }),
+                        script_keys: keys,
+                        ..Default::default()
+                    },
+                    switches: cyrus_script::script::EngineSwitches {
+                        ground_bypass: cheats.0,
+                        magic_carpet: cheats.1,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
             },

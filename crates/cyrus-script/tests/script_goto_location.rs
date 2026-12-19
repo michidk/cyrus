@@ -1,6 +1,6 @@
 //! GotoLocation composes public location lookup, arrival and AI refresh without an ordinary timer hook.
 use cyrus_assets::script::PlacementType;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
@@ -124,8 +124,7 @@ fn fixture_for(
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -148,8 +147,11 @@ fn advance(world: &mut ScriptWorld, stage: ScriptStage, ticks: Option<u32>) -> a
         world.id(0)?,
         stage,
         ScriptInputs {
-            nominal_ticks: ticks,
-            frame_scale: Some(256),
+            clock: ScriptClock {
+                nominal_ticks: ticks,
+                frame_scale: Some(256),
+                ..Default::default()
+            },
             ..Default::default()
         },
         None,
@@ -379,8 +381,7 @@ fn object_targeted_task_continues_caller_and_keeps_its_token_on_the_receiver() {
             world.id(1).unwrap(),
             ScriptStage::Body(Thread::Main),
             ScriptInputs {
-                nominal_ticks: Some(3),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(3),
                 ..Default::default()
             },
             None,
@@ -599,8 +600,7 @@ fn movement_query_fixture(
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -678,8 +678,11 @@ fn move_pos_nonpositive_and_wrapped_thresholds_return_without_moving() {
                 id,
                 ScriptStage::Body(Thread::Main),
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(scale),
+                    clock: ScriptClock {
+                        nominal_ticks: Some(1),
+                        frame_scale: Some(scale),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 None,
@@ -1080,8 +1083,7 @@ fn capacity_world(
                 id,
                 ScriptStage::Animation,
                 ScriptInputs {
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| Ok(())),
@@ -1110,8 +1112,7 @@ impl AtPosWorld {
             id,
             ScriptStage::OrdinaryMain,
             ScriptInputs {
-                nominal_ticks: Some(1),
-                frame_scale: Some(256),
+                clock: ScriptClock::nominal(1),
                 player_collision: settings.then_some(source),
                 ..Default::default()
             },

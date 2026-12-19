@@ -259,8 +259,7 @@ pub(super) fn run_native_world_with(
         id,
         cyrus_script::script::ScriptStage::OrdinaryMain,
         cyrus_script::script::ScriptInputs {
-            frame_scale: Some(256),
-            nominal_ticks: Some(3),
+            clock: cyrus_script::script::ScriptClock::nominal(3),
             ..Default::default()
         },
         None,

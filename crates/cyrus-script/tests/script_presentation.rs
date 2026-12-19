@@ -415,8 +415,7 @@ fn scene_binding_follows_actor_stage_and_expires_on_same_world_reload() {
             id,
             ScriptStage::Body(Thread::Main),
             cyrus_script::script::ScriptInputs {
-                nominal_ticks: Some(0),
-                frame_scale: Some(256),
+                clock: cyrus_script::script::ScriptClock::nominal(0),
                 ..Default::default()
             },
             None,
@@ -462,8 +461,7 @@ fn scene_binding_follows_actor_stage_and_expires_on_same_world_reload() {
                         id,
                         ScriptStage::Animation,
                         cyrus_script::script::ScriptInputs {
-                            nominal_ticks: Some(1),
-                            frame_scale: Some(256),
+                            clock: cyrus_script::script::ScriptClock::nominal(1),
                             ..Default::default()
                         },
                         None,

@@ -1,7 +1,7 @@
 //! Receiver-owned extra-time countdown uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
-use cyrus_script::script::{ScriptInputs, ScriptStage, ScriptWorld};
+use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::Thread;
 use cyrus_soup::program::*;
 
@@ -136,8 +136,7 @@ fn extra_time_is_consumed_by_ordinary_updates_and_preserves_sentinels() {
                 OrdinaryInputs {
                     scene: None,
                     scripts: ScriptInputs {
-                        nominal_ticks: Some(ticks),
-                        frame_scale: Some(256),
+                        clock: ScriptClock::nominal(ticks),
                         ..Default::default()
                     },
                 },
@@ -318,8 +317,7 @@ fn extra_time_torch_entry_resets_after_admission_and_retains_on_refusal_or_sound
                 ScriptInputs {
                     hud: Some(&hud),
                     shell_execution: Some(shell),
-                    nominal_ticks: Some(1),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 Some(&mut |_, _| {
@@ -398,8 +396,7 @@ fn extra_time_is_retained_when_the_ordinary_slave_gate_refuses_the_actor() {
             OrdinaryInputs {
                 scene: None,
                 scripts: ScriptInputs {
-                    nominal_ticks: Some(3),
-                    frame_scale: Some(256),
+                    clock: ScriptClock::nominal(3),
                     ..Default::default()
                 },
             },

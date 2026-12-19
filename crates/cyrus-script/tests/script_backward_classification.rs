@@ -1,7 +1,8 @@
 //! Backward and lateral native tasks retain receiver-owned classifications.
 use cyrus_script::script::MotionDirection;
 use cyrus_script::script::{
-    OrdinaryForwardAmountInputs, ScriptHud, ScriptInputs, ScriptSound, ScriptStage, ScriptWorld,
+    OrdinaryForwardAmountInputs, SampledLocomotion, ScriptClock, ScriptHud, ScriptInputs,
+    ScriptSound, ScriptStage, ScriptWorld,
 };
 
 mod support;
@@ -177,11 +178,13 @@ fn advance_with_lateral(
         world.id(0)?,
         stage,
         ScriptInputs {
-            nominal_ticks: Some(1),
-            frame_scale: Some(256),
+            clock: ScriptClock::nominal(1),
             hud: Some(&hud),
             shell_execution: Some(false),
-            lateral_step_clear: Some(lateral),
+            sampled_locomotion: SampledLocomotion {
+                lateral_step_clear: Some(lateral),
+                ..Default::default()
+            },
             ..Default::default()
         },
         Some(sounds),
