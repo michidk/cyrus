@@ -902,6 +902,17 @@ impl ActorSpatial {
         self.refresh_rotation(angles.map(|angle| angle & 2047))
     }
 
+    /// Replace a just-created object's current angles, as `shoot` does after creation. The
+    /// matrix and the retained angle copies keep the creation angles, so the next refresh turns
+    /// the matrix incrementally from them.
+    pub(super) fn turn_created(&mut self, angles: [i32; 3]) {
+        self.matrix_angles.get_or_insert(self.local.angles);
+        self.local.angles = angles;
+        if let Some(effective) = &mut self.effective {
+            effective.angles = angles;
+        }
+    }
+
     /// Rebuild orientation and copy signed angle history without changing the supplied angles.
     pub fn refresh_rotation(&mut self, angles: [i32; 3]) -> Result<()> {
         self.local.angles = angles;

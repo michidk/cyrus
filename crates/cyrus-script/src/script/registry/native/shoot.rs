@@ -10,9 +10,10 @@ impl GameHost<'_, '_, '_, '_> {
         arguments: &[Argument],
     ) -> Result<Option<CallResult>> {
         // shoot(name, x, y, z, pitch, yaw, roll) creates an object of the named script at the
-        // receiver's position plus the offset rotated by the receiver's orientation, with the
-        // given orientation. shootPlayer(name, x, y, z) aims the object at the selected player:
-        // yaw is the bearing of the raw difference, pitch the elevation of the difference
+        // receiver's position plus the offset rotated by the receiver's orientation. It is
+        // created with the given angles, then its current angles become those arguments plus
+        // the receiver's current angles, unmasked. shootPlayer(name, x, y, z) aims the object at
+        // the selected player: yaw is the bearing of the raw difference, pitch the elevation of the difference
         // normalized to length 65536, roll zero. The receiver becomes the object's parent record.
         if kind == CallKind::Function
             && (function == Native::Shoot || function == Native::ShootPlayer)
@@ -73,7 +74,20 @@ impl GameHost<'_, '_, '_, '_> {
                     wrap(arguments[6].integer()?) as u16,
                 ]
             };
-            self.registry.create_object(id, name, position, angles)?;
+            let created = self.registry.create_object(id, name, position, angles)?;
+            if !player_form {
+                let mut turned = local.angles;
+                for (axis, angle) in turned.iter_mut().enumerate() {
+                    *angle = arguments[4 + axis].integer()?.wrapping_add(*angle);
+                }
+                let index = self.registry.resolve(created)?;
+                self.registry
+                    .spatial
+                    .as_mut()
+                    .context("shoot: spatial state not prepared")?
+                    .actor_mut(index)?
+                    .turn_created(turned);
+            }
             return Ok(Some(CallResult::Complete(0)));
         }
         Ok(None)

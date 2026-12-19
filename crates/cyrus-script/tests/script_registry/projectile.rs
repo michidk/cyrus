@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
+fn shoot_creates_the_named_object_at_the_creator_turned_by_its_orientation() {
     use cyrus_script::script::{ScriptActorSource, ScriptClock, ScriptInputs, ScriptStage};
     let shoot = |name_known: bool| {
         let mut scripts = cache();
@@ -45,6 +45,7 @@ fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
         .collect();
         for placement in &mut scripts.instances {
             placement.map_position = [10, 20, 30];
+            placement.angles = [0, 100, 0];
         }
         scripts.content_id = scripts.content_identity().unwrap();
         let mut world = ScriptWorld::prepare(&scripts, 1).unwrap();
@@ -74,7 +75,22 @@ fn shoot_creates_the_named_object_at_the_creator_with_the_given_orientation() {
         .expect("the object exists");
     let id = world.id(created).unwrap();
     let pose = world.spatial(id).unwrap().local;
-    assert_eq!(pose.angles, [0, 512, 0]);
+    let creator_angles = world.spatial(world.id(0).unwrap()).unwrap().local.angles;
+    assert_ne!(creator_angles, [0; 3], "the fixture creator must be turned");
+    assert_eq!(
+        pose.angles,
+        [
+            creator_angles[0],
+            creator_angles[1] + 512,
+            creator_angles[2]
+        ],
+        "the current angles are the arguments plus the creator's angles"
+    );
+    assert_eq!(
+        pose.matrix,
+        cyrus_world::transform::Matrix::orientation([0, 512, 0]),
+        "the matrix keeps the creation angles until the next refresh"
+    );
     let creator = world.spatial(world.id(0).unwrap()).unwrap().local.position;
     assert_eq!(
         pose.position, creator,
