@@ -775,6 +775,7 @@ impl ScriptWorld {
     /// Refresh exactly the caller-admitted presentation traversal, before ordinary updates.
     /// Omitted actors retain their prior record. Hidden/update-excluded admitted actors lose it.
     /// This does not derive PVO admission, ordinary eligibility, or drawing submission.
+    #[cfg(feature = "test-support")]
     pub fn refresh_model_presentations(
         &mut self,
         data: &Animations,

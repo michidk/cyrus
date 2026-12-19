@@ -393,6 +393,7 @@ impl WalkNodeReservations {
         selected
     }
 
+    #[cfg(feature = "test-support")]
     pub(super) fn set_enabled(&mut self, map: usize, enabled: bool) -> Result<()> {
         *self
             .disabled

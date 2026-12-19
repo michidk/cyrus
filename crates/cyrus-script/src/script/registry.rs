@@ -1795,6 +1795,7 @@ impl ScriptWorld {
 
     /// Set the retained runtime map flag. Searches remain independent of this flag;
     /// actor map validation releases held nodes when the map is disabled.
+    #[cfg(feature = "test-support")]
     pub fn set_walk_map_enabled(&mut self, map: usize, enabled: bool) -> Result<()> {
         self.walk_nodes
             .as_mut()
@@ -1931,6 +1932,7 @@ impl ScriptWorld {
     }
 
     /// Release only a reservation whose byte still matches this actor's identifier.
+    #[cfg(feature = "test-support")]
     pub fn release_walk_node(
         &mut self,
         actor: ScriptActorId,
@@ -2300,6 +2302,7 @@ impl ScriptWorld {
 
     /// Acceptance-run and test tool: put the actor in or out of the slope response's slide, whose
     /// only writer is the ordinary slope response.
+    #[cfg(feature = "test-support")]
     pub fn set_actor_sliding(&mut self, id: ScriptActorId, sliding: bool) -> Result<()> {
         let index = self.resolve(id)?;
         self.actors[index]
@@ -2802,6 +2805,7 @@ impl ScriptWorld {
         )
     }
     /// Explicit task timing only. Missing scale fails before changing any actor state.
+    #[cfg(feature = "test-support")]
     pub fn step_tasks(&mut self, id: ScriptActorId, frame_scale: Option<u32>) -> Result<()> {
         self.resolve(id)?;
         let frame_scale = frame_scale.with_context(|| {

@@ -637,6 +637,7 @@ impl ScriptWorld {
 
     /// Enter lifecycle six with synchronous weapon setup and type-zero taunt
     /// presentation. No portable numeric result is established for this effect.
+    #[cfg(feature = "test-support")]
     pub fn begin_actor_combat(
         &mut self,
         id: ScriptActorId,
@@ -662,12 +663,15 @@ impl ScriptWorld {
     }
 }
 
+#[cfg(feature = "test-support")]
 struct PreparedTaunt<'a>(std::cell::RefCell<&'a mut dyn crate::script::CombatTauntPlayback>);
+#[cfg(feature = "test-support")]
 impl std::fmt::Debug for PreparedTaunt<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PreparedTaunt")
     }
 }
+#[cfg(feature = "test-support")]
 impl crate::script::CombatTauntSource for PreparedTaunt<'_> {
     fn with_playback(
         &self,

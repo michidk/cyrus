@@ -413,6 +413,7 @@ impl EnvironmentalEffects {
     pub fn light_effects(&self) -> impl Iterator<Item = &LightEffect> {
         self.lights.iter().flatten().filter(|light| light.active)
     }
+    #[cfg(feature = "test-support")]
     fn prepare_draw(&mut self, ticks: u32) {
         self.prepare_draws(ticks, 1);
     }
@@ -619,6 +620,7 @@ impl ScriptWorld {
     /// retained records while the pool has an active slot. Call once per draw.
     /// Returned records remain in pool order; image admission belongs to rendering.
     /// Verified: preservation's environmental effect frame-submission contract.
+    #[cfg(feature = "test-support")]
     pub fn draw_environment_effects(
         &mut self,
         nominal_ticks: u32,
@@ -670,6 +672,7 @@ impl ScriptWorld {
     /// the actor's position (the position captured with the event, else the current one) only when
     /// the actor's stored surface matches; the shake bit adds one camera shake impulse. A bit that
     /// needs unavailable surface, camera, extent or effect-pool state fails instead of skipping.
+    #[cfg(feature = "test-support")]
     pub fn apply_actor_events(&mut self, events: &[ActorEvent]) -> Result<()> {
         for event in events {
             self.resolve(event.actor)?;

@@ -1,9 +1,13 @@
 //! AI direct-destination progress composes facing, movement and retained clearance.
 use super::{ScriptActorId, ScriptInputs, ScriptWorld};
-use crate::script::{AiType, ScriptSound};
-use crate::script::{OrdinaryMovement, OrdinaryObstacleQuery, OrdinarySlopeInputs};
-use anyhow::{Context, Result, ensure};
-use cyrus_soup::Attribute;
+use crate::script::AiType;
+use anyhow::{Context, Result};
+#[cfg(feature = "test-support")]
+use {
+    crate::script::{OrdinaryMovement, OrdinaryObstacleQuery, OrdinarySlopeInputs, ScriptSound},
+    anyhow::ensure,
+    cyrus_soup::Attribute,
+};
 
 impl ScriptWorld {
     /// Attempt the direct-destination admission transition within AI progress.
@@ -12,6 +16,7 @@ impl ScriptWorld {
     /// destination releases held nodes before selecting mode eleven. Returns
     /// whether this invocation admitted the destination, without moving or
     /// completing a task. The caller owns arrival checks and scheduling.
+    #[cfg(feature = "test-support")]
     pub fn admit_ai_direct_destination(
         &mut self,
         id: ScriptActorId,
@@ -95,6 +100,7 @@ impl ScriptWorld {
     /// Follows preservation's `SOUP.md#ai-mode-eleven-progress`. The query retains
     /// entry candidates across movement. The caller owns admission and scheduling;
     /// a return of one reports progress and never completes the enclosing task.
+    #[cfg(feature = "test-support")]
     pub fn progress_ai_direct_destination(
         &mut self,
         id: ScriptActorId,

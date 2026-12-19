@@ -343,6 +343,7 @@ impl ScriptWorld {
     /// random stream. Every service retains earlier decision, animation and sound writes
     /// on failure. This explicit operation does not enable automatic combat traversal.
     #[allow(clippy::too_many_arguments)] // One invocation shares scheduler and executor services.
+    #[cfg(feature = "test-support")]
     pub fn select_combat_defence(
         &mut self,
         id: ScriptActorId,

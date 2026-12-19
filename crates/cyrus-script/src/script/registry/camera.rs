@@ -678,6 +678,7 @@ impl ScriptWorld {
 
     /// One frame of the camera: the pose update (publishing the logical camera actors), then the
     /// render step. The terrain stage the glide runs uses the same geometry and clearance.
+    #[cfg(feature = "test-support")]
     pub fn advance_camera_frame(
         &mut self,
         hits: &mut CameraHitSelection,

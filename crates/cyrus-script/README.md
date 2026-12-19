@@ -322,8 +322,10 @@ retain that state; `RTXpAnim` does not mutate it. The contract follows preservat
 sound and HUD engine references.
 
 Integration fixtures that need state unavailable through supported gameplay stages
-import extension traits from `script::test_support`. This module and the private
-activation seeding helper compile only with `test-support`, a feature enabled by
+import extension traits from `script::test_support`. This module, the private
+activation seeding helper and the `ScriptWorld` stage entry points that no host drives
+(such as `step_tasks`, `refresh_model_presentations` and the AI direct-destination steps)
+compile only with `test-support`, a feature enabled by
 this package's self dev-dependency for both default and original-save-import test
 runs. Production dependencies do not enable it. Hosts must use ordinary stages,
 property dispatch and validated snapshot admission; the fixture traits are not a

@@ -27,6 +27,7 @@ pub(super) enum PointLedgeAction {
 impl ScriptWorld {
     /// One direct point step on the actor's own retained point command, the form engine callers
     /// use; a script task runs [`Self::move_point_direct`] on its slot's command instead.
+    #[cfg(feature = "test-support")]
     pub fn move_ordinary_direct(
         &mut self,
         id: ScriptActorId,

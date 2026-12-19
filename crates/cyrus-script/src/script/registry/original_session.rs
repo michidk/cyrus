@@ -277,6 +277,7 @@ impl LogicalSessionCandidate {
     /// every existing interpreter, native task, world, global, HUD, clock and RNG.
     /// The first explicit update belongs to the caller and is never run by import.
     /// This remains an off-live step of the complete runtime session publication.
+    #[cfg(feature = "test-support")]
     pub fn import_original(&mut self, inputs: OriginalSessionImport<'_>) -> Result<()> {
         *self = self.prepare_original(inputs)?.0;
         Ok(())

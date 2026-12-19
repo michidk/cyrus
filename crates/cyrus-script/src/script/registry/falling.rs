@@ -350,6 +350,7 @@ impl ScriptWorld {
     /// Resolve landing thresholds after the owning support service has assigned
     /// actor surface. Requests precede health mutation and falling clears last.
     /// Selected-player fatal/slope presentation remains a separate response.
+    #[cfg(feature = "test-support")]
     pub fn resolve_ordinary_landing_damage(
         &mut self,
         id: ScriptActorId,
