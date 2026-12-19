@@ -18,6 +18,32 @@ pub struct OriginalWorldAllocations<'a> {
     pub ambient_channels: &'a BTreeMap<u8, u8>,
 }
 
+impl ScriptActor {
+    /// The SMOB identity of this actor's saved record: the two players, the camera, an
+    /// ordinary map actor's runtime identity, or zero for an object created after load
+    /// (preservation SAVEGAME.md, object-record framing).
+    pub(super) fn original_object_id(&self) -> Option<i32> {
+        match &self.source {
+            ScriptActorSource::Player => Some(-2),
+            ScriptActorSource::AlternatePlayer => Some(-3),
+            ScriptActorSource::Camera => Some(2),
+            ScriptActorSource::Map(placement) if !placement.object_type.has_separate_record() => {
+                self.runtime_identifier.map(|id| i32::from(id as u16))
+            }
+            ScriptActorSource::Created(_) => Some(0),
+            _ => None,
+        }
+    }
+
+    /// Whether `object` is this actor's saved record by identity and runtime binding.
+    pub(super) fn owns_original(&self, object: &rgpre::import::savegame::SaveObject) -> bool {
+        self.original_object_id() == Some(object.object_id)
+            && self
+                .runtime_identifier
+                .is_some_and(|id| id as u16 == object.runtime_identifier())
+    }
+}
+
 impl ScriptWorld {
     /// Compose retained native world owners without publishing intermediate state.
     ///
@@ -65,33 +91,15 @@ impl ScriptWorld {
         let camera_globals = parse_save_camera_globals(section(*b"SVGV")?, session_globals)?;
         let families = parse_save_families(section(*b"SMFM")?)?;
         let ropes = parse_save_ropes(section(*b"SMRP")?)?;
+        self.restore_original_created(&objects, sources.scripts)?;
         let bindings = objects
             .iter()
             .map(|object| -> Result<_> {
-                // Identity zero is an object a script created after load (preservation SMOB framing).
-                anyhow::ensure!(
-                    object.object_id != 0,
-                    "world {} original created object: restoring created objects is unsupported",
-                    self.world
-                );
-                let mut receivers =
-                    self.actors
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, actor)| match &actor.source {
-                            ScriptActorSource::Player => object.object_id == -2,
-                            ScriptActorSource::AlternatePlayer => object.object_id == -3,
-                            ScriptActorSource::Camera => object.object_id == 2,
-                            ScriptActorSource::Map(placement)
-                                if !placement.object_type.has_separate_record() =>
-                            {
-                                object.object_id >= 0
-                                    && actor
-                                        .runtime_identifier
-                                        .is_some_and(|id| i32::from(id as u16) == object.object_id)
-                            }
-                            _ => false,
-                        });
+                let mut receivers = self
+                    .actors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, actor)| actor.owns_original(object));
                 let (index, _) = receivers.next().with_context(|| {
                     format!(
                         "world {} original actor {}: installed owner absent",
@@ -184,6 +192,44 @@ impl ScriptWorld {
 }
 
 impl ScriptWorld {
+    /// Allocate the receiver of a record saved with identity zero: an object a script created
+    /// after load. The original allocates a fresh object for it and applies the saved state; the
+    /// saved script base names the installed script. Every such record carries identity zero, so
+    /// the relative order of several cannot be recovered and they reject.
+    fn restore_original_created(
+        &mut self,
+        objects: &[rgpre::import::savegame::SaveObject],
+        scripts: &Scripts,
+    ) -> Result<()> {
+        let mut created = objects.iter().filter(|object| object.object_id == 0);
+        let Some(object) = created.next() else {
+            return Ok(());
+        };
+        anyhow::ensure!(
+            created.next().is_none(),
+            "world {} original created objects: more than one has no recoverable order",
+            self.world
+        );
+        let origin = object.script_continuation().data;
+        let mut names = scripts
+            .actors
+            .iter()
+            .filter(|(_, definition)| origin != 0 && definition.code_origin == origin)
+            .map(|(name, _)| name);
+        let name = names.next().with_context(|| {
+            format!(
+                "world {} original created object: no installed script at {origin:#x}",
+                self.world
+            )
+        })?;
+        anyhow::ensure!(
+            names.next().is_none(),
+            "world {} original created object: script at {origin:#x} is ambiguous",
+            self.world
+        );
+        self.restore_created_placeholder(name)
+    }
+
     fn restore_original_model_presentations(
         &mut self,
         bindings: &[(ScriptActorId, &rgpre::import::savegame::SaveObject)],

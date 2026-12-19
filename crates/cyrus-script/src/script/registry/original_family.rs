@@ -23,22 +23,9 @@ impl ScriptWorld {
                 "original family duplicate actor receiver {index}"
             );
             let actor = &self.actors[index];
-            let expected = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(
-                        actor
-                            .runtime_identifier
-                            .context("original family runtime identity absent")?
-                            as u16,
-                    )
-                }
-                _ => anyhow::bail!("original family actor {index}: unsupported saved owner"),
-            };
+            let expected = actor.original_object_id().with_context(|| {
+                format!("original family actor {index}: unsupported saved owner")
+            })?;
             anyhow::ensure!(
                 expected == object.object_id,
                 "original family actor {index}: saved identity differs"

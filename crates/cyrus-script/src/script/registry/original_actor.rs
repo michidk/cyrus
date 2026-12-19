@@ -27,26 +27,12 @@ impl ScriptWorld {
             );
             anyhow::ensure!(seen.insert(index), "{context}: duplicate receiver");
             let actor = &self.actors[index];
-            let expected = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(
-                        actor
-                            .runtime_identifier
-                            .context("original spatial runtime identity absent")?
-                            as u16,
-                    )
-                }
-                _ => anyhow::bail!("{context}: unsupported allocation"),
-            };
             anyhow::ensure!(
-                object.object_id == expected
-                    && actor.runtime_identifier.map(|value| value as u16)
-                        == Some(object.runtime_identifier()),
+                actor.original_object_id().is_some(),
+                "{context}: unsupported allocation"
+            );
+            anyhow::ensure!(
+                actor.owns_original(object),
                 "{context}: saved identity differs from installed receiver"
             );
             if let ScriptActorSource::Map(placement) = &actor.source {
@@ -94,25 +80,12 @@ impl ScriptWorld {
                 "original actor: duplicate native receiver {index}"
             );
             let actor = &self.actors[index];
-            let object_id = match &actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(placement)
-                    if !placement.object_type.has_separate_record() =>
-                {
-                    i32::from(
-                        actor
-                            .runtime_identifier
-                            .context("original actor runtime identity absent")?
-                            as u16,
-                    )
-                }
-                _ => anyhow::bail!(
+            let object_id = actor.original_object_id().with_context(|| {
+                format!(
                     "world {} actor {index}: no original actor allocation",
                     self.world
-                ),
-            };
+                )
+            })?;
             initialized.push(SaveActorBinding {
                 object_id,
                 runtime_identifier: actor
@@ -137,10 +110,24 @@ impl ScriptWorld {
                     "saved owner names another initialized receiver"
                 );
                 let state = object.actor_state()?;
+                // A created object's parent is its creator (preservation SOUP.md, projectileAI);
+                // like native creation, it is recorded without attaching the object spatially.
+                let created = matches!(self.actors[id.index].source, ScriptActorSource::Created(_));
                 anyhow::ensure!(
-                    state.references.parent.is_none() && state.references.linked.is_none(),
+                    (created || state.references.parent.is_none())
+                        && state.references.linked.is_none(),
                     "original attached-family binding unsupported"
                 );
+                let creator = state
+                    .references
+                    .parent
+                    .filter(|_| created)
+                    .map(|owner| {
+                        owners
+                            .receiver(owner)
+                            .map(|binding| bindings[binding].0.index)
+                    })
+                    .transpose()?;
                 anyhow::ensure!(
                     object.attachment.is_none(),
                     "original rope attachment binding unsupported"
@@ -193,12 +180,22 @@ impl ScriptWorld {
                     .support
                     .map(|owner| owners.receiver(owner).map(|binding| bindings[binding].0))
                     .transpose()?;
-                Ok((spatial, state, attributes, support, translation, matrix))
+                Ok((
+                    spatial,
+                    state,
+                    attributes,
+                    support,
+                    translation,
+                    matrix,
+                    creator,
+                ))
             };
             replacements.push((id.index, prepare().with_context(|| context)?));
         }
         // All fallible work ends above this boundary.
-        for (index, (spatial, retained, attributes, support, translation, matrix)) in replacements {
+        for (index, (spatial, retained, attributes, support, translation, matrix, creator)) in
+            replacements
+        {
             self.spatial
                 .as_mut()
                 .expect("original actor preparation requires spatial state")
@@ -208,14 +205,14 @@ impl ScriptWorld {
             actor.surface = Some(Surface::from_byte(retained.controller.surface));
             actor.message_read = retained.controller.message_index;
             actor.broadcast_index = retained.controller.broadcast_index;
-            apply_controller(
-                actor
-                    .control
-                    .as_mut()
-                    .expect("original actor preparation requires control"),
-                retained.controller,
-                retained.spatial,
-            );
+            let control = actor
+                .control
+                .as_mut()
+                .expect("original actor preparation requires control");
+            apply_controller(control, retained.controller, retained.spatial);
+            if creator.is_some() {
+                control.creator = creator;
+            }
             actor.model.position = Some(translation);
             actor.model.matrix = Some(matrix);
             actor.model.support = model::ModelSupportOwners {

@@ -36,19 +36,8 @@ impl ScriptWorld {
             let mut prepare = || -> Result<_> {
                 anyhow::ensure!(receivers.insert(index), "duplicate native receiver");
                 anyhow::ensure!(owners.insert(object.object_id), "duplicate saved owner");
-                let owner_matches = match actor.source {
-                    ScriptActorSource::Player => object.object_id == -2,
-                    ScriptActorSource::AlternatePlayer => object.object_id == -3,
-                    ScriptActorSource::Map(_) => {
-                        object.object_id >= 0
-                            && actor.runtime_identifier.is_some_and(|identity| {
-                                identity as u16 == object.runtime_identifier()
-                            })
-                    }
-                    _ => false,
-                };
                 anyhow::ensure!(
-                    owner_matches,
+                    actor.owns_original(object),
                     "saved identity differs from native allocation"
                 );
                 let header = object

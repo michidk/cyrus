@@ -19,23 +19,12 @@ impl ScriptWorld {
                 "original presentation: duplicate actor {index}"
             );
             let actor = &self.actors[index];
-            let expected = match actor.source {
-                ScriptActorSource::Player => -2,
-                ScriptActorSource::AlternatePlayer => -3,
-                ScriptActorSource::Camera => 2,
-                ScriptActorSource::Map(_) => i32::from(
-                    actor
-                        .runtime_identifier
-                        .context("original presentation runtime identity absent")?
-                        as u16,
-                ),
-                _ => anyhow::bail!("original presentation actor {index}: unsupported owner"),
-            };
             anyhow::ensure!(
-                expected == object.object_id
-                    && actor
-                        .runtime_identifier
-                        .is_some_and(|id| id as u16 == object.runtime_identifier()),
+                actor.original_object_id().is_some(),
+                "original presentation actor {index}: unsupported owner"
+            );
+            anyhow::ensure!(
+                actor.owns_original(object),
                 "original presentation actor {index}: saved identity differs"
             );
             let light = object

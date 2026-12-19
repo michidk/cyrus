@@ -3,10 +3,12 @@ use super::*;
 use rgpre::import::savegame::{SaveObject, SaveRope};
 
 impl ScriptWorld {
-    /// Restore an unattached stationary original rope without advancing its oscillator.
+    /// Restore unattached original ropes without advancing their oscillators.
     ///
-    /// Identities belong to the initialized allocation, in native construction order.
-    /// More general rope list topology and swinging geometry remain unavailable.
+    /// Identities belong to the initialized allocation, in native construction order. The
+    /// saved rope list must be that construction chain; other list topology is unavailable.
+    /// Load keeps the initialized link array (preservation SAVEGAME.md, rope jump latch), so
+    /// published geometry stays the initialized one until the next geometry pass.
     /// All validation occurs before the candidate world's rope state changes.
     pub fn restore_original_ropes(
         &mut self,
@@ -18,10 +20,6 @@ impl ScriptWorld {
             initialized_ids.len() == self.ropes.len() && records.len() == self.ropes.len(),
             "world {} original ropes: initialized and saved owner counts disagree",
             self.world
-        );
-        anyhow::ensure!(
-            records.len() <= 1,
-            "original multiple-rope topology unsupported"
         );
         anyhow::ensure!(
             objects
@@ -45,9 +43,13 @@ impl ScriptWorld {
                 "world {} rope {id}: runtime identity disagrees with saved owner",
                 self.world
             );
+            // The rope list follows the first word; every retained save links the construction
+            // chain as [next, previous, next].
+            let next = initialized_ids.get(index + 1).copied().unwrap_or(0);
+            let previous = index.checked_sub(1).map_or(0, |i| initialized_ids[i]);
             anyhow::ensure!(
-                record.list_references() == [0; 3],
-                "rope {id}: linked rope topology unsupported"
+                record.list_references() == [next, previous, next],
+                "rope {id}: list topology other than the construction chain unsupported"
             );
             anyhow::ensure!(
                 record.active() == 1,
@@ -59,16 +61,12 @@ impl ScriptWorld {
             );
             let swing = record.swing();
             anyhow::ensure!(
-                [
-                    swing.amplitude,
-                    swing.phase,
-                    swing.step,
-                    swing.push,
-                    swing.previous_sum
-                ] == [0; 5]
-                    && swing.direction <= 1,
-                "rope {id}: swinging published geometry reconstruction unsupported"
+                swing.direction <= 1,
+                "rope {id}: swing direction {} unsupported",
+                swing.direction
             );
+            let mut initialized = rope.clone();
+            initialized.publish_geometry();
             let position = cyrus_game::rope::world_position(
                 record.position_q8().map(|value| f64::from(value) / 256.0),
             );
@@ -85,7 +83,7 @@ impl ScriptWorld {
                 push: swing.push,
                 direction: swing.direction,
                 previous_sum: swing.previous_sum,
-                geometry: None,
+                geometry: initialized.state().geometry,
                 attachments: vec![],
             });
             replacements.push((index, replacement));

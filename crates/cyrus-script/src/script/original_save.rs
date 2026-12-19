@@ -301,22 +301,31 @@ impl OriginalOwnerContinuation {
                     && object.runtime_identifier() == binding.runtime_identifier,
                 "saved actor owner differs from initialized binding"
             );
-            ensure!(
-                object.private_variable_words().is_empty(),
-                "object-private variable owner is unsupported by this interpreter binding"
-            );
             let program = sources
                 .get(&binding.origin)
                 .context("installed owning program missing")?;
-            let values = locals.bind_actor(object, program.variables.len())?;
-            let variables = values.map_or_else(Vec::new, |bound| {
-                bound
-                    .words
-                    .iter()
-                    .copied()
-                    .map(ScriptValue::Integer)
-                    .collect()
-            });
+            // An object with a private variable array keeps its locals there,
+            // outside the authored pool; created objects allocate one.
+            let private = object.private_variable_words();
+            let variables = if private.is_empty() {
+                let values = locals.bind_actor(object, program.variables.len())?;
+                values.map_or_else(Vec::new, |bound| {
+                    bound
+                        .words
+                        .iter()
+                        .copied()
+                        .map(ScriptValue::Integer)
+                        .collect()
+                })
+            } else {
+                ensure!(
+                    private.len() == program.variables.len(),
+                    "private variable count {} differs from installed {}",
+                    private.len(),
+                    program.variables.len()
+                );
+                private.into_iter().map(ScriptValue::Integer).collect()
+            };
             Self::decode_state(
                 object.script_continuation(),
                 object.task_slots(),
@@ -445,7 +454,9 @@ impl OriginalOwnerContinuation {
             .context("installed owning program missing")?;
         ensure!(
             saved.data == origin.0,
-            "saved code origin differs from installed binding"
+            "saved code origin {:#x} differs from installed binding {:#x}",
+            saved.data,
+            origin.0
         );
         let relative = |cursor: u32| {
             cursor

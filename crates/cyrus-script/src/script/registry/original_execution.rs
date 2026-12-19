@@ -122,19 +122,7 @@ impl ScriptWorld {
                 .actors
                 .iter()
                 .enumerate()
-                .filter(|(_, actor)| match &actor.source {
-                    ScriptActorSource::Player => object.object_id == -2,
-                    ScriptActorSource::AlternatePlayer => object.object_id == -3,
-                    ScriptActorSource::Camera => object.object_id == 2,
-                    ScriptActorSource::Map(placement) => {
-                        !placement.object_type.has_separate_record()
-                            && object.object_id >= 0
-                            && actor
-                                .runtime_identifier
-                                .is_some_and(|id| id as u16 == object.runtime_identifier())
-                    }
-                    _ => false,
-                })
+                .filter(|(_, actor)| actor.owns_original(object))
                 .map(|(index, _)| index)
                 .collect::<Vec<_>>();
             anyhow::ensure!(
@@ -156,7 +144,14 @@ impl ScriptWorld {
                 .actors
                 .get(actor.name())
                 .context("original actor definition absent")?;
-            authored_receivers.push((index, actor.name().to_owned(), object.script_local_offset()));
+            // A private variable array keeps the owner's locals outside the authored pool.
+            if object.private_variable_words().is_empty() {
+                authored_receivers.push((
+                    index,
+                    actor.name().to_owned(),
+                    object.script_local_offset(),
+                ));
+            }
             let continuation = if object.script_continuation().data == 0 {
                 anyhow::ensure!(
                     object.task_slots().iter().all(|slot| slot.callback == 0),

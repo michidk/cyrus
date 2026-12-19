@@ -130,6 +130,8 @@ impl NativeTasks {
                 // the save holds no channel tables, so the task posts again when next invoked.
                 Native::SyncWithGroup => Task::GroupSync,
                 Native::SyncWithUser => Task::UserSync,
+                // Each flight step reads only the receiver's pose, attributes and parent.
+                Native::ProjectileAI => Task::Projectile,
                 Native::PushAnimation | Native::PushControlAnimation => {
                     let &[started, second, third, fourth] = retained.with_context(|| {
                         format!(

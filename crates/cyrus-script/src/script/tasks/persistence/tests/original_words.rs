@@ -44,6 +44,7 @@ fn original_native_factory_validates_contracts_and_rejects_unbound_state() {
         (Native::MoveToLocation, vec![0, 8]),
         (Native::SyncWithGroup, vec![3]),
         (Native::SyncWithUser, vec![2]),
+        (Native::ProjectileAI, vec![]),
     ] {
         let vm = contract_vm(name, CallKind::Task, &arguments);
         assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_ok());
