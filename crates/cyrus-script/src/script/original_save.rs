@@ -550,9 +550,12 @@ impl OriginalCodeAllocation {
             );
             ensure!(
                 allocation.origin.0 == owner.script_continuation().data,
-                "original code owner {} placement {} source differs from installed allocation",
+                "original code owner {} placement {} ({}) source {:#x} differs from installed allocation {:#x}",
                 owner.owner_id,
-                allocation.placement_index
+                allocation.placement_index,
+                scripts.instances[allocation.placement_index].actor,
+                owner.script_continuation().data,
+                allocation.origin.0
             );
         }
         Ok(allocations)

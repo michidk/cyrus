@@ -255,8 +255,9 @@ model/frame bindings agree. Missing actor owners, other pose cursors and distinc
 previous model/frame bindings retain the native baseline with contextual warnings.
 The returned message explicitly lists unsupported script/task continuations,
 remaining actor state, unresolved animation/model and sound bindings,
-controller state and journal. Transformed players and flag states outside
-the verified unlatched encoding reject with context. Hosts discard the candidate
+controller state and journal. Transformed players, created objects and flag
+states other than the flag's kind with an optional latch bit reject with context.
+A slot's snapshot of its current world is superseded by the main save. Hosts discard the candidate
 on error and must display the limitation before publication. Import also refreshes the native displayed-health owner to match the imported health byte.
 
 `REDGUARD_ORIGINAL_SAVE_INSTALL=/path/to/Redguard cargo test -p cyrus-script

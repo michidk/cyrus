@@ -17,6 +17,12 @@ pub struct GlobalFlagsSnapshot {
     flags: Vec<SavedFlag>,
 }
 
+/// SVGF state-byte fields (preservation `docs/formats/SAVEGAME.md#global-flags`).
+#[cfg(feature = "original-save-import")]
+const KIND_BITS: u8 = 0x07;
+#[cfg(feature = "original-save-import")]
+const LATCH_BIT: u8 = 0x10;
+
 #[cfg(feature = "original-save-import")]
 impl GlobalFlagsSnapshot {
     pub(super) fn from_original(
@@ -34,10 +40,10 @@ impl GlobalFlagsSnapshot {
                     "bool" => 0, "flipflop" => 1, "counter" => 2, "number" => 3,
                     other => anyhow::bail!("original SVGF flag {}: unsupported kind {other}", definition.name),
                 };
-                // The limited importer accepts the verified unlatched encoding only.
-                anyhow::ensure!(state == kind,
-                    "original SVGF flag {}: state {state} unsupported by limited import (expected unlatched kind {kind})", definition.name);
-                Ok(SavedFlag { definition: definition.clone(), value, latched: false })
+                // The state byte holds the runtime kind in its low three bits and the latch in bit 4.
+                anyhow::ensure!(state & !(KIND_BITS | LATCH_BIT) == 0 && state & KIND_BITS == kind,
+                    "original SVGF flag {}: state {state:#04x} differs from kind {kind} with an optional latch", definition.name);
+                Ok(SavedFlag { definition: definition.clone(), value, latched: state & LATCH_BIT != 0 })
             }).collect::<Result<Vec<_>>>()?;
         Ok(Self { version: 1, flags })
     }
@@ -195,7 +201,7 @@ mod original_import_tests {
     use super::*;
 
     #[test]
-    fn original_flags_restore_values_without_setting_latches() -> Result<()> {
+    fn original_flags_restore_values_and_latches() -> Result<()> {
         let definition = Definition {
             functions: vec![],
             flags: vec![
@@ -215,21 +221,23 @@ mod original_import_tests {
         };
         let mut saved = rgpre::import::savegame::SaveFlags {
             values: vec![17, -2],
-            states: vec![0, 3],
+            states: vec![0, 0x13],
         };
         let snapshot = GlobalFlagsSnapshot::from_original(&definition, &saved)?;
         let mut flags = Flags::prepare(&definition)?;
         let mut values = vec![0, 0];
         flags.restore(&mut values, snapshot)?;
         assert_eq!(values, [17, -2]);
-        assert!(!flags.is_set(0) && !flags.is_set(1));
-        saved.states[0] = 255;
-        assert!(
-            GlobalFlagsSnapshot::from_original(&definition, &saved)
-                .unwrap_err()
-                .to_string()
-                .contains("unsupported")
-        );
+        assert!(!flags.is_set(0) && flags.is_set(1));
+        for state in [0x02, 0x0b, 0x23] {
+            saved.states[1] = state;
+            assert!(
+                GlobalFlagsSnapshot::from_original(&definition, &saved)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("differs from kind")
+            );
+        }
         saved.states.pop();
         assert!(
             GlobalFlagsSnapshot::from_original(&definition, &saved)

@@ -72,8 +72,15 @@ impl ScriptActors {
         let globals_bytes = section(*b"SVG2")?;
         let session = SaveSessionGlobals::parse(globals_bytes)?;
         let gameplay = SaveGameplayGlobals::parse(section(*b"SVGV")?)?;
-        let mut saves = BTreeMap::from([(slot.game.metadata.world_id, &slot.game)]);
-        for saved in slot.maps.values() {
+        let current = slot.game.metadata.world_id;
+        let mut saves = BTreeMap::from([(current, &slot.game)]);
+        // A world change rewrites the departing world's snapshot before any read, so a slot's
+        // snapshot of the current world is stale; the main save supersedes it.
+        for saved in slot
+            .maps
+            .values()
+            .filter(|saved| saved.metadata.world_id != current)
+        {
             anyhow::ensure!(
                 saves.insert(saved.metadata.world_id, saved).is_none(),
                 "original session repeats saved world {}",

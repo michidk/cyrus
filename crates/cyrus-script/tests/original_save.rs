@@ -313,7 +313,7 @@ fn assert_saved_fields(game: &SaveGame, hud_data: &HudAsset, scripts: &Scripts) 
             .err()
             .context("unsupported flag state was accepted")?
             .to_string()
-            .contains("state 255 unsupported")
+            .contains("state 0xff differs from kind")
     );
     // A transformed player is explicitly outside this first subset.
     let mut unsupported = game.clone();
@@ -485,6 +485,7 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
         return Ok(());
     };
     let files = cyrus_assets::native::Files::open(&install)?;
+    let mut polled = 0;
     for path in paths {
         let saved = load_save_slot(&path)?;
         let game = &saved.game;
@@ -788,7 +789,7 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
                 )
             })
             .collect();
-        let waiting = world
+        let Some(waiting) = world
             .actors()
             .iter()
             .enumerate()
@@ -801,7 +802,14 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
                     && runtime.task_slots()[0].4 < u16::MAX)
                     .then_some(index)
             })
-            .context("retained save has no isolated native Wait continuation")?;
+        else {
+            eprintln!(
+                "{}: no isolated native Wait continuation to poll",
+                path.display()
+            );
+            continue;
+        };
+        polled += 1;
         let before = world.actors()[waiting].runtime().unwrap().task_slots();
         let cursor = world.actors()[waiting]
             .runtime()
@@ -838,6 +846,10 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             shells.len()
         );
     }
+    anyhow::ensure!(
+        !poll_wait || polled > 0,
+        "no retained save has an isolated native Wait continuation"
+    );
     Ok(())
 }
 

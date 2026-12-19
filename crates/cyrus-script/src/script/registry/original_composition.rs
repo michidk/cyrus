@@ -68,6 +68,12 @@ impl ScriptWorld {
         let bindings = objects
             .iter()
             .map(|object| -> Result<_> {
+                // Identity zero is an object a script created after load (preservation SMOB framing).
+                anyhow::ensure!(
+                    object.object_id != 0,
+                    "world {} original created object: restoring created objects is unsupported",
+                    self.world
+                );
                 let mut receivers =
                     self.actors
                         .iter()
