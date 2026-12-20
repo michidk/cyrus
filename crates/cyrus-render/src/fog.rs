@@ -1048,13 +1048,12 @@ fn prepare_model_geometry<'a>(
     }
     if attributes.is_some()
         && let Some(base_texture) = base.base_color_texture.as_ref()
-        && let Some(key) = crate::sampling::chroma_key(material_extras, extras)?
+        && let Some((key_index, key)) = crate::sampling::chroma_key(material_extras, extras)?
     {
-        let image_key = crate::sampling::image_chroma_key(material_extras)?;
-        // w: 0 unkeyed, 1 keyed by palette entry zero, 2 keyed by the image's own key.
+        // w: 0 unkeyed, 1 keyed by palette entry zero, 2 keyed by the image's own FLAT key.
         let keyed = attributes.is_some_and(|flags| flags & 2 != 0);
-        chroma_key = Vec3::from_array(image_key.unwrap_or(key).map(f32::from)).extend(f32::from(
-            u8::from(keyed) * if image_key.is_some() { 2 } else { 1 },
+        chroma_key = Vec3::from_array(key.map(f32::from)).extend(f32::from(
+            u8::from(keyed) * if key_index != 0 { 2 } else { 1 },
         ));
         if flat.is_none() && attributes.is_some_and(|flags| flags & 4 == 0) {
             let image = images

@@ -40,8 +40,13 @@ pub(super) fn attributes<'a>(extras: impl Iterator<Item = &'a str>) -> anyhow::R
     anyhow::bail!("missing model render metadata")
 }
 
-/// Effective palette-zero bytes from preservation's textured-material export contract.
-pub(super) fn chroma_key(extras: Option<&str>, geometry: &str) -> anyhow::Result<Option<[u8; 3]>> {
+/// Chroma key from preservation's textured-material export contract: the keyed palette index
+/// and its bytes. The index is zero unless the world's `FLAT` record keys the image by its
+/// first stored texel.
+pub(super) fn chroma_key(
+    extras: Option<&str>,
+    geometry: &str,
+) -> anyhow::Result<Option<(u8, [u8; 3])>> {
     #[derive(serde::Deserialize)]
     struct Lighting {
         solid_rgb: Option<[u8; 3]>,
@@ -62,6 +67,7 @@ pub(super) fn chroma_key(extras: Option<&str>, geometry: &str) -> anyhow::Result
     #[derive(serde::Deserialize)]
     struct Texture {
         version: u32,
+        chroma_key_index: u8,
         chroma_key_rgb: [u8; 3],
     }
     #[derive(serde::Deserialize)]
@@ -73,20 +79,7 @@ pub(super) fn chroma_key(extras: Option<&str>, geometry: &str) -> anyhow::Result
         texture.version == 1,
         "unsupported texture-key metadata version"
     );
-    Ok(Some(texture.chroma_key_rgb))
-}
-
-/// Image-specific chroma key written by asset preparation for textures whose world `FLAT` record
-/// enables it; it replaces palette entry zero as the key.
-pub(super) fn image_chroma_key(extras: Option<&str>) -> anyhow::Result<Option<[u8; 3]>> {
-    #[derive(serde::Deserialize)]
-    struct Extras {
-        cyrus_texture_key: Option<[u8; 3]>,
-    }
-    Ok(extras
-        .map(serde_json::from_str::<Extras>)
-        .transpose()?
-        .and_then(|extras| extras.cyrus_texture_key))
+    Ok(Some((texture.chroma_key_index, texture.chroma_key_rgb)))
 }
 
 /// Original pixel-space pairs from the preservation GLB export, before row reversal.
@@ -121,17 +114,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_chroma_keys_are_optional_material_metadata() {
-        assert_eq!(image_chroma_key(None).unwrap(), None);
-        assert_eq!(image_chroma_key(Some("{}")).unwrap(), None);
-        assert_eq!(
-            image_chroma_key(Some(r#"{"cyrus_texture_key":[12,56,0]}"#)).unwrap(),
-            Some([12, 56, 0])
-        );
-        assert!(image_chroma_key(Some(r#"{"cyrus_texture_key":[12]}"#)).is_err());
-    }
-
-    #[test]
     fn original_pixels_preserve_signed_fractional_coordinates_and_reject_stale_exports() {
         assert_eq!(pixel_coordinates(r#"{"rgpre_texcoords":{"version":1,"pixels":[[-1.0625,2047.9375],[2.0625,-2048]]}}"#, 2).unwrap(), vec![[-1.0625,2047.9375],[2.0625,-2048.0]]);
         for extras in [
@@ -147,17 +129,26 @@ mod tests {
     fn texture_keys_preserve_all_palette_bytes_and_reject_missing_provenance() {
         assert_eq!(
             chroma_key(
-                Some(r#"{"rgpre_texture":{"version":1,"chroma_key_rgb":[17,128,255]}}"#),
+                Some(r#"{"rgpre_texture":{"version":1,"chroma_key_index":0,"chroma_key_rgb":[17,128,255]}}"#),
                 r#"{"rgpre_lighting":{"solid_rgb":null}}"#
             )
             .unwrap(),
-            Some([17, 128, 255])
+            Some((0, [17, 128, 255]))
+        );
+        assert_eq!(
+            chroma_key(
+                Some(r#"{"rgpre_texture":{"version":1,"chroma_key_index":60,"chroma_key_rgb":[13,58,3]}}"#),
+                r#"{"rgpre_lighting":{"solid_rgb":null}}"#
+            )
+            .unwrap(),
+            Some((60, [13, 58, 3]))
         );
         for value in [
             r#"{}"#,
-            r#"{"rgpre_texture":{"version":2,"chroma_key_rgb":[0,0,0]}}"#,
-            r#"{"rgpre_texture":{"version":1,"chroma_key_rgb":[0,0]}}"#,
-            r#"{"rgpre_texture":{"version":1,"chroma_key_rgb":[0,0,256]}}"#,
+            r#"{"rgpre_texture":{"version":1,"chroma_key_rgb":[0,0,0]}}"#,
+            r#"{"rgpre_texture":{"version":2,"chroma_key_index":0,"chroma_key_rgb":[0,0,0]}}"#,
+            r#"{"rgpre_texture":{"version":1,"chroma_key_index":0,"chroma_key_rgb":[0,0]}}"#,
+            r#"{"rgpre_texture":{"version":1,"chroma_key_index":0,"chroma_key_rgb":[0,0,256]}}"#,
         ] {
             assert!(chroma_key(Some(value), r#"{"rgpre_lighting":{"solid_rgb":null}}"#).is_err());
         }
