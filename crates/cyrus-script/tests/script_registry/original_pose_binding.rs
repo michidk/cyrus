@@ -25,6 +25,12 @@ fn original_allocated_pose_is_atomic_and_survives_first_explicit_update() -> any
     scene.source_identity = Some("synthetic-original-pose".into());
     let player = world.selected_player().unwrap();
     let mut object = synthetic_original_player([0; 3]);
+    object.body[20..22].copy_from_slice(
+        &world.actors()[player.index]
+            .runtime_identifier
+            .unwrap()
+            .to_le_bytes(),
+    );
     object.body[0x24f..0x251].copy_from_slice(&88i16.to_le_bytes());
     object.body[0x251..0x253].copy_from_slice(&7i16.to_le_bytes());
     object.body[0x253..0x255].copy_from_slice(&86i16.to_le_bytes());

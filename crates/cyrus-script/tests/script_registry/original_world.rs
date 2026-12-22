@@ -37,8 +37,8 @@ fn original_rope_restores_stationary_owner_and_rejects_unknown_owner_atomically(
     assert_eq!(world.ropes()[0].state(), before);
     let mut swinging = saved;
     swinging[0].body[0x56..0x5a].copy_from_slice(&1i32.to_le_bytes());
-    assert!(world.restore_original_ropes(&[1], &swinging, &[]).is_err());
-    assert_eq!(world.ropes()[0].state(), before);
+    world.restore_original_ropes(&[1], &swinging, &[]).unwrap();
+    assert_eq!(world.ropes()[0].state().amplitude, 1);
 }
 
 #[test]

@@ -175,6 +175,8 @@ fn public_actor_import_restores_continuation_and_words_before_first_explicit_upd
     wrong.runtime_identifier = 45;
     assert!(OriginalOwnerContinuation::decode(&objects[0], &region, wrong, &sources).is_err());
     objects[0].private_variables = 1i32.to_le_bytes().to_vec();
+    assert!(OriginalOwnerContinuation::decode(&objects[0], &region, binding(), &sources).is_ok());
+    objects[0].private_variables = [1i32.to_le_bytes(), 2i32.to_le_bytes()].concat();
     assert!(OriginalOwnerContinuation::decode(&objects[0], &region, binding(), &sources).is_err());
     objects[0].private_variables.clear();
     objects[0].body[0x27f..0x283].copy_from_slice(&102u32.to_le_bytes());

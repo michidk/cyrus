@@ -74,7 +74,7 @@
       "scope": "Create named script object at rotated creator offset with explicit orientation",
       "caller": "ScriptWorld::advance -> crates/cyrus-script/src/script/registry.rs -> ScriptWorld::create_object",
       "tests": [
-        "crates/cyrus-script/tests/script_registry/projectile.rs::shoot_creates_the_named_object_at_the_creator_with_the_given_orientation"
+        "crates/cyrus-script/tests/script_registry/projectile.rs::shoot_creates_the_named_object_at_the_creator_turned_by_its_orientation"
       ],
       "evidence": [
         "https://github.com/michidk/cyrus/issues/7#issuecomment-6533136012",
