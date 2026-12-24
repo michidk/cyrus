@@ -133,55 +133,6 @@ fn truncate(value: X87DoubleExtended) -> i32 {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn coincident_pair_keeps_original_direction_and_distinct_stowed_position() {
-        let drawn = prepare_weapon_attachment(
-            [[-257, 513, 0]; 2],
-            [0; 3],
-            Matrix::IDENTITY,
-            [0.5, -0.5, 1.25],
-            0,
-            true,
-        )
-        .unwrap();
-        assert_eq!(drawn.retained_angles, [0, 1024, 0]);
-        assert_eq!(drawn.retained_point, [-129, 385, 320]);
-        assert_eq!(drawn.position, [-1.5, 1.5, 1.25]);
-        let stowed = prepare_weapon_attachment(
-            [[-257, 513, 0]; 2],
-            [0; 3],
-            Matrix::IDENTITY,
-            [0.5, -0.5, 1.25],
-            0,
-            false,
-        )
-        .unwrap();
-        assert_eq!(stowed.position, [-1.0, 1.0, 1.0]);
-    }
-
-    #[test]
-    fn endpoints_shift_before_adding_fractional_origin() {
-        let attachment = WeaponAttachment {
-            position: [-0.5, 0.5, 1.25],
-            matrix: Matrix::IDENTITY,
-            retained_point: [0; 3],
-            retained_angles: [0; 3],
-        };
-        assert_eq!(
-            attachment.combat_endpoints(17).unwrap(),
-            [[0, 0, 1], [0, -16, 1]]
-        );
-        assert_eq!(
-            attachment.combat_endpoints(-17).unwrap(),
-            [[0, 0, 1], [0, 17, 1]]
-        );
-    }
-}
-
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct EquippedWeaponSnapshot {
     item: u16,
@@ -235,5 +186,54 @@ impl EquippedWeaponSnapshot {
             },
             endpoints: self.endpoints,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coincident_pair_keeps_original_direction_and_distinct_stowed_position() {
+        let drawn = prepare_weapon_attachment(
+            [[-257, 513, 0]; 2],
+            [0; 3],
+            Matrix::IDENTITY,
+            [0.5, -0.5, 1.25],
+            0,
+            true,
+        )
+        .unwrap();
+        assert_eq!(drawn.retained_angles, [0, 1024, 0]);
+        assert_eq!(drawn.retained_point, [-129, 385, 320]);
+        assert_eq!(drawn.position, [-1.5, 1.5, 1.25]);
+        let stowed = prepare_weapon_attachment(
+            [[-257, 513, 0]; 2],
+            [0; 3],
+            Matrix::IDENTITY,
+            [0.5, -0.5, 1.25],
+            0,
+            false,
+        )
+        .unwrap();
+        assert_eq!(stowed.position, [-1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn endpoints_shift_before_adding_fractional_origin() {
+        let attachment = WeaponAttachment {
+            position: [-0.5, 0.5, 1.25],
+            matrix: Matrix::IDENTITY,
+            retained_point: [0; 3],
+            retained_angles: [0; 3],
+        };
+        assert_eq!(
+            attachment.combat_endpoints(17).unwrap(),
+            [[0, 0, 1], [0, -16, 1]]
+        );
+        assert_eq!(
+            attachment.combat_endpoints(-17).unwrap(),
+            [[0, 0, 1], [0, 17, 1]]
+        );
     }
 }

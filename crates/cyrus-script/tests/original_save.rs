@@ -463,7 +463,7 @@ fn assert_bound_pose_owners(
         "restored {} installed animation owners with independently bound poses",
         bindings.len()
     );
-    Ok(allocations.as_slice().to_vec())
+    Ok(allocations)
 }
 
 #[test]

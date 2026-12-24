@@ -76,6 +76,13 @@ pub struct PauseBookEntry {
     pub page: u8,
 }
 
+/// Fixed information screens entered from a live world, independent of the book menu.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameplayOverlay {
+    Version,
+    Credits,
+}
+
 #[cfg(test)]
 mod movie_unlock_tests {
     use super::MovieUnlocks;
@@ -92,11 +99,4 @@ mod movie_unlock_tests {
         assert_eq!(unlocks, MovieUnlocks::default());
         assert_eq!(MovieUnlocks::from_bits(0xffff).bits(), 0x7fff);
     }
-}
-
-/// Fixed information screens entered from a live world, independent of the book menu.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GameplayOverlay {
-    Version,
-    Credits,
 }
