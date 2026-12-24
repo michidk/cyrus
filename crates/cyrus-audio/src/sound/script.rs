@@ -1755,6 +1755,215 @@ impl cyrus_assets::sound::DialogueSamples for ScriptSounds<'_, '_> {
     }
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+/// Opaque retained dialogue service checkpoint, separate from logical text records.
+pub struct RuntimeDialogueSnapshot {
+    /// Shared torch sample slot. Documents written before this field existed
+    /// restore with no torch owner.
+    #[serde(default)]
+    torch_channel: Option<u8>,
+    ordinary_completed: bool,
+    generation: Option<u64>,
+    hud_bound: bool,
+    cache: cyrus_assets::sound::DialogueCacheSnapshot<super::dialogue::DialogueClipSnapshot>,
+    preparation: super::dialogue::DialoguePreparationSnapshot,
+    #[serde(rename = "taunts")]
+    prepared_clips: Vec<super::dialogue::DialogueClipSnapshot>,
+}
+
+/// Prepared installed dialogue assets. Construction never requests or loads assets.
+pub struct RestoredDialogueAssets<'a> {
+    pub server: &'a AssetServer,
+    pub audio_sources: &'a Assets<AudioSource>,
+    pub loaded: &'a Assets<super::dialogue::DialogueClip>,
+    pub clips: &'a std::collections::BTreeMap<[u8; 4], super::dialogue::DialogueClip>,
+    pub requests: &'a std::collections::BTreeMap<[u8; 4], Handle<super::dialogue::DialogueClip>>,
+    pub hud: Option<Handle<cyrus_assets::hud::HudAsset>>,
+}
+impl RuntimeDialogue {
+    /// Clear off-live saved-world sound owners in the original restoration order.
+    /// Native task counters and remembered handles are untouched. The next sound
+    /// maintenance sample clears the reset flag before ordinary object updates.
+    /// Follows preservation's engine/sound.md saved-world restoration contract.
+    pub fn reset_saved_world(
+        &mut self,
+        world: &mut cyrus_script::script::ScriptWorld,
+        samples: &mut super::persistence::SamplePlaybackCandidate,
+    ) -> anyhow::Result<()> {
+        use cyrus_script::script::SoundResetStage;
+        world.with_sound_maintenance(|world, maintenance| {
+            maintenance.restore_world(
+                &mut |stage| {
+                    match stage {
+                        SoundResetStage::ReleaseRtx => self.cache = Default::default(),
+                        SoundResetStage::ClearDialogue => anyhow::Context::context(
+                            world.globals_mut().dialogue_mut(),
+                            "saved world dialogue owner absent",
+                        )?
+                        .reset_active_lines(),
+                        SoundResetStage::StopSamples => samples.stop_all(),
+                        SoundResetStage::ClearNodeReservations => {
+                            anyhow::bail!("saved world requested periodic node cleanup")
+                        }
+                    }
+                    Ok(())
+                },
+                || Ok(()),
+            )
+        })
+    }
+
+    /// Capture retained dialogue preparation/cache state at an ordinary boundary.
+    /// No loader is polled and no sample feedback or dialogue update is performed.
+    pub fn snapshot(
+        &self,
+        server: &AssetServer,
+        audio_sources: &Assets<AudioSource>,
+    ) -> anyhow::Result<RuntimeDialogueSnapshot> {
+        anyhow::ensure!(
+            self.torch_channel.is_none_or(|slot| slot < 16)
+                && (self.torch_channel.is_none() || self.generation.is_some()),
+            "torch sound checkpoint has invalid channel or missing world owner"
+        );
+        Ok(RuntimeDialogueSnapshot {
+            torch_channel: self.torch_channel,
+            ordinary_completed: self.ordinary_completed,
+            generation: self.generation,
+            hud_bound: self.hud.is_some(),
+            cache: self.cache.snapshot(|clip| clip.snapshot(audio_sources))?,
+            preparation: self.preparation.snapshot(server)?,
+            prepared_clips: self
+                .prepared_clips
+                .iter()
+                .map(|clip| clip.snapshot(audio_sources))
+                .collect::<anyhow::Result<_>>()?,
+        })
+    }
+
+    /// Validate an off-live service replacement with prepared installed clips.
+    /// The host commits it alongside logical dialogue records and the sample pool.
+    pub fn from_snapshot(
+        saved: RuntimeDialogueSnapshot,
+        assets: RestoredDialogueAssets<'_>,
+        samples: &std::collections::BTreeMap<u8, u8>,
+        bindings: &crate::persistence::AudioRestoreBindings,
+    ) -> anyhow::Result<Self> {
+        use anyhow::{Context, ensure};
+        let torch_channel = saved
+            .torch_channel
+            .map(|slot| -> anyhow::Result<u8> {
+                ensure!(
+                    slot < 16 && saved.generation.is_some(),
+                    "saved torch sound channel or world owner is invalid"
+                );
+                let replacement = *Context::with_context(samples.get(&slot), || {
+                    format!("saved torch sound channel {slot}: binding absent")
+                })?;
+                ensure!(
+                    replacement < 16,
+                    "restored torch sound channel {replacement} is invalid"
+                );
+                Ok(replacement)
+            })
+            .transpose()?;
+        let restore_clip = |saved: super::dialogue::DialogueClipSnapshot| {
+            let entry = &saved.entry;
+            let installed = Context::with_context(assets.clips.get(&entry.label), || {
+                format!("dialogue {:?}: restored asset absent", entry.label)
+            })?;
+            super::dialogue::DialogueClip::from_snapshot(saved, installed, assets.audio_sources)
+        };
+        let cache = cyrus_assets::sound::DialogueCache::from_snapshot(
+            saved.cache,
+            samples,
+            |label, entry| {
+                ensure!(
+                    label == entry.entry.label,
+                    "saved dialogue cache label differs from payload"
+                );
+                restore_clip(entry)
+            },
+        )?;
+        let mut labels = std::collections::BTreeSet::new();
+        let prepared_clips = saved
+            .prepared_clips
+            .into_iter()
+            .map(|entry| {
+                ensure!(
+                    labels.insert(entry.entry.label),
+                    "saved prepared dialogue label duplicated"
+                );
+                let installed = Context::context(
+                    assets.clips.get(&entry.entry.label),
+                    "saved prepared dialogue asset absent",
+                )?;
+                ensure!(
+                    serde_json::to_value(&entry.entry)? == serde_json::to_value(&installed.entry)?,
+                    "saved prepared dialogue payload differs from installed entry"
+                );
+                restore_clip(entry)
+            })
+            .collect::<anyhow::Result<_>>()?;
+        let hud = if saved.hud_bound {
+            Some(Context::context(
+                assets.hud,
+                "saved dialogue HUD owner unavailable",
+            )?)
+        } else {
+            None
+        };
+        Ok(Self {
+            ordinary_completed: saved.ordinary_completed,
+            sound_reset: None,
+            generation: saved
+                .generation
+                .map(|old| bindings.generation(old))
+                .transpose()?,
+            hud,
+            cache,
+            preparation: super::dialogue::DialoguePreparation::from_snapshot(
+                saved.preparation,
+                assets.requests,
+                assets.server,
+                assets.loaded,
+            )?,
+            prepared_clips,
+            torch_channel,
+        })
+    }
+}
+
+impl RuntimeDialogueSnapshot {
+    /// Release the RTX cache before original saved-world restoration. Retained
+    /// preparation, torch ownership and ordinary-service continuation stay intact.
+    /// Call before collecting required labels so released payloads need no assets.
+    /// Logical dialogue records and the reset flag are handled by reset_saved_world.
+    pub fn for_saved_world(mut self) -> anyhow::Result<Self> {
+        self.cache = cyrus_assets::sound::DialogueCache::<super::dialogue::DialogueClip>::default()
+            .snapshot(
+                |clip| -> anyhow::Result<super::dialogue::DialogueClipSnapshot> {
+                    anyhow::bail!(
+                        "empty saved-world cache unexpectedly contains {:?}",
+                        clip.entry.label
+                    )
+                },
+            )?;
+        Ok(self)
+    }
+
+    /// Installed labels needed before replacement construction. Includes retained
+    /// cache payloads, prepared_clips and nonfailed preparation requests, without duplicates.
+    /// These are preparation hints, not validated installed source identities.
+    pub fn required_labels(&self) -> std::collections::BTreeSet<[u8; 4]> {
+        self.cache
+            .payloads()
+            .map(|clip| clip.entry.label)
+            .chain(self.prepared_clips.iter().map(|clip| clip.entry.label))
+            .chain(self.preparation.required_labels())
+            .collect()
+    }
+}
+
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod dialogue_tests {
@@ -3067,214 +3276,5 @@ mod dialogue_tests {
         let channels = world.resource::<Channels>();
         assert_eq!(channels.samples.status(Some(0)), 2);
         assert!(channels.playing.is_empty());
-    }
-}
-
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-/// Opaque retained dialogue service checkpoint, separate from logical text records.
-pub struct RuntimeDialogueSnapshot {
-    /// Shared torch sample slot. Documents written before this field existed
-    /// restore with no torch owner.
-    #[serde(default)]
-    torch_channel: Option<u8>,
-    ordinary_completed: bool,
-    generation: Option<u64>,
-    hud_bound: bool,
-    cache: cyrus_assets::sound::DialogueCacheSnapshot<super::dialogue::DialogueClipSnapshot>,
-    preparation: super::dialogue::DialoguePreparationSnapshot,
-    #[serde(rename = "taunts")]
-    prepared_clips: Vec<super::dialogue::DialogueClipSnapshot>,
-}
-
-/// Prepared installed dialogue assets. Construction never requests or loads assets.
-pub struct RestoredDialogueAssets<'a> {
-    pub server: &'a AssetServer,
-    pub audio_sources: &'a Assets<AudioSource>,
-    pub loaded: &'a Assets<super::dialogue::DialogueClip>,
-    pub clips: &'a std::collections::BTreeMap<[u8; 4], super::dialogue::DialogueClip>,
-    pub requests: &'a std::collections::BTreeMap<[u8; 4], Handle<super::dialogue::DialogueClip>>,
-    pub hud: Option<Handle<cyrus_assets::hud::HudAsset>>,
-}
-impl RuntimeDialogue {
-    /// Clear off-live saved-world sound owners in the original restoration order.
-    /// Native task counters and remembered handles are untouched. The next sound
-    /// maintenance sample clears the reset flag before ordinary object updates.
-    /// Follows preservation's engine/sound.md saved-world restoration contract.
-    pub fn reset_saved_world(
-        &mut self,
-        world: &mut cyrus_script::script::ScriptWorld,
-        samples: &mut super::persistence::SamplePlaybackCandidate,
-    ) -> anyhow::Result<()> {
-        use cyrus_script::script::SoundResetStage;
-        world.with_sound_maintenance(|world, maintenance| {
-            maintenance.restore_world(
-                &mut |stage| {
-                    match stage {
-                        SoundResetStage::ReleaseRtx => self.cache = Default::default(),
-                        SoundResetStage::ClearDialogue => anyhow::Context::context(
-                            world.globals_mut().dialogue_mut(),
-                            "saved world dialogue owner absent",
-                        )?
-                        .reset_active_lines(),
-                        SoundResetStage::StopSamples => samples.stop_all(),
-                        SoundResetStage::ClearNodeReservations => {
-                            anyhow::bail!("saved world requested periodic node cleanup")
-                        }
-                    }
-                    Ok(())
-                },
-                || Ok(()),
-            )
-        })
-    }
-
-    /// Capture retained dialogue preparation/cache state at an ordinary boundary.
-    /// No loader is polled and no sample feedback or dialogue update is performed.
-    pub fn snapshot(
-        &self,
-        server: &AssetServer,
-        audio_sources: &Assets<AudioSource>,
-    ) -> anyhow::Result<RuntimeDialogueSnapshot> {
-        anyhow::ensure!(
-            self.torch_channel.is_none_or(|slot| slot < 16)
-                && (self.torch_channel.is_none() || self.generation.is_some()),
-            "torch sound checkpoint has invalid channel or missing world owner"
-        );
-        Ok(RuntimeDialogueSnapshot {
-            torch_channel: self.torch_channel,
-            ordinary_completed: self.ordinary_completed,
-            generation: self.generation,
-            hud_bound: self.hud.is_some(),
-            cache: self.cache.snapshot(|clip| clip.snapshot(audio_sources))?,
-            preparation: self.preparation.snapshot(server)?,
-            prepared_clips: self
-                .prepared_clips
-                .iter()
-                .map(|clip| clip.snapshot(audio_sources))
-                .collect::<anyhow::Result<_>>()?,
-        })
-    }
-
-    /// Validate an off-live service replacement with prepared installed clips.
-    /// The host commits it alongside logical dialogue records and the sample pool.
-    pub fn from_snapshot(
-        saved: RuntimeDialogueSnapshot,
-        assets: RestoredDialogueAssets<'_>,
-        samples: &std::collections::BTreeMap<u8, u8>,
-        bindings: &crate::persistence::AudioRestoreBindings,
-    ) -> anyhow::Result<Self> {
-        use anyhow::{Context, ensure};
-        let torch_channel = saved
-            .torch_channel
-            .map(|slot| -> anyhow::Result<u8> {
-                ensure!(
-                    slot < 16 && saved.generation.is_some(),
-                    "saved torch sound channel or world owner is invalid"
-                );
-                let replacement = *Context::with_context(samples.get(&slot), || {
-                    format!("saved torch sound channel {slot}: binding absent")
-                })?;
-                ensure!(
-                    replacement < 16,
-                    "restored torch sound channel {replacement} is invalid"
-                );
-                Ok(replacement)
-            })
-            .transpose()?;
-        let restore_clip = |saved: super::dialogue::DialogueClipSnapshot| {
-            let entry = &saved.entry;
-            let installed = Context::with_context(assets.clips.get(&entry.label), || {
-                format!("dialogue {:?}: restored asset absent", entry.label)
-            })?;
-            super::dialogue::DialogueClip::from_snapshot(saved, installed, assets.audio_sources)
-        };
-        let cache = cyrus_assets::sound::DialogueCache::from_snapshot(
-            saved.cache,
-            samples,
-            |label, entry| {
-                ensure!(
-                    label == entry.entry.label,
-                    "saved dialogue cache label differs from payload"
-                );
-                restore_clip(entry)
-            },
-        )?;
-        let mut labels = std::collections::BTreeSet::new();
-        let prepared_clips = saved
-            .prepared_clips
-            .into_iter()
-            .map(|entry| {
-                ensure!(
-                    labels.insert(entry.entry.label),
-                    "saved prepared dialogue label duplicated"
-                );
-                let installed = Context::context(
-                    assets.clips.get(&entry.entry.label),
-                    "saved prepared dialogue asset absent",
-                )?;
-                ensure!(
-                    serde_json::to_value(&entry.entry)? == serde_json::to_value(&installed.entry)?,
-                    "saved prepared dialogue payload differs from installed entry"
-                );
-                restore_clip(entry)
-            })
-            .collect::<anyhow::Result<_>>()?;
-        let hud = if saved.hud_bound {
-            Some(Context::context(
-                assets.hud,
-                "saved dialogue HUD owner unavailable",
-            )?)
-        } else {
-            None
-        };
-        Ok(Self {
-            ordinary_completed: saved.ordinary_completed,
-            sound_reset: None,
-            generation: saved
-                .generation
-                .map(|old| bindings.generation(old))
-                .transpose()?,
-            hud,
-            cache,
-            preparation: super::dialogue::DialoguePreparation::from_snapshot(
-                saved.preparation,
-                assets.requests,
-                assets.server,
-                assets.loaded,
-            )?,
-            prepared_clips,
-            torch_channel,
-        })
-    }
-}
-
-impl RuntimeDialogueSnapshot {
-    /// Release the RTX cache before original saved-world restoration. Retained
-    /// preparation, torch ownership and ordinary-service continuation stay intact.
-    /// Call before collecting required labels so released payloads need no assets.
-    /// Logical dialogue records and the reset flag are handled by reset_saved_world.
-    pub fn for_saved_world(mut self) -> anyhow::Result<Self> {
-        self.cache = cyrus_assets::sound::DialogueCache::<super::dialogue::DialogueClip>::default()
-            .snapshot(
-                |clip| -> anyhow::Result<super::dialogue::DialogueClipSnapshot> {
-                    anyhow::bail!(
-                        "empty saved-world cache unexpectedly contains {:?}",
-                        clip.entry.label
-                    )
-                },
-            )?;
-        Ok(self)
-    }
-
-    /// Installed labels needed before replacement construction. Includes retained
-    /// cache payloads, prepared_clips and nonfailed preparation requests, without duplicates.
-    /// These are preparation hints, not validated installed source identities.
-    pub fn required_labels(&self) -> std::collections::BTreeSet<[u8; 4]> {
-        self.cache
-            .payloads()
-            .map(|clip| clip.entry.label)
-            .chain(self.prepared_clips.iter().map(|clip| clip.entry.label))
-            .chain(self.preparation.required_labels())
-            .collect()
     }
 }

@@ -50,6 +50,10 @@ pub fn clear_scene(world: &mut bevy::prelude::World) {
     world.remove_resource::<scene::RestoredScene>();
 }
 
+/// Environment presentation refreshes that must observe a complete published session.
+#[derive(bevy::prelude::SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct EnvironmentPresentation;
+
 #[cfg(test)]
 mod clear_tests {
     use super::*;
@@ -74,7 +78,3 @@ mod clear_tests {
         assert!(!world.contains_resource::<crate::ReadyScene>());
     }
 }
-
-/// Environment presentation refreshes that must observe a complete published session.
-#[derive(bevy::prelude::SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct EnvironmentPresentation;

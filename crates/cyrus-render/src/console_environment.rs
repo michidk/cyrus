@@ -311,6 +311,101 @@ pub(crate) fn apply(
     }
 }
 
+/// Retained per-world console edits, independent of loaded asset handles.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentEditsSnapshot {
+    version: u32,
+    edits: Edits,
+}
+
+/// Validated replacement; queued only by the complete session commit.
+pub struct EnvironmentEditsCandidate(Edits);
+
+impl EnvironmentEditsSnapshot {
+    pub fn capture(world: &World) -> Result<Self> {
+        Ok(Self {
+            version: 1,
+            edits: world
+                .get_resource::<Edits>()
+                .context("environment edits owner absent")?
+                .clone(),
+        })
+    }
+
+    /// Validate every retained world and affected field against prepared installed inputs.
+    pub fn restore(
+        self,
+        sources: &BTreeMap<u32, &Environment>,
+    ) -> Result<EnvironmentEditsCandidate> {
+        anyhow::ensure!(
+            self.version == 1,
+            "environment edits snapshot version unsupported"
+        );
+        for (id, edits) in &self.edits.0 {
+            let environment = sources.get(id).with_context(|| {
+                format!("environment edits world {id}: installed source absent")
+            })?;
+            for (field, value) in EnvironmentField::ALL.into_iter().zip(&edits.scalars) {
+                if let Some(value) = value {
+                    let index = field.storage_slot();
+                    anyhow::ensure!(
+                        value.is_finite(),
+                        "environment edits world {id} field {index}: nonfinite scalar"
+                    );
+                    anyhow::ensure!(
+                        if !field.is_wave() {
+                            environment.sky.is_some()
+                        } else {
+                            environment.water.is_some()
+                        },
+                        "environment edits world {id} field {index}: installed owner absent"
+                    );
+                }
+            }
+            anyhow::ensure!(
+                edits.sky_speed.is_none() || environment.sky.is_some(),
+                "environment edits world {id}: installed sky absent"
+            );
+        }
+        Ok(EnvironmentEditsCandidate(self.edits))
+    }
+}
+
+impl EnvironmentEditsCandidate {
+    /// Apply retained edits to an owned off-live installed environment before preparing
+    /// sky, terrain and materials. The caller publishes this private asset at commit.
+    pub fn prepare_environment(&self, world: u32, mut source: Environment) -> Result<Environment> {
+        if let Some(edits) = self.0.0.get(&world) {
+            for (field, value) in EnvironmentField::ALL.into_iter().zip(&edits.scalars) {
+                if let Some(value) = value {
+                    let index = field.storage_slot();
+                    anyhow::ensure!(
+                        value.is_finite(),
+                        "environment world {world} field {index}: nonfinite edit"
+                    );
+                    *field
+                        .scalar(&mut source)
+                        .with_context(|| format!("environment world {world} field {index}"))? =
+                        *value;
+                }
+            }
+            if let Some(speed) = edits.sky_speed {
+                source
+                    .sky
+                    .as_mut()
+                    .with_context(|| format!("environment world {world}: sky absent"))?
+                    .speed = speed;
+            }
+        }
+        Ok(source)
+    }
+
+    /// Queue the validated owner alongside the other session replacements.
+    pub fn queue(self, commands: &mut bevy::prelude::Commands) {
+        commands.insert_resource(self.0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -657,100 +752,5 @@ mod tests {
                 .parameters,
             [0.0, -2.0, 512.0]
         );
-    }
-}
-
-/// Retained per-world console edits, independent of loaded asset handles.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub struct EnvironmentEditsSnapshot {
-    version: u32,
-    edits: Edits,
-}
-
-/// Validated replacement; queued only by the complete session commit.
-pub struct EnvironmentEditsCandidate(Edits);
-
-impl EnvironmentEditsSnapshot {
-    pub fn capture(world: &World) -> Result<Self> {
-        Ok(Self {
-            version: 1,
-            edits: world
-                .get_resource::<Edits>()
-                .context("environment edits owner absent")?
-                .clone(),
-        })
-    }
-
-    /// Validate every retained world and affected field against prepared installed inputs.
-    pub fn restore(
-        self,
-        sources: &BTreeMap<u32, &Environment>,
-    ) -> Result<EnvironmentEditsCandidate> {
-        anyhow::ensure!(
-            self.version == 1,
-            "environment edits snapshot version unsupported"
-        );
-        for (id, edits) in &self.edits.0 {
-            let environment = sources.get(id).with_context(|| {
-                format!("environment edits world {id}: installed source absent")
-            })?;
-            for (field, value) in EnvironmentField::ALL.into_iter().zip(&edits.scalars) {
-                if let Some(value) = value {
-                    let index = field.storage_slot();
-                    anyhow::ensure!(
-                        value.is_finite(),
-                        "environment edits world {id} field {index}: nonfinite scalar"
-                    );
-                    anyhow::ensure!(
-                        if !field.is_wave() {
-                            environment.sky.is_some()
-                        } else {
-                            environment.water.is_some()
-                        },
-                        "environment edits world {id} field {index}: installed owner absent"
-                    );
-                }
-            }
-            anyhow::ensure!(
-                edits.sky_speed.is_none() || environment.sky.is_some(),
-                "environment edits world {id}: installed sky absent"
-            );
-        }
-        Ok(EnvironmentEditsCandidate(self.edits))
-    }
-}
-
-impl EnvironmentEditsCandidate {
-    /// Apply retained edits to an owned off-live installed environment before preparing
-    /// sky, terrain and materials. The caller publishes this private asset at commit.
-    pub fn prepare_environment(&self, world: u32, mut source: Environment) -> Result<Environment> {
-        if let Some(edits) = self.0.0.get(&world) {
-            for (field, value) in EnvironmentField::ALL.into_iter().zip(&edits.scalars) {
-                if let Some(value) = value {
-                    let index = field.storage_slot();
-                    anyhow::ensure!(
-                        value.is_finite(),
-                        "environment world {world} field {index}: nonfinite edit"
-                    );
-                    *field
-                        .scalar(&mut source)
-                        .with_context(|| format!("environment world {world} field {index}"))? =
-                        *value;
-                }
-            }
-            if let Some(speed) = edits.sky_speed {
-                source
-                    .sky
-                    .as_mut()
-                    .with_context(|| format!("environment world {world}: sky absent"))?
-                    .speed = speed;
-            }
-        }
-        Ok(source)
-    }
-
-    /// Queue the validated owner alongside the other session replacements.
-    pub fn queue(self, commands: &mut bevy::prelude::Commands) {
-        commands.insert_resource(self.0);
     }
 }
