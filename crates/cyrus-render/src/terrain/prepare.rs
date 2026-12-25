@@ -202,7 +202,7 @@ pub(crate) fn prepare_triangle(vertices: [Projected; 3]) -> Option<Triangle> {
     }
     let ab = ab.map(|v| f64::from((v / determinant) as f32));
     let bc = bc.map(|v| f64::from((v / determinant) as f32));
-    let anchor = a.screen.map(|v| ((v * 16.0) as i32 as i16) as i32);
+    let anchor = a.screen.map(|v| (v * 16.0) as i32);
     let gradient = |values: [f32; 3]| {
         let lab = f64::from(values[0]) - f64::from(values[1]);
         let lbc = f64::from(values[1]) - f64::from(values[2]);
@@ -298,6 +298,40 @@ mod tests {
         let triangle = prepare_triangle(vertices).unwrap();
         assert_eq!(triangle.anchor, [4, 0]);
         assert_eq!(triangle.planes, [[1_240_576, 261_120, 131_072]; 3]);
+    }
+
+    #[test]
+    fn high_resolution_screen_translation_preserves_color_and_texture_planes() {
+        let vertices = [
+            ([4.25, 2.125], [32.0, 64.0, 128.0], [1.0, 1.0]),
+            ([100.25, 18.125], [192.0, 96.0, 16.0], [254.0, 1.0]),
+            ([20.25, 98.125], [64.0, 160.0, 224.0], [1.0, 254.0]),
+        ]
+        .map(|(screen, rgb, uv)| Projected {
+            screen,
+            vertex: Vertex {
+                camera: [0.0, 0.0, 8.0],
+                rgb,
+                uv,
+                ..Default::default()
+            },
+        });
+        let reference = prepare_triangle(vertices).unwrap();
+        for translation in [[2048, 0], [0, 2048], [4096, 4096], [8192, 4320]] {
+            let translated = prepare_triangle(vertices.map(|mut vertex| {
+                vertex.screen =
+                    std::array::from_fn(|axis| vertex.screen[axis] + translation[axis] as f32);
+                vertex
+            }))
+            .unwrap();
+            assert_eq!(translated.planes, reference.planes);
+            assert_eq!(translated.texture, reference.texture);
+            assert_eq!(
+                translated.anchor,
+                std::array::from_fn(|axis| reference.anchor[axis] + translation[axis]),
+                "screen translation {translation:?} must not wrap the raster origin"
+            );
+        }
     }
 
     #[test]

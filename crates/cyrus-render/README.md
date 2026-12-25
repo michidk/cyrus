@@ -37,6 +37,10 @@ follow camera in `cyrus-script` (`script::camera`).
 The `.wesl` files in `src/` are the shaders (`scene_shading`, `glide_fog`, `sky`,
 `terrain`, `geometry_surface` and others).
 
+Model and terrain raster origins retain four fractional bits in 32-bit coordinates.
+This preserves subpixel setup without wrapping at 2,048 physical pixels on
+high-resolution or high-DPI displays; color and texture planes share that origin.
+
 ## Usage
 
 ```rust
