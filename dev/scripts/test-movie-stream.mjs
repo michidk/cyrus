@@ -145,6 +145,26 @@ assert.equal(context.closed, true, 'closing playback releases its audio context'
 assert.ok(context.sources.every(source => source.stopped));
 console.log('packet PCM: sample conversion, bounded clock, underrun resume, forward skip and cancellation passed');
 
+const continuationId = movie.openMovie('/movies/continuation.smk', true, 2, 0.1);
+const continuationContext = contexts.at(-1);
+movie.movieAudio(continuationId, new Uint8Array(10).fill(128), 10, 1, 8, 0, false);
+movie.movieAudio(continuationId, new Uint8Array(10).fill(128), 10, 1, 8, 10, true);
+movie.movieVideoEnd(continuationId, 2);
+movie.playMovie(continuationId);
+await settle();
+continuationContext.currentTime = 1.25;
+continuationContext.sources[0].onended();
+assert.equal(movie.movieTime(continuationId), 1.25);
+assert.equal(movie.movieReady(continuationId), true,
+    'retiring the first PCM packet must not block pictures while the next packet is playing');
+continuationContext.currentTime = 2;
+continuationContext.sources[1].onended();
+assert.equal(movie.movieTime(continuationId), 2);
+assert.equal(movie.movieReady(continuationId), true,
+    'retiring the final PCM packet must still allow the last picture and movie completion');
+movie.closeMovie(continuationId);
+console.log('packet PCM: picture readiness follows the active packet after earlier audio retires');
+
 const sampleRate = 44100;
 const roundingId = movie.openMovie('/movies/0.smk', true, 10, 0.1);
 const roundingContext = contexts.at(-1);

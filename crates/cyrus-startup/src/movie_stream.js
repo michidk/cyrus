@@ -27,7 +27,10 @@ class PacketAudio {
         this.blocks = this.blocks.filter(block => block.end > seconds);
     }
     get ended() { return this.complete && this.currentTime >= this.bufferEnd; }
-    get readyState() { return this.blocks.some(block => block.start <= this.position && block.end > this.position) || this.ended ? 2 : 0; }
+    get readyState() {
+        const position = this.currentTime;
+        return this.blocks.some(block => block.start <= position && block.end > position) || this.ended ? 2 : 0;
+    }
     push(pcm, rate, channels, bits, startSample, last) {
         if (!(rate > 0) || ![1, 2].includes(channels) || ![8, 16].includes(bits)) throw new Error('Unsupported movie PCM layout');
         const alignment = channels * bits / 8;

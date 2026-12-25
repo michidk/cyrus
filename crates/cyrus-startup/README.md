@@ -82,6 +82,8 @@ title artwork is an accepted difference, see
 - Movie playback is bounded and streaming on both hosts: the audio clock drives
   the picture, and menu return or seek cancels pending work. Rules follow
   preservation's `engine/movies.md`.
+- Browser picture readiness follows the current audio sample position, including
+  after a completed PCM packet is retired while the next packet keeps playing.
 - World-entry loading follows preservation's
   [startup rules](https://github.com/michidk/redguard-preservation/blob/main/docs/engine/startup.md#world-loading-screen);
   an archive with multiple frames consumes one bounded draw from the shared engine
