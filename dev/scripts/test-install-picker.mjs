@@ -10,7 +10,7 @@ export async function testInstallPicker() {
     }
     throw new Error('Picker did not reach expected state');
   };
-  const original = { fetch: globalThis.fetch, url: location.href, saved: localStorage.getItem('cyrus-install') };
+  const original = { fetch: globalThis.fetch, url: location.href, saved: localStorage.getItem('cyrus-install'), engine: document.body.dataset.engine };
   const paths = ['Redguard/RGFX.EXE', 'Redguard/fxart/test', 'Redguard/maps/test',
     'DOSBOX/3DfxSpl2.dll', 'game.gog', 'game.ins'];
   async function start(query = '') {
@@ -41,6 +41,7 @@ export async function testInstallPicker() {
   const status = () => document.querySelector('[role=status]').textContent;
   const error = () => document.querySelector('[role=alert]').textContent;
   try {
+    document.body.dataset.engine = 'cyrus-web';
     const requested = [];
     globalThis.fetch = async url => {
       requested.push(String(url));
@@ -54,6 +55,14 @@ export async function testInstallPicker() {
     select(active, ['wrong.txt']);
     await until(() => !active.button.disabled);
     check(error().includes('No Redguard'), 'Invalid selection must remain retryable');
+    select(active, paths.filter(path => path.startsWith('Redguard/')));
+    await until(() => !active.button.disabled);
+    check(error().includes('movie media is missing') && error().includes('enclosing GOG folder'),
+      'An inner-folder selection must explain the missing media and enclosing-folder recovery');
+    check(error().includes('game.gog') && error().includes('game.ins') && error().includes('CDROM'),
+      'Missing-media errors must name both supported disc sources');
+    check(document.querySelector('#install-picker') && !active.button.disabled,
+      'An incomplete install must stay on the picker so another folder can be selected');
     select(active, paths);
     check(status().includes('6 selected files'), 'Selection must show feedback');
     const source = await active.result;
@@ -72,6 +81,12 @@ export async function testInstallPicker() {
     check(!cd.files.has('disc/game.gog'), 'CD selection must not require GOG media');
     check(!document.querySelector('#install-picker'), 'CD selection must complete');
 
+    document.body.dataset.engine = 'cyrus-viewer';
+    active = await start();
+    select(active, paths.filter(path => path.startsWith('Redguard/')));
+    check((await active.result).files.has('RGFX.EXE'), 'The asset viewer must still accept installs without movie media');
+    document.body.dataset.engine = 'cyrus-web';
+
     requested.length = 0;
     active = await start('?install=https://explicit.example/original/');
     check(requested.every(url => url === './launch.json'), 'Explicit URLs must also show the picker');
@@ -85,8 +100,10 @@ export async function testInstallPicker() {
       { files: ['RGFX.EXE', 'fxart/test', 'maps/test'].map(path => ({ path })) }));
     document.querySelector('form').requestSubmit();
     check((await active.result).url === 'https://explicit.example/original/', 'Server selection must still work');
-    return 'Passed: picker always shown, defaults only prefill, folder input, cancellation, invalid retry, GOG/CD media handoff and server connection.';
+    return 'Passed: picker always shown, defaults only prefill, folder input, cancellation, missing-media rejection and retry, GOG/CD media handoff, partial viewer installs and server connection.';
   } finally {
+    if (original.engine === undefined) delete document.body.dataset.engine;
+    else document.body.dataset.engine = original.engine;
     globalThis.fetch = original.fetch;
     history.replaceState(null, '', original.url);
     if (original.saved === null) localStorage.removeItem('cyrus-install');

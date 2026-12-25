@@ -792,6 +792,11 @@ progress. Select the folder again after reload or navigation. Cancel leaves the
 picker open; validation failures allow another selection. Companion files are
 discovered throughout the selected folder, including nested GOG support folders.
 Files outside the selected folder are inaccessible.
+The game picker rejects selections without `game.gog` or any loose `.SMK` movie
+files before loading the game. It names the missing media and asks you to select
+the enclosing GOG folder or include the CD installation's `CDROM` folder. Choose
+another folder in the same picker to retry. The asset viewer still accepts a
+base installation without movie media.
 
 The expandable server option remembers validated URLs in localStorage
 `cyrus-install`, shared with the viewer. URL `install`, the server default and

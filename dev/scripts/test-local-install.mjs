@@ -16,6 +16,15 @@ assert.throws(() => localInstall([]), /No Redguard/);
 assert.ok(localInstall(entries.filter(([path]) => path.startsWith('Redguard/'))).files.has('RGFX.EXE'),
   'base install selection does not require optional GOG media');
 assert.ok(localInstall(entries.filter(([path]) => path !== 'game.gog')).files.has('disc/game.ins'));
+const requireMovies = { requireMovieMedia: true };
+const withoutMovies = entries.filter(([path]) => path !== 'game.gog');
+assert.throws(() => localInstall(withoutMovies, requireMovies), /game\.gog.*game\.ins/,
+  'the game must reject a selection with only the cue sheet, not its disc image');
+assert.throws(() => localInstall(entries.filter(([path]) => path.startsWith('Redguard/')), requireMovies),
+  /enclosing GOG folder/,
+  'selecting the inner install must explain how to choose the enclosing folder');
+assert.equal(localInstall(entries, requireMovies).files.get('disc/game.gog'), entries[6][1]);
+assert.ok(localInstall(entries.map(([path, file]) => [path.toUpperCase(), file]), requireMovies).files.has('disc/game.gog'));
 assert.throws(() => localInstall([...entries, ['redguard/rgfx.exe', new File([], 'duplicate')]]), /Duplicate/);
 assert.throws(() => localInstall([...entries, ['../secret', new File([], 'secret')]]), /Invalid/);
 assert.throws(() => localInstall([...entries, ...entries.map(([path, file]) => ['Other/' + path, file])]), /just one/);
@@ -44,6 +53,12 @@ for (const prefix of ['', 'Games/CD/', 'İstanbul/']) {
   assert.ok(!files.has('disc/game.gog'), 'CD selection does not borrow GOG files');
 }
 assert.ok(localInstall(cd.map(([path, file]) => [path.toUpperCase(), file])).files.has('disc/track02.mp3'));
+assert.ok(localInstall(cd, requireMovies).files.has('disc/INTRO.SMK'), 'CD movie files do not require a GOG image');
+assert.ok(localInstall(cd.map(([path, file]) => [path.toUpperCase(), file]), requireMovies).files.has('disc/INTRO.SMK'));
+assert.throws(() => localInstall(cd.filter(([path]) => !path.startsWith('CDROM/')), requireMovies), /CDROM/,
+  'soundtrack files alone do not provide movie media');
+assert.ok(localInstall([...withoutMovies, ['Redguard/movies/intro.smk', new File(['test'], 'intro.smk')]], requireMovies)
+  .files.has('movies/intro.smk'), 'installed loose movies remain supported');
 console.log('CD companion mapping and base installs without optional GOG media passed');
 
 assert.throws(() => localInstall([...cd, ['Redguard/disc/INTRO.SMK', new File([], 'conflict')]]), /Conflicting/);

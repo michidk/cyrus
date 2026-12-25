@@ -76,7 +76,7 @@ export async function chooseInstall() {
   folderInput.multiple = true;
   folderInput.hidden = true;
   const localHelp = document.createElement("p");
-  localHelp.textContent = "Choose your Redguard game folder, including any CDROM or Soundtrack folders beside the installation. Cyrus searches its subfolders for the game and support files. Files stay on your computer and are not uploaded. Select the folder again after reloading.";
+  localHelp.textContent = "Choose the enclosing GOG folder containing game.gog, game.ins and the Redguard installation, not just the inner Redguard folder. For a CD installation, include the CDROM and Soundtrack folders beside the installation. Cyrus searches its subfolders for the game and support files. Files stay on your computer and are not uploaded. Select the folder again after reloading.";
   const server = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = "Connect to a game-file server instead";
@@ -109,7 +109,7 @@ export async function chooseInstall() {
   folder.focus();
   return new Promise(resolve => {
     function acceptLocal(entries) {
-      const source = localInstall(entries);
+      const source = localInstall(entries, { requireMovieMedia: document.body.dataset.engine === "cyrus-web" });
       const url = new URL(location.href);
       url.searchParams.set("install", "local");
       history.replaceState(null, "", url.href);

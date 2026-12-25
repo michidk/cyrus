@@ -16,6 +16,9 @@ Click **Choose game folder** and select the outer GOG folder containing both
 `DOSBOX` and `Redguard`, so the companion CD media is found too. Select the
 folder again after every reload or after switching between game and viewer.
 Click or press a key to enable audio.
+If the selection has neither `game.gog` nor loose `.SMK` movie files, the picker
+stays open and explains which enclosing folder or CD media to include. Select
+another folder to retry; the game does not start with that incomplete selection.
 
 To serve the files instead, run the bundled server from the extracted browser
 archive (Python 3). `--install` is the inner folder containing `RGFX.EXE`:

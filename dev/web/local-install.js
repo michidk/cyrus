@@ -1,5 +1,5 @@
 // Map the selected install and its media companions; bytes stay in File objects.
-export function localInstall(entries) {
+export function localInstall(entries, { requireMovieMedia = false } = {}) {
   const selected = new Map();
   for (const [path, file] of entries) {
     if (!path || path.split('/').some(part => !part || part === '.' || part === '..') || path.includes('\\')) {
@@ -54,6 +54,9 @@ export function localInstall(entries) {
         add('disc/track' + String(Number(track[1]) + 1).padStart(2, '0') + '.mp3', file);
       }
     }
+  }
+  if (requireMovieMedia && ![...files.keys()].some(path => path.toLowerCase() === 'disc/game.gog' || /\.smk$/i.test(path))) {
+    throw new Error('Redguard was found, but its movie media is missing. Choose the enclosing GOG folder containing game.gog and game.ins, not just the inner Redguard folder. For a CD installation, include the CDROM folder. The browser cannot read files outside the selected folder.');
   }
   return { files };
 }
