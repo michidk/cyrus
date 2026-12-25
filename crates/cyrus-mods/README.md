@@ -4,8 +4,9 @@ Native-only mod host for the game binary, built on
 [wasvy](https://github.com/wasvy-org/wasvy) (WebAssembly components on wasmtime),
 with Hanabi for mod particles and Rapier for mod-owned visual physics. It is a
 separate crate so wasmtime stays out of the browser build and out of the crates
-that define the game; `cyrus-web` never depends on it. The bundled mods, the SDK
-and the authoring guide live in [`mods/`](../../mods/README.md).
+that define the game; `cyrus-web` never depends on it. The guest SDK lives in
+[`cyrus-mod-sdk`](../cyrus-mod-sdk/README.md); the bundled mods and authoring
+guide live in [`mods/`](../../mods/README.md).
 
 A mod is a folder `mods/<id>/` beside the game executable with a `mod.toml` and any of
 `mod.wasm` (a component built against `wit/cyrus.wit`), `[[shader]]`
@@ -48,7 +49,7 @@ again on subsequent frames.
   scoped to the mod instance, loaded revision and world generation; disable,
   reload or world replacement releases it. Mod-owned physics never writes gameplay
   state or collision.
-- wasvy is pre-1.0: `wit/deps/wasvy-ecs.wit`, `mods/sdk` and the bundled mods
+- wasvy is pre-1.0: `wit/deps/wasvy-ecs.wit`, `crates/cyrus-mod-sdk` and the bundled mods
   must stay on the version pinned in `Cargo.toml`.
 - Security: wasvy grants mods whole-world access, inherited stdio and network.
   Owner IDs are a lifetime convention, not a sandbox. Only run mods you trust.

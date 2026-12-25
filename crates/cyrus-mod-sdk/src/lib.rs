@@ -16,6 +16,8 @@
 //!
 //! `frame` runs every `Update` with every hook in the context; the host copies answers one frame
 //! later, except particle emissions, which render after the current Update. A fresh instance of the mod runs for each call, so keep state in `Cx::memory`.
+#![deny(clippy::unwrap_used)]
+
 mod effects;
 mod gameplay;
 mod geometry;
@@ -51,7 +53,7 @@ use bindings::wasvy::ecs::app::{App, Query, QueryFor, Schedule, System};
 #[doc(hidden)]
 pub mod bindings {
     wasvy_macros::guest_bindings!({
-        path: ["../../crates/cyrus-mods/wit", "wit"],
+        path: ["../cyrus-mods/wit", "wit"],
         world: "cyrus:sdk/guest",
         with: {
             "wasvy:ecs/app@0.0.11": generate,
