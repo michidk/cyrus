@@ -338,7 +338,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "cyrus-mod-sdk"
-version = "1.14.1"
+version = "1.14.3"
 dependencies = [
  "cyrus-soup",
  "serde_json",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "cyrus-soup"
-version = "1.14.1"
+version = "1.14.3"
 dependencies = [
  "anyhow",
  "serde",
