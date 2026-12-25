@@ -15,7 +15,7 @@ redguard-preservation.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tempfile = "=3.27.0"
 # The same egui and winit the game already carries through bevy_egui. The glow backend keeps wgpu
 # out of this binary.
