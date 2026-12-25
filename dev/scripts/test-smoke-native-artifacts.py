@@ -69,12 +69,6 @@ class SmokeTest(unittest.TestCase):
                 binary.chmod(0o755)
                 artifacts = root / "artifacts"
                 artifacts.mkdir()
-                if windows:
-                    with zipfile.ZipFile(artifacts / f"cyrus-{target}.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-                        archive.write(binary, binary.name)
-                else:
-                    with tarfile.open(artifacts / f"cyrus-{target}.tar.gz", "w:gz") as archive:
-                        archive.add(binary, arcname="cyrus")
                 bundle = artifacts / f"cyrus-with-mods-{target}{'.zip' if windows else '.tar.gz'}"
 
                 def pack():
@@ -91,7 +85,7 @@ class SmokeTest(unittest.TestCase):
                 good = subprocess.run(command, env=env, capture_output=True, text=True)
                 self.assertEqual(good.returncode, 0, good.stderr)
                 calls = (root / "calls").read_text().splitlines()
-                self.assertEqual(len(calls), 2)
+                self.assertEqual(len(calls), 1)
                 self.assertTrue(any("bundle" in call for call in calls))
                 binary.write_text("#!/bin/sh\nexit 9\n")
                 pack()

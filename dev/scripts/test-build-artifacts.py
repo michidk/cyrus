@@ -23,10 +23,11 @@ class ArtifactTest(unittest.TestCase):
         source = Path(__file__).parent
         for name in ("build-artifacts.sh", "cargo.sh"):
             shutil.copy2(source / name, scripts / name)
-        for app in ("cyrus", "cyrus-web", "cyrus-viewer"):
+        for app in ("cyrus", "cyrus-web", "cyrus-viewer", "cyrus-launcher"):
             crate = self.root / "crates" / app
             crate.mkdir(parents=True)
             (crate / "README.md").write_text(app)
+        (self.root / "crates/cyrus-launcher/Cargo.toml").touch()
         bindir = self.root / "bin"
         bindir.mkdir()
         cargo = bindir / "cargo"
@@ -98,30 +99,45 @@ done
             return {member.name for member in package if member.isfile()}
 
     def test_native_platforms_and_optional_viewer(self):
-        linux = "x86_64-unknown-linux-gnu"
-        self.build("native", linux)
-        self.assertEqual(self.members(f"cyrus-{linux}.tar.gz"), {"cyrus"})
-        with tarfile.open(self.root / f"target/artifacts/cyrus-{linux}.tar.gz") as package:
-            self.assertTrue(package.getmember("cyrus").mode & 0o111)
-        self.assertFalse((self.root / f"target/artifacts/cyrus-viewer-{linux}.tar.gz").exists())
-        (self.root / "crates/cyrus-viewer/Cargo.toml").touch()
-        windows = "x86_64-pc-windows-msvc"
-        stale = self.root / f"target/artifacts/cyrus-{windows}.exe"
-        stale.write_bytes(b"old uncompressed download")
-        self.build("native", windows)
-        for app in ("cyrus", "cyrus-viewer"):
-            with zipfile.ZipFile(self.root / f"target/artifacts/{app}-{windows}.zip") as archive:
-                self.assertEqual(archive.namelist(), [f"{app}.exe"])
-                self.assertEqual(archive.getinfo(f"{app}.exe").compress_type, zipfile.ZIP_DEFLATED)
-            self.assertFalse((self.root / f"target/artifacts/{app}-{windows}.exe").exists())
-        (self.root / "crates/cyrus-viewer/Cargo.toml").unlink()
-        self.build("native", windows)
-        self.assertFalse((self.root / f"target/artifacts/cyrus-viewer-{windows}.zip").exists())
+        self.mod_fixtures()
+        for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
+            extension = ".zip" if "windows" in target else ".tar.gz"
+            artifacts = self.root / "target/artifacts"
+            artifacts.mkdir(parents=True, exist_ok=True)
+            for stale_extension in (".tar.gz", ".zip", ".exe"):
+                (artifacts / f"cyrus-{target}{stale_extension}").write_text("old game-only download")
+            self.build("native", target)
+            self.assertTrue((artifacts / f"cyrus-with-mods-{target}{extension}").is_file())
+            for stale_extension in (".tar.gz", ".zip", ".exe"):
+                self.assertFalse((artifacts / f"cyrus-{target}{stale_extension}").exists())
+            self.assertFalse((artifacts / f"cyrus-viewer-{target}{extension}").exists())
+            (self.root / "crates/cyrus-viewer/Cargo.toml").touch()
+            self.build("native", target)
+            self.assertTrue((artifacts / f"cyrus-viewer-{target}{extension}").is_file())
+            (self.root / "crates/cyrus-viewer/Cargo.toml").unlink()
+            self.build("native", target)
+            self.assertFalse((artifacts / f"cyrus-viewer-{target}{extension}").exists())
+
+    def test_all_native_packages_require_launcher(self):
+        (self.root / "crates/cyrus-launcher/Cargo.toml").unlink()
+        for mode, name in (("native", "cyrus-with-mods"),
+                           ("native-mods", "cyrus-with-mods"),
+                           ("native-raytracing", "cyrus-raytracing")):
+            target = "x86_64-unknown-linux-gnu"
+            archive = self.root / f"target/artifacts/{name}-{target}.tar.gz"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            archive.write_text("stale download")
+            result = subprocess.run(
+                ["bash", "dev/scripts/build-artifacts.sh", mode, target],
+                cwd=self.root, env=self.env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Cannot package cyrus without cyrus-launcher", result.stderr)
+            self.assertFalse(archive.exists())
 
     def test_raytracing_packages_preserve_standard_downloads(self):
         self.mod_fixtures()
         launcher = self.root / "crates/cyrus-launcher"
-        launcher.mkdir()
+        launcher.mkdir(exist_ok=True)
         (launcher / "Cargo.toml").touch()
         for target, suffix, extension in (("x86_64-unknown-linux-gnu", "", ".tar.gz"),
                                           ("x86_64-pc-windows-msvc", ".exe", ".zip")):
@@ -195,14 +211,14 @@ done
                 with tarfile.open(path) as archive:
                     files = {m.name.removeprefix("./"): archive.extractfile(m).read()
                              for m in archive if m.isfile()}
-            expected = {f"cyrus{suffix}", "README.txt",
+            expected = {f"cyrus{suffix}", f"cyrus-launcher{suffix}", "README.txt",
                         "mods/guest/mod.toml", "mods/guest/mod.wasm",
                         "mods/shader/mod.toml", "mods/shader/effect.wesl",
                         "mods/manifest-only/mod.toml",
                         "mods/manifest-only/files/maps/custom.txt"}
             self.assertEqual(set(files), expected)
             self.assertEqual(files["mods/guest/mod.wasm"], b"wasm\n")
-            self.assertTrue((self.root / f"target/artifacts/cyrus-{platform}{'.zip' if suffix else '.tar.gz'}").is_file())
+            self.assertFalse((self.root / f"target/artifacts/cyrus-{platform}{'.zip' if suffix else '.tar.gz'}").exists())
 
     def test_native_mod_bundles_reject_external_overlay_links(self):
         self.mod_fixtures()
@@ -228,7 +244,7 @@ done
     def test_mod_bundle_delivers_launcher_beside_game_on_each_platform(self):
         self.mod_fixtures()
         crate = self.root / "crates/cyrus-launcher"
-        crate.mkdir()
+        crate.mkdir(exist_ok=True)
         (crate / "Cargo.toml").touch()
         for platform, suffix in (
             ("x86_64-unknown-linux-gnu", ""),
@@ -269,11 +285,14 @@ done
 
         page = Links()
         page.feed((Path(__file__).parents[2] / "dev/pages/index.html").read_text())
+        bare_names = ("cyrus-x86_64-", "cyrus-aarch64-")
+        self.assertFalse([url for url in page.hrefs if any(
+            "/download/" + name in url for name in bare_names)])
         bundles = [url for url in page.hrefs if "/download/cyrus-with-mods-" in url]
         self.assertEqual(len(bundles), 4)
         self.mod_fixtures()
         launcher = self.root / "crates/cyrus-launcher"
-        launcher.mkdir()
+        launcher.mkdir(exist_ok=True)
         (launcher / "Cargo.toml").touch()
         for platform in ("x86_64-unknown-linux-gnu", "x86_64-apple-darwin",
                          "aarch64-apple-darwin", "x86_64-pc-windows-msvc"):
@@ -338,7 +357,8 @@ done
         self.assertLess(tracing_smoke, tracing_name)
         standard = native[standard_name:tracing_build]
         self.assertNotIn("cyrus-raytracing", standard)
-        for package in ("cyrus-", "cyrus-with-mods-", "cyrus-viewer-"):
+        self.assertNotIn("target/artifacts/cyrus-${{ matrix.target }}*", standard)
+        for package in ("cyrus-with-mods-", "cyrus-viewer-"):
             self.assertIn("target/artifacts/" + package + "${{ matrix.target }}*", standard)
         tracing_upload = native[tracing_smoke:].split("      - uses: actions/upload-artifact@", 1)[1]
         self.assertIn("github.event_name == 'pull_request'", tracing_upload)

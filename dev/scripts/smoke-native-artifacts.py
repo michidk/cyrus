@@ -48,7 +48,6 @@ def smoke(artifacts: Path, target: str, raytracing: bool = False) -> None:
         if raytracing:
             run(artifacts / f"cyrus-raytracing-{target}{extension}", "cyrus", "raytracing")
             return
-        run(artifacts / f"cyrus-{target}{extension}", "cyrus", "game")
         viewer = artifacts / f"cyrus-viewer-{target}{extension}"
         if viewer.exists():
             run(viewer, "cyrus-viewer", "viewer")

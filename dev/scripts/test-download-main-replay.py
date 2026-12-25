@@ -35,7 +35,7 @@ class ExactRun(unittest.TestCase):
                 archive.addfile(member, io.BytesIO(b"native"))
         bundle = io.BytesIO()
         with zipfile.ZipFile(bundle, "w") as archive:
-            archive.writestr("cyrus-x86_64-unknown-linux-gnu.tar.gz", package.getvalue())
+            archive.writestr("cyrus-with-mods-x86_64-unknown-linux-gnu.tar.gz", package.getvalue())
         self.bundle = bundle.getvalue()
         self.run = dict(id=7, head_sha=COMMIT, path=".github/workflows/pr-artifacts.yml",
                         event="pull_request")
@@ -118,10 +118,10 @@ class ExactRun(unittest.TestCase):
 
     def source_record(self):
         with zipfile.ZipFile(io.BytesIO(self.bundle)) as archive:
-            digest = hashlib.sha256(archive.read('cyrus-x86_64-unknown-linux-gnu.tar.gz')).hexdigest()
+            digest = hashlib.sha256(archive.read('cyrus-with-mods-x86_64-unknown-linux-gnu.tar.gz')).hexdigest()
         return dict(version=1, repository=MODULE.REPOSITORY, run=7, attempt=2,
                     head=COMMIT, checkout_commit='b'*40, checkout_tree='c'*40,
-                    packages={'cyrus-x86_64-unknown-linux-gnu.tar.gz':digest})
+                    packages={'cyrus-with-mods-x86_64-unknown-linux-gnu.tar.gz':digest})
 
     def bound_query(self, command, **kwargs):
         if '/git/commits/' in command[2]:

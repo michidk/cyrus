@@ -13,6 +13,13 @@ import zipfile
 
 REPOSITORY = "michidk/cyrus"
 ARTIFACT = "native-x86_64-unknown-linux-gnu"
+LINUX_PACKAGES = ("cyrus-with-mods-x86_64-unknown-linux-gnu.tar.gz",
+                  "cyrus-x86_64-unknown-linux-gnu.tar.gz")
+
+
+def linux_package(names):
+    """Prefer the launcher bundle while accepting historical game-only artifacts."""
+    return next((name for name in LINUX_PACKAGES if name in names), LINUX_PACKAGES[0])
 
 
 class ArtifactPending(ValueError):
@@ -124,8 +131,8 @@ def download_run(commit, destination, run_id, source_tree=None):
             archive_hash = hashlib.file_digest(source, "sha256").hexdigest()
         if expected != f"sha256:{archive_hash}":
             raise ValueError(f"artifact {artifact['id']}: archive digest differs")
-        package = folder / "cyrus-x86_64-unknown-linux-gnu.tar.gz"
         with zipfile.ZipFile(bundle) as archive:
+            package = folder / linux_package(archive.namelist())
             if archive.namelist().count(package.name) != 1:
                 raise ValueError(f"artifact {artifact['id']}: requires one standard Linux package")
             with archive.open(package.name) as source, package.open("wb") as output:
@@ -198,7 +205,7 @@ def download(commit, destination, fallback_main=False, run_id=None, source_tree=
             "gh", "run", "download", str(run), "--repo", REPOSITORY,
             "--name", ARTIFACT, "--dir", temporary,
         ], check=True)
-        package = Path(temporary) / "cyrus-x86_64-unknown-linux-gnu.tar.gz"
+        package = Path(temporary) / linux_package({path.name for path in Path(temporary).iterdir()})
         staged = Path(temporary) / "cyrus"
         extract_binary(package, staged, f"main {commit}")
         staged.replace(destination)

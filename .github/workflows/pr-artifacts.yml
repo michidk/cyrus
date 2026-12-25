@@ -91,7 +91,6 @@ jobs:
         with:
           name: native-${{ matrix.target }}
           path: |
-            target/artifacts/cyrus-${{ matrix.target }}*
             target/artifacts/cyrus-with-mods-${{ matrix.target }}*
             target/artifacts/cyrus-viewer-${{ matrix.target }}*
             target/artifacts/source-provenance.json

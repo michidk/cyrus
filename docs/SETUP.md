@@ -244,20 +244,22 @@ package. PR artifacts include the same extra native builds.
 
 All downloads are compressed: Windows executables ship inside ZIP archives;
 Linux, macOS and browser packages use gzip-compressed tar archives.
-Each native build also produces `cyrus-with-mods-<target>.tar.gz` on Linux and
-macOS, or `cyrus-with-mods-<target>.zip` on Windows. It contains cyrus and every
+Every native game download is a complete launcher bundle. Each standard build
+produces `cyrus-with-mods-<target>.tar.gz` on Linux and macOS, or
+`cyrus-with-mods-<target>.zip` on Windows. It contains cyrus and every
 mod with a `mods/*/mod.toml` in that source revision, including compiled Wasm
 guests, shaders and authored file overlays. Mods are installed but disabled by
 default. Extract the whole archive and launch from the extracted directory;
 mods live in its `mods/` folder beside the programs, where you add your own too,
 and settings are stored per user. Open Backtick and select
-Mods to enable them. `CYRUS_CONFIG_DIR` overrides the config directory. When the revision includes `cyrus-launcher`,
-the bundle also includes that executable beside `cyrus`. Keep both in the same
-folder. Start `cyrus-launcher` from the extracted folder to
-choose game files, mods and presentation settings before playing. The ordinary game-only downloads remain available.
+Mods to enable them. `CYRUS_CONFIG_DIR` overrides the config directory. Every
+standard and ray-tracing bundle includes `cyrus-launcher` beside `cyrus`. Keep both in the
+same folder. Start `cyrus-launcher` from the extracted folder to
+choose game files, mods and presentation settings before playing.
+Game-only archives are not published.
 No package contains the original game data or the builder's local state.
 Native release and PR smoke checks run `--help` from the packaged game and viewer
-payloads and the bundled game, with a temporary config directory. They reject
+payloads, with a temporary config directory. They reject
 missing or failing payloads; they do not open the graphical launcher or establish
 gameplay acceptance.
 
@@ -267,7 +269,7 @@ in one Cargo invocation so they share dependency features and compiled libraries
 After the release is published, `Deploy released browser` deploys GitHub Pages: the landing page
 from `dev/pages/index.html` at the root, the game under `game/`, and the viewer
 under `viewer/`. The landing page links directly to the latest Windows x64,
-Linux x64, macOS Apple Silicon and macOS Intel game packages.
+Linux x64, macOS Apple Silicon and macOS Intel launcher bundles.
 Both pages share the engine files and service worker at the root. The repository's Pages source must be set to "GitHub Actions" once.
 The site contains application code only. Choose a local GOG game folder in the
 browser, or supply a service with `?install=<encoded-install-service-URL>`.
