@@ -75,6 +75,7 @@ mod tests {
     use super::*;
     fn hit(source: Option<Vec3>) -> DamageEvent {
         DamageEvent {
+            id: None,
             actor: "target".into(),
             loss: 10,
             position: Some(Vec3::new(0.0, 0.0, 65_535.996)),

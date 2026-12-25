@@ -47,6 +47,12 @@ pub struct Lifecycle {
 }
 
 impl Lifecycle {
+    pub(crate) fn token_for(&self, actor: cyrus_script::script::ScriptActorId) -> Option<u64> {
+        self.snapshots
+            .iter()
+            .find(|s| s.generation == actor.generation && s.index == actor.index)
+            .map(|s| s.id)
+    }
     pub(crate) fn visible_dead(&self, id: u64) -> bool {
         self.snapshots
             .iter()

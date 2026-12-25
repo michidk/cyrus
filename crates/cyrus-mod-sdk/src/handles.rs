@@ -4,7 +4,14 @@
 use crate::bindings::cyrus::mods::components as raw;
 use crate::keys::{Action, Key};
 use crate::math::{Pose, Quat, Vec3};
-use crate::state::Persist;
+use crate::state::{Persist, StateKey};
+use crate::{ActorId, AnimationGroup};
+
+/// A rejected camera request leaves any earlier valid request intact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraError {
+    InvalidPose,
+}
 
 /// The view camera.
 pub struct Camera(pub(crate) raw::Camera);
@@ -16,8 +23,16 @@ impl Camera {
     }
 
     /// Drive the camera this frame, which suppresses player input. Stop calling to hand it back.
-    pub fn drive(&self, pose: Pose) {
-        self.0.drive(&pose.to_list());
+    pub fn drive(&self, pose: Pose) -> Result<(), CameraError> {
+        let values = pose.to_list();
+        // Wasvy's codec must never receive nonfinite floats: reject before invoking WIT.
+        if Pose::from_list(&values).is_none() {
+            return Err(CameraError::InvalidPose);
+        }
+        self.0
+            .drive(&values)
+            .then_some(())
+            .ok_or(CameraError::InvalidPose)
     }
 
     /// The mouse and right stick turn the follow camera around the player this frame.
@@ -61,8 +76,8 @@ impl Movement {
     }
 
     /// Play animation `group` on the player; with `interrupt` the current group gives way now.
-    pub fn play(&self, group: u32, interrupt: bool) {
-        self.0.play(group, interrupt);
+    pub fn play(&self, group: AnimationGroup, interrupt: bool) {
+        self.0.play(u32::from(group.index()), interrupt);
     }
 
     /// Face `heading` (2048 to a turn) this frame.
@@ -135,18 +150,33 @@ impl Player {
     }
 
     /// The playing animation group.
-    pub fn animation(&self) -> Option<u32> {
-        self.0.animation().first().copied()
+    pub fn animation(&self) -> Option<AnimationGroup> {
+        self.0
+            .animation()
+            .first()
+            .copied()
+            .and_then(|v| u16::try_from(v).ok())
+            .map(AnimationGroup::from_index)
     }
 
     /// The group waiting to follow the playing one.
-    pub fn pending(&self) -> Option<u32> {
-        self.0.pending().first().copied()
+    pub fn pending(&self) -> Option<AnimationGroup> {
+        self.0
+            .pending()
+            .first()
+            .copied()
+            .and_then(|v| u16::try_from(v).ok())
+            .map(AnimationGroup::from_index)
     }
 
     /// The group the player returns to when nothing is requested.
-    pub fn idle(&self) -> Option<u32> {
-        self.0.idle().first().copied()
+    pub fn idle(&self) -> Option<AnimationGroup> {
+        self.0
+            .idle()
+            .first()
+            .copied()
+            .and_then(|v| u16::try_from(v).ok())
+            .map(AnimationGroup::from_index)
     }
 }
 
@@ -239,7 +269,7 @@ impl Environment {
     }
 
     /// Changes whenever a world is loaded or reloaded; 0 while none is. Prefer `Cx::world_changed`.
-    pub fn generation(&self) -> u32 {
+    pub fn generation(&self) -> u64 {
         self.0.generation()
     }
 
@@ -273,6 +303,9 @@ impl Environment {
 /// One actor of the loaded world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Actor {
+    /// The lifecycle token when a complete logical snapshot is available.
+    pub id: Option<ActorId>,
+    pub player: bool,
     /// Valid for the current world generation only.
     pub index: u32,
     /// The actor's script name.
@@ -292,53 +325,54 @@ impl Actors {
         self.0.count()
     }
 
+    /// Bounded frame snapshot; positions and identity match the host's lifecycle publication.
+    pub fn page(&self, offset: u32) -> Vec<Actor> {
+        let ids = self.0.ids(offset, 128);
+        let names = self.0.names(offset, 128);
+        let observations = self.0.page(offset, 128);
+        ids.into_iter()
+            .zip(names)
+            .zip(observations.as_chunks::<7>().0)
+            .enumerate()
+            .map(|(i, ((id, name), v))| Actor {
+                id: (id != 0).then_some(ActorId(id)),
+                player: v[6] != 0.0,
+                index: offset + i as u32,
+                name,
+                position: (v[0] != 0.0).then(|| Vec3::new(v[1], v[2], v[3])),
+                health: v[4] as u8,
+                hidden: v[5] != 0.0,
+            })
+            .collect()
+    }
     pub fn get(&self, index: u32) -> Option<Actor> {
-        (index < self.0.count()).then(|| Actor {
-            index,
-            name: self.0.name(index),
-            position: match self.0.position(index)[..] {
-                [x, y, z] => Some(Vec3::new(x, y, z)),
-                _ => None,
-            },
-            health: self.0.health(index).min(255) as u8,
-            hidden: self.0.hidden(index),
-        })
+        self.page(index)
+            .into_iter()
+            .find(|actor| actor.index == index)
     }
-
-    /// Every actor, in actor order.
+    /// Every actor, in actor order, using three host calls per bounded page.
     pub fn all(&self) -> impl Iterator<Item = Actor> + '_ {
-        (0..self.0.count()).filter_map(|index| self.get(index))
+        (0..self.count())
+            .step_by(128)
+            .flat_map(|offset| self.page(offset))
     }
-
-    /// The nearest actor to `from` within `range` map units that `keep` accepts, with its
-    /// distance. Positions are read first and only the nearest candidates are read in full, so
-    /// this stays cheap in a world with many actors.
+    /// Find a nearest qualifying actor in one pass over bounded snapshots.
     pub fn nearest(
         &self,
         from: Vec3,
         range: f32,
         keep: impl Fn(&Actor) -> bool,
     ) -> Option<(Actor, f32)> {
-        let mut candidates: Vec<(u32, f32)> = (0..self.0.count())
-            .filter_map(|index| {
-                let &[x, y, z] = &self.0.position(index)[..] else {
-                    return None;
-                };
-                let distance = (Vec3::new(x, y, z) - from).length();
-                (distance <= range).then_some((index, distance))
+        self.all()
+            .filter_map(|actor| {
+                let distance = (actor.position? - from).length();
+                (distance <= range && keep(&actor)).then_some((actor, distance))
             })
-            .collect();
-        candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
-        candidates.into_iter().find_map(|(index, distance)| {
-            self.get(index).filter(&keep).map(|actor| (actor, distance))
-        })
+            .reduce(|a, b| if b.1 < a.1 { b } else { a })
     }
-
-    /// The first actor with this script name (case does not matter).
     pub fn find(&self, name: &str) -> Option<Actor> {
-        (0..self.0.count())
-            .find(|&index| self.0.name(index).eq_ignore_ascii_case(name))
-            .and_then(|index| self.get(index))
+        self.all()
+            .find(|actor| actor.name.eq_ignore_ascii_case(name))
     }
 }
 
@@ -442,19 +476,28 @@ pub struct Memory {
 }
 
 impl Memory {
-    fn key(&self, name: &str) -> String {
-        format!("{}/{name}", self.id)
+    pub fn load<T: Persist>(&self, key: StateKey<T>) -> Option<T> {
+        let values = self
+            .raw
+            .read(self.id, key.name, key.scope.code(), key.version)?;
+        T::unpack(&values)
     }
-
-    /// The value kept under `name`; `None` when nothing is or it does not unpack.
-    pub fn load<T: Persist>(&self, name: &str) -> Option<T> {
-        T::unpack(&self.raw.load(&self.key(name)))
-    }
-
-    /// Keep `value` under `name`; `None` forgets it.
-    pub fn save<T: Persist>(&self, name: &str, value: Option<&T>) {
-        let values = value.map_or_else(Vec::new, T::pack);
-        self.raw.save(&self.key(name), &values);
+    /// Return whether the host accepted the write. None removes the key.
+    pub fn save<T: Persist>(&self, key: StateKey<T>, value: Option<&T>) -> bool {
+        let values = value.map(T::pack);
+        if values
+            .as_ref()
+            .is_some_and(|values| values.iter().any(|value| !value.is_finite()))
+        {
+            return false;
+        }
+        self.raw.write(
+            self.id,
+            key.name,
+            key.scope.code(),
+            key.version,
+            values.as_deref(),
+        )
     }
 }
 
@@ -462,6 +505,46 @@ impl Memory {
 pub struct Scenery(pub(crate) raw::Scenery);
 
 impl Scenery {
+    /// Frame bases in bounded pages, avoiding one host call per piece.
+    pub fn bases(&self) -> impl Iterator<Item = (u32, Vec3)> + '_ {
+        (0..self.count()).step_by(256).flat_map(|offset| {
+            self.0
+                .bases(offset, 256)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v[0] != 0.)
+                .map(|(i, v)| (offset + i as u32, Vec3::new(v[1], v[2], v[3])))
+                .collect::<Vec<_>>()
+        })
+    }
+    pub fn models(&self) -> impl Iterator<Item = (u32, String)> + '_ {
+        (0..self.count()).step_by(256).flat_map(|offset| {
+            self.0
+                .names(offset, 256)
+                .into_iter()
+                .enumerate()
+                .map(move |(i, name)| (offset + i as u32, name))
+        })
+    }
+    /// Submit bounded index/quaternion batches for this frame.
+    pub fn tilts(&self, tilts: &[(u32, Quat)]) -> bool {
+        tilts.chunks(256).all(|page| {
+            if page
+                .iter()
+                .any(|(_, q)| Pose::from_list(&[0., 0., 0., q.x, q.y, q.z, q.w]).is_none())
+            {
+                return false;
+            }
+            let indices: Vec<_> = page.iter().map(|(i, _)| *i).collect();
+            let rotations: Vec<_> = page
+                .iter()
+                .flat_map(|(_, q)| [q.x, q.y, q.z, q.w])
+                .collect();
+            self.0.tilts(&indices, &rotations)
+        })
+    }
     /// Changes when pieces come or go; indices are valid for one revision.
     pub fn revision(&self) -> u64 {
         self.0.revision()

@@ -1,5 +1,5 @@
 //! Optional autosave scheduling. The native host owns eligibility, capture and storage.
-use cyrus_mod_sdk::{Cx, Mod, Persist, SaveStatus};
+use cyrus_mod_sdk::{Cx, Mod, Persist, SaveStatus, StateKey};
 
 #[derive(Default)]
 struct Timer {
@@ -61,11 +61,13 @@ impl Timer {
     }
 }
 
+const TIMER: StateKey<Timer> = StateKey::session("timer", 1);
+
 struct Autosave;
 impl Mod for Autosave {
     const ID: &'static str = "autosave";
     fn frame(cx: &Cx) {
-        let mut timer = cx.memory.load::<Timer>("timer").unwrap_or_default();
+        let mut timer = cx.memory.load(TIMER).unwrap_or_default();
         let delta = cx.input.delta();
         let delta = if delta.is_finite() {
             delta.clamp(0.0, 1.0)
@@ -86,7 +88,7 @@ impl Mod for Autosave {
                 cx.hud.show("Autosaved");
             }
         }
-        cx.memory.save("timer", Some(&timer));
+        cx.memory.save(TIMER, Some(&timer));
     }
 }
 cyrus_mod_sdk::export_mod!(Autosave);

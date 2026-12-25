@@ -29,6 +29,7 @@ mod particles;
 mod physics;
 mod scenery;
 mod settings;
+mod state;
 mod terrain;
 
 use anyhow::{Context, ensure};
@@ -302,11 +303,13 @@ impl Plugin for ModsPlugin {
                 PreUpdate,
                 (
                     ownership::publish,
+                    state::publish,
                     api::exchange,
                     particles::publish,
                     geometry::publish,
                     terrain::publish,
                     lifecycle::publish,
+                    api::publish_identities,
                     physics::publish,
                     scenery::publish,
                 )

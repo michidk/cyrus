@@ -1,12 +1,14 @@
 //! Optional visual death physics. The guest owns anatomy, constraints and impact policy.
 mod rig;
-use cyrus_mod_sdk::{ActorId, ActorState, ClaimError, Cx, Mod, Persist, Vec3};
+use cyrus_mod_sdk::{ActorId, ActorState, ClaimError, Cx, Mod, Persist, StateKey, Vec3};
+
+const PENDING: StateKey<Pending> = StateKey::world("pending", 1);
 
 struct Ragdolls;
 impl Mod for Ragdolls {
     const ID: &'static str = "ragdolls";
     fn frame(cx: &Cx) {
-        let mut pending = cx.memory.load::<Pending>("pending").unwrap_or_default();
+        let mut pending = cx.memory.load(PENDING).unwrap_or_default();
         for event in cx.lifecycle.deaths() {
             if !pending.0.iter().any(|(id, _)| *id == event.actor) {
                 pending.0.push((event.actor, event.source));
@@ -59,7 +61,7 @@ impl Mod for Ragdolls {
         });
         // Events are bounded by the host. Keep retry state bounded while geometry loads.
         pending.0.truncate(128);
-        cx.memory.save("pending", Some(&pending));
+        cx.memory.save(PENDING, Some(&pending));
     }
 }
 cyrus_mod_sdk::export_mod!(Ragdolls);

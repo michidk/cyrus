@@ -17,7 +17,7 @@ impl Mod for ActorInfo {
         };
         let nearest = cx.actors.nearest(player, RANGE, |actor| {
             // The player is an actor too, and a hidden one is not there to see.
-            !actor.hidden && !actor.name.eq_ignore_ascii_case("CYRUS")
+            !actor.hidden && !actor.player
         });
         match nearest {
             Some((actor, distance)) => cx.hud.show(&format!(

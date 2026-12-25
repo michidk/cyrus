@@ -1,6 +1,6 @@
 //! PR255 grass policy, entirely in a downloadable guest. No installed art ships here.
 use cyrus_mod_sdk::{
-    Cx, GeometryLease, Material, Mesh, Mod, Persist, Pixels, Region, TerrainRevision,
+    Cx, GeometryLease, Material, Mesh, Mod, Persist, Pixels, Region, StateKey, TerrainRevision,
     TerrainTriangle, TextureId, Vec3, Vertex,
 };
 use std::collections::BTreeMap;
@@ -232,6 +232,10 @@ fn missing_chunks(
     wanted
 }
 
+const CHUNKS: StateKey<Chunks> = StateKey::world("chunks", 1);
+const LEASE: StateKey<GeometryLease> = StateKey::world("lease", 1);
+const REVISION: StateKey<TerrainRevision> = StateKey::world("revision", 1);
+const LOOK: StateKey<[f32; 2]> = StateKey::world("look", 1);
 struct Grass;
 impl Mod for Grass {
     const ID: &'static str = "grass";
@@ -246,10 +250,10 @@ impl Mod for Grass {
         };
         let density = cx.settings.number("density").clamp(0.1, 1.0);
         let wind = cx.settings.number("wind").clamp(0.0, 0.5);
-        let mut chunks = cx.memory.load::<Chunks>("chunks").unwrap_or_default();
-        let reset = cx.memory.load::<GeometryLease>("lease") != Some(lease)
-            || cx.memory.load::<TerrainRevision>("revision") != Some(revision)
-            || cx.memory.load::<[f32; 2]>("look") != Some([density, wind]);
+        let mut chunks = cx.memory.load(CHUNKS).unwrap_or_default();
+        let reset = cx.memory.load(LEASE) != Some(lease)
+            || cx.memory.load(REVISION) != Some(revision)
+            || cx.memory.load(LOOK) != Some([density, wind]);
         let distance = |x: i32, z: i32| {
             let dx = (x as f32 + 0.5) * CHUNK - camera.position.x;
             let dz = (z as f32 + 0.5) * CHUNK - camera.position.z;
@@ -271,7 +275,7 @@ impl Mod for Grass {
                 max: [(x + 1) as f32 * CHUNK, (z + 1) as f32 * CHUNK],
             };
             let Some(patches) = read_patches(cx, revision, region, &mut tiles) else {
-                return;
+                break;
             };
             let band = band_of(distance(x, z)).unwrap_or(2);
             let mesh = blades(&patches, &tiles, &BANDS[band], density);
@@ -293,10 +297,10 @@ impl Mod for Grass {
                 chunks.0.push((x, z, band, empty));
             }
         }
-        cx.memory.save("chunks", Some(&chunks));
-        cx.memory.save("revision", Some(&revision));
-        cx.memory.save("lease", Some(&lease));
-        cx.memory.save("look", Some(&[density, wind]));
+        cx.memory.save(CHUNKS, Some(&chunks));
+        cx.memory.save(REVISION, Some(&revision));
+        cx.memory.save(LEASE, Some(&lease));
+        cx.memory.save(LOOK, Some(&[density, wind]));
     }
 }
 cyrus_mod_sdk::export_mod!(Grass);

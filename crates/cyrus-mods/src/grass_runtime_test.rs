@@ -185,7 +185,13 @@ fn wasm_grass_geometry_reloads_cached_empty_chunks() {
         .query::<&mut Memory>()
         .single_mut(app.world_mut())
         .unwrap()
-        .save("grass/chunks".into(), vec![0., 0., 0., 1.]);
+        .write(
+            "grass".into(),
+            "chunks".into(),
+            1,
+            1,
+            Some(vec![0., 0., 0., 1.]),
+        );
     app.world_mut()
         .query::<&mut geometry::Geometry>()
         .single_mut(app.world_mut())

@@ -17,6 +17,49 @@ pub struct Scenery {
 // Queried `Mut` for `tilt`, so every method takes `&mut self` (see `api`).
 #[wasvy::methods]
 impl Scenery {
+    pub fn names(&mut self, offset: u32, limit: u32) -> Vec<String> {
+        if limit > 256 {
+            return vec![];
+        }
+        self.models
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect()
+    }
+    /// Four values per piece: present flag followed by its scene-space base.
+    pub fn bases(&mut self, offset: u32, limit: u32) -> Vec<f32> {
+        if limit > 256 {
+            return vec![];
+        }
+        self.models
+            .iter()
+            .enumerate()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .flat_map(|(i, _)| match self.bases.get(i).map(Vec::as_slice) {
+                Some(&[x, y, z]) => [1., x, y, z],
+                _ => [0.; 4],
+            })
+            .collect()
+    }
+    /// Bounded batch. Structural errors leave the previously submitted tilts intact.
+    pub fn tilts(&mut self, indices: Vec<u32>, rotations: Vec<f32>) -> bool {
+        if indices.len() > 256 || rotations.len() != indices.len() * 4 {
+            return false;
+        }
+        let requested: HashMap<_, _> = indices
+            .into_iter()
+            .zip(rotations.as_chunks::<4>().0.iter().map(|q| q.to_vec()))
+            .collect();
+        let valid = valid_tilts(requested.clone(), self.models.len());
+        if valid.len() != requested.len() {
+            return false;
+        }
+        self.tilts.extend(requested);
+        true
+    }
     pub fn revision(&mut self) -> u64 {
         self.revision
     }
@@ -68,10 +111,7 @@ fn valid_tilts(written: HashMap<u32, Vec<f32>>, count: usize) -> HashMap<u32, Qu
         .into_iter()
         .filter(|(index, _)| (*index as usize) < count)
         .filter_map(|(index, rotation)| match rotation[..] {
-            [x, y, z, w] => {
-                let q = Quat::from_xyzw(x, y, z, w);
-                (q.is_finite() && q.length_squared() > 1e-6).then(|| (index, q.normalize()))
-            }
+            [x, y, z, w] => crate::api::normalized_rotation([x, y, z, w]).map(|q| (index, q)),
             _ => None,
         })
         .collect()
@@ -93,5 +133,25 @@ mod tests {
         let tilts = valid_tilts(written, 4);
         assert_eq!(tilts.len(), 1);
         assert_eq!(tilts[&0], Quat::IDENTITY);
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    #[test]
+    fn pages_and_batches_preserve_indices_and_reject_invalid_updates_atomically() {
+        let mut scenery = Scenery {
+            models: vec!["TREE".into(), "BARREL".into()],
+            bases: vec![vec![1., 2., 3.], vec![4., 5., 6.]],
+            ..default()
+        };
+        assert_eq!(scenery.names(1, 1), vec!["BARREL"]);
+        assert_eq!(scenery.bases(1, 1), vec![1., 4., 5., 6.]);
+        assert!(scenery.tilts(vec![0], vec![0., 0., 0., 2.]));
+        assert!(!scenery.tilts(vec![1], vec![0.; 4]));
+        assert!(!scenery.tilts(vec![1], vec![0.; 3]));
+        assert_eq!(scenery.tilts.len(), 1);
+        assert!(scenery.bases(0, 257).is_empty());
     }
 }

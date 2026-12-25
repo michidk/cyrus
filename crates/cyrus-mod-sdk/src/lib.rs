@@ -16,6 +16,8 @@
 //!
 //! `frame` runs every `Update` with every hook in the context; the host copies answers one frame
 //! later, except particle emissions, which render after the current Update. A fresh instance of the mod runs for each call, so keep state in `Cx::memory`.
+#![deny(clippy::unwrap_used)]
+
 mod effects;
 mod gameplay;
 mod geometry;
@@ -35,15 +37,17 @@ mod keys;
 mod math;
 mod state;
 
+pub use cyrus_soup::AnimationGroup;
 pub use effects::{Damage, DamageEvent, ParticleBurst, Particles};
 pub use gameplay::{SaveStatus, Saves};
 pub use handles::{
-    Actor, Actors, Camera, Claim, Collision, Contact, Effects, Environment, Hud, Input, Lighting,
-    Memory, Movement, NativeCall, Natives, Player, Scenery, Settings, TerrainSurface, Water,
+    Actor, Actors, Camera, CameraError, Claim, Collision, Contact, Effects, Environment, Hud,
+    Input, Lighting, Memory, Movement, NativeCall, Natives, Player, Scenery, Settings,
+    TerrainSurface, Water,
 };
 pub use keys::{Action, Key};
 pub use math::{Pose, Quat, Vec3};
-pub use state::Persist;
+pub use state::{Persist, StateKey, StateScope};
 
 use bindings::cyrus::mods::components as raw;
 use bindings::wasvy::ecs::app::{App, Query, QueryFor, Schedule, System};
@@ -51,11 +55,11 @@ use bindings::wasvy::ecs::app::{App, Query, QueryFor, Schedule, System};
 #[doc(hidden)]
 pub mod bindings {
     wasvy_macros::guest_bindings!({
-        path: ["../../crates/cyrus-mods/wit", "wit"],
+        path: ["../cyrus-mods/wit", "wit"],
         world: "cyrus:sdk/guest",
         with: {
             "wasvy:ecs/app@0.0.11": generate,
-            "cyrus:mods/components@0.1.0": generate,
+            "cyrus:mods/components@0.2.0": generate,
         },
         pub_export_macro: true,
         default_bindings_module: "cyrus_mod_sdk::bindings",
@@ -100,7 +104,7 @@ pub struct Cx {
 
 /// The memory key this SDK keeps the last seen world generation under; the tilde keeps it apart
 /// from a mod's own names.
-const WORLD_GENERATION: &str = "~world-generation";
+const WORLD_GENERATION: StateKey<u64> = StateKey::session("~world-generation", 1);
 
 /// Hooks in query order. wasvy panics when a method is called through the other mutability, so
 /// the hooks whose host methods take `&mut self` are queried `Mut` and the others `Ref`.
@@ -145,12 +149,10 @@ pub fn run<M: Mod>(query: Query) {
         };
         let environment = Environment(raw::Environment::new(row.component(4)));
         let generation = environment.generation();
-        let last = memory
-            .load::<f32>(WORLD_GENERATION)
-            .map_or(0, |last| last as u32);
+        let last = memory.load(WORLD_GENERATION).unwrap_or(0);
         let world_changed = generation != last;
         if world_changed {
-            memory.save(WORLD_GENERATION, Some(&(generation as f32)));
+            memory.save(WORLD_GENERATION, Some(&generation));
         }
         let cx = Cx {
             actors: Actors(raw::Actors::new(row.component(0))),

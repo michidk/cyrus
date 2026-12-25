@@ -8,8 +8,8 @@ build does not load mods. Mods start disabled: open the Backtick menu and select
   bundled mod. Extract the whole archive; the mods sit in the `mods/` folder beside
   the programs.
 - **From source:** `just mods` builds every mod with a `Cargo.toml` for
-  `wasm32-wasip2` against the SDK in `mods/sdk`, copies manifest-only mods, and
-  installs them into `mods/<folder>/` beside the debug game build
+  `wasm32-wasip2` against the SDK in `crates/cyrus-mod-sdk`, copies manifest-only
+  mods, and installs them into `mods/<folder>/` beside the debug game build
   (`<target>/debug/mods`), which `just run` uses.
 
 | Mod | Kind | Effect |
@@ -51,7 +51,7 @@ the Mods window. `[[setting]]` entries (`type` = `number` with `default`/`min`/`
 `game-config/mod-settings.json`; a stale saved value falls back to the default. See
 [`movement/mod.toml`](movement/mod.toml).
 
-**Logic** (`mod.wasm`). Rust mods depend on the SDK (`cyrus-mod-sdk = { path = "../sdk" }`):
+**Logic** (`mod.wasm`). Rust mods depend on the SDK (`cyrus-mod-sdk = { path = "../../crates/cyrus-mod-sdk" }`):
 
 ```rust
 use cyrus_mod_sdk::{Cx, Key, Mod};
@@ -70,8 +70,17 @@ impl Mod for Hello {
 cyrus_mod_sdk::export_mod!(Hello);
 ```
 
-`frame` runs every `Update` with every hook in `cx`. The SDK handles in
-[`sdk/src`](sdk/src) document each hook's units and limits; the raw interface is
+`frame` runs every `Update` with every hook in `cx`. The host wire API is
+`cyrus:mods@0.2.0`; rebuild external guests built against the previous interface.
+Use `StateKey::session`, `StateKey::instance` or `StateKey::world` with a positive
+schema version for values kept through `cx.memory`. Instance state expires on
+mod reload or reactivation; world state also expires on world replacement.
+Player animation groups use the SDK's named `AnimationGroup` constants.
+`Camera::drive` reports rejected poses through `CameraError`.
+
+The SDK handles in
+[`cyrus-mod-sdk/src`](../crates/cyrus-mod-sdk/src) document each hook's units and
+limits; the raw interface is
 [`crates/cyrus-mods/wit/cyrus.wit`](../crates/cyrus-mods/wit/cyrus.wit), which other
 wasvy guest languages can target directly.
 
@@ -87,7 +96,7 @@ wasvy guest languages can target directly.
 | `saves` | Request a save ([below](#save-service)) |
 | `terrain`, `geometry` | Terrain snapshot reads and owned mesh uploads ([below](#terrain-and-owned-geometry)) |
 | `lifecycle`, `physics` | Actor handles, deaths and visual rigid bodies ([below](#death-observations-and-owned-physics)) |
-| `settings`, `memory`, `hud`, `input` | Mod settings, session memory, a text line, keys and mouse |
+| `settings`, `memory`, `hud`, `input` | Mod settings, scoped state, a text line, keys and mouse |
 
 Rules every mod must respect:
 
@@ -151,8 +160,8 @@ mesh lit like the scene, until `remove`, disable, reload or world change. A mod 
 replace the `deform` function of `embedded://cyrus_render/geometry_surface.wesl`
 (as grass does with `grass.wesl`); set `bounds_padding` to cover its displacement.
 Clear cached placement when `cx.geometry.lease()` changes. Budgets and error codes
-are in [`sdk/src/geometry.rs`](sdk/src/geometry.rs). Do not ship installed images
-or mesh data in a mod.
+are in [`cyrus-mod-sdk/src/geometry.rs`](../crates/cyrus-mod-sdk/src/geometry.rs).
+Do not ship installed images or mesh data in a mod.
 
 ## Scenery tilts
 
@@ -171,13 +180,13 @@ joints and vertex weights to a dead actor's frozen mesh; a 120 Hz Rapier solver
 moves them against static geometry and dry terrain. It never touches health,
 scripts or gameplay collision; hide, revival, reload, save load or world change
 release the claim and restore the original mesh. Limits are in
-[`sdk/src/physics.rs`](sdk/src/physics.rs).
+[`cyrus-mod-sdk/src/physics.rs`](../crates/cyrus-mod-sdk/src/physics.rs).
 
 ## Building and testing
 
 ```sh
 rustup target add wasm32-wasip2
-cargo test --manifest-path mods/sdk/Cargo.toml      # SDK helpers; same for any mod folder
+cargo test -p cyrus-mod-sdk                         # shared SDK helpers
 just mods
 cargo run -p cyrus -- --scene START                  # then enable the mod under Backtick > Mods
 ```

@@ -170,6 +170,18 @@ module where it is defined and regenerate.
 - `src/packets.rs` — Sequential packets retain only the current compressed block.
 - `src/stream.rs` — Incremental movie packets retain the existing Smacker codec and validate exported metadata.
 
+## `cyrus-mod-sdk` — Guest SDK for cyrus mods: typed handles for every hook in `crates/cyrus-mods/wit/cyrus.wit`,
+
+- `src/effects.rs` — Damage observations and transient particles, with explicit coordinate and lifetime contracts.
+- `src/gameplay.rs` — Gameplay services retain host ownership of audio and transactional storage.
+- `src/geometry.rs` — Revision-scoped terrain and owner-scoped indexed scene meshes.
+- `src/handles.rs` — Typed wrappers over the host's hook resources (`crates/cyrus-mods/wit/cyrus.wit` documents
+- `src/keys.rs` — Keys and the game's own key-bound actions.
+- `src/lifecycle.rs` — Opaque actor identity and committed lifecycle observations in scene coordinates.
+- `src/math.rs` — Vectors, rotations and poses in the host's scene units (right-handed, Y up, the camera looks
+- `src/physics.rs` — Owned rigid assemblies over scene-coordinate geometry. Physics never changes gameplay state.
+- `src/state.rs` — Values a mod keeps between frames. wasvy starts a fresh instance of the mod for every system
+
 ## `cyrus-mods` — Native-only WebAssembly mods: discovery, activation, hot reload and the hook API.
 
 - `src/api.rs` — Host components behind `wit/cyrus.wit`, exchanged with the engine once per frame.
@@ -187,6 +199,7 @@ module where it is defined and regenerate.
 - `src/physics/tests.rs` — Contact, constraint and resource ownership contracts through the host API.
 - `src/scenery.rs` — Placed static scenery mods may tilt about its base, such as swaying plants.
 - `src/settings.rs` — Mod settings: declared as `[[setting]]` in a mod's `mod.toml`, edited in the Mods window,
+- `src/state.rs` — Versioned guest state with explicit session, world and loaded-instance lifetimes.
 - `src/sway_runtime_test.rs` — Load the actual sway component against the scenery hook.
 - `src/terrain.rs` — Bounded, revision-scoped reads of retained terrain geometry and installed image pixels.
 

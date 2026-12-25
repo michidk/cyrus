@@ -12,7 +12,7 @@ mod description;
 mod solver;
 use description::{Assembly, Shape};
 use solver::{Simulation, matrix, pose, vector};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use wasvy::prelude::*;
 
 const MAX_BODIES: usize = 1024;
@@ -62,9 +62,14 @@ pub struct Physics {
     #[reflect(ignore)]
     models: BTreeMap<u64, Model>,
     #[reflect(ignore)]
+    requested: BTreeSet<u64>,
+    #[reflect(ignore)]
     claims: BTreeMap<u64, Claim>,
     #[reflect(ignore)]
     simulation: Option<Simulation>,
+    #[reflect(ignore)]
+    simulation_requests: BTreeMap<(String, u64), Lease>,
+    simulation_failed: bool,
     #[reflect(ignore)]
     retired: Vec<Entity>,
     world: Option<(u32, u64)>,
@@ -72,6 +77,31 @@ pub struct Physics {
     captures: BTreeMap<u64, (String, usize, Mat4)>,
 }
 impl Physics {
+    fn ensure_simulation(
+        &mut self,
+        create: impl FnOnce() -> anyhow::Result<Simulation>,
+    ) -> anyhow::Result<()> {
+        self.simulation_requests.retain(|(owner, actor), lease| {
+            self.owners.get(owner) == Some(lease) && self.models.contains_key(actor)
+        });
+        if self.simulation_requests.is_empty()
+            || self.simulation.is_some()
+            || self.simulation_failed
+        {
+            return Ok(());
+        }
+        self.simulation_requests.clear();
+        match create() {
+            Ok(sim) => {
+                self.simulation = Some(sim);
+                Ok(())
+            }
+            Err(error) => {
+                self.simulation_failed = true;
+                Err(error)
+            }
+        }
+    }
     fn retire_invalid(&mut self) -> Vec<Entity> {
         let retired = self
             .claims
@@ -98,12 +128,14 @@ impl Physics {
 #[wasvy::methods]
 impl Physics {
     pub fn model(&mut self, actor: u64) -> String {
+        self.requested.insert(actor);
         self.models
             .get(&actor)
             .map(|m| m.name.clone())
             .unwrap_or_default()
     }
     pub fn origin(&mut self, actor: u64) -> Vec<f32> {
+        self.requested.insert(actor);
         self.models
             .get(&actor)
             .map(|m| {
@@ -113,12 +145,14 @@ impl Physics {
             .unwrap_or_default()
     }
     pub fn reference(&mut self, actor: u64) -> Vec<f32> {
+        self.requested.insert(actor);
         self.models
             .get(&actor)
             .map(|m| m.reference.clone())
             .unwrap_or_default()
     }
     pub fn attachments(&mut self, actor: u64) -> Vec<f32> {
+        self.requested.insert(actor);
         self.models
             .get(&actor)
             .map(|model| {
@@ -134,6 +168,7 @@ impl Physics {
             .unwrap_or_default()
     }
     pub fn vertices(&mut self, actor: u64) -> Vec<f32> {
+        self.requested.insert(actor);
         self.models
             .get(&actor)
             .map(|m| m.vertices.clone())
@@ -141,11 +176,7 @@ impl Physics {
     }
     /// 0 accepted, 1 invalid, 2 unavailable/stale/not visible dead, 3 claimed, 4 budget.
     pub fn claim(&mut self, owner: String, actor: u64, description: String) -> u32 {
-        let (Some(&lease), Some(model), Some(sim)) = (
-            self.owners.get(&owner),
-            self.models.get(&actor),
-            self.simulation.as_mut(),
-        ) else {
+        let (Some(&lease), Some(model)) = (self.owners.get(&owner), self.models.get(&actor)) else {
             return 2;
         };
         if description.len() > MAX_REQUEST {
@@ -196,6 +227,13 @@ impl Physics {
         {
             return 4;
         }
+        let Some(sim) = self.simulation.as_mut() else {
+            if self.simulation_failed {
+                return 5;
+            }
+            self.simulation_requests.insert((owner, actor), lease);
+            return 2;
+        };
         let mut bodies = Vec::new();
         let mut colliders = Vec::new();
         let mut inverse_rest = Vec::new();
@@ -373,8 +411,12 @@ pub(crate) fn publish(
             commands.entity(claim.node).try_remove::<PoseOverride>();
         }
         host.claims.clear();
+        host.models.clear();
+        host.requested.clear();
         host.captures.clear();
         host.simulation = None;
+        host.simulation_requests.clear();
+        host.simulation_failed = false;
         host.world = world;
     }
     host.owners = catalog
@@ -418,9 +460,24 @@ pub(crate) fn publish(
             );
         }
     }
-    host.models.clear();
+    let requested = std::mem::take(&mut host.requested);
+    host.models.retain(|token, cached| {
+        actors_api.visible_dead(*token)
+            && current
+                .and_then(|world| world.actor_snapshot(cached.logical).ok())
+                .is_some_and(|s| s.revision == cached.revision)
+            && nodes.iter().any(|(node, binding, _)| {
+                node == cached.node
+                    && binding.actor == cached.logical
+                    && binding.source == cached.source
+            })
+    });
+    if requested.is_empty() && host.claims.is_empty() && host.simulation_requests.is_empty() {
+        host.models.clear();
+        host.simulation = None;
+    }
     if let (Some(current), Some(animations)) = (current, animations.as_deref()) {
-        for token in actors_api.ids() {
+        for token in requested {
             if !actors_api.visible_dead(token) {
                 continue;
             }
@@ -443,7 +500,19 @@ pub(crate) fn publish(
             else {
                 continue;
             };
-            if positions.len() > 20_000 || current.actor_snapshot(logical).is_err() {
+            let Ok(snapshot) = current.actor_snapshot(logical) else {
+                continue;
+            };
+            if positions.len() > 20_000 {
+                continue;
+            }
+            if host.models.get(&token).is_some_and(|cached| {
+                cached.node == node
+                    && cached.source == binding.source
+                    && cached.frame == frame
+                    && cached.name == model
+                    && cached.revision == snapshot.revision
+            }) {
                 continue;
             }
             let vertices = positions
@@ -464,10 +533,7 @@ pub(crate) fn publish(
                         .flat_map(|[x, y, z]| [-x / 20., -y / 20., z / 20.])
                         .collect(),
                     logical,
-                    revision: current
-                        .actor_snapshot(logical)
-                        .expect("validated actor")
-                        .revision,
+                    revision: snapshot.revision,
                     name: model,
                     source: binding.source.clone(),
                     frame,
@@ -483,17 +549,13 @@ pub(crate) fn publish(
     for node in host.retire_invalid() {
         commands.entity(node).try_remove::<PoseOverride>();
     }
-    if host.simulation.is_none()
-        && !host.owners.is_empty()
-        && let Some(scene) = scene
-            .as_deref()
-            .and_then(|request| scenes.as_deref()?.get(&request.0))
-            .filter(|s| Some(s.world) == current.map(|w| w.world))
+    if let Some(scene) = scene
+        .as_deref()
+        .and_then(|request| scenes.as_deref()?.get(&request.0))
+        .filter(|s| Some(s.world) == current.map(|w| w.world))
+        && let Err(error) = host.ensure_simulation(|| Simulation::world(scene))
     {
-        match Simulation::world(scene) {
-            Ok(sim) => host.simulation = Some(sim),
-            Err(error) => error!("mod physics world {}: {error:#}", scene.world),
-        }
+        error!("mod physics world {}: {error:#}", scene.world);
     }
 }
 
@@ -539,6 +601,12 @@ pub(crate) fn update(
     }
     for node in host.retired.drain(..) {
         commands.entity(node).try_remove::<PoseOverride>();
+    }
+    if host.claims.is_empty() {
+        if let Some(sim) = &mut host.simulation {
+            sim.accumulator = 0.0;
+        }
+        return;
     }
     let Physics {
         simulation, claims, ..

@@ -10,7 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-cyrus-mod-sdk = { path = "../sdk" }
+cyrus-mod-sdk = { path = "../../crates/cyrus-mod-sdk" }
 
 [dev-dependencies]
 redguard-preservation = "=0.21.0"

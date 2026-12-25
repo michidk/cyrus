@@ -4,7 +4,7 @@
 /// `player`, `damage`, `terrain`, `environment`, `actors` and `lifecycle` with `QueryFor::Ref`;
 /// wasvy rejects method calls through the other mutability. Method names are
 /// single words because wasvy looks host methods up by their WIT name verbatim.
-package cyrus:mods@0.1.0;
+package cyrus:mods@0.2.0;
 
 interface components {
   /// Native transactional saves to reserved autosave slot one. Manual slots are untouched.
@@ -114,6 +114,8 @@ interface components {
   /// wasvy:type-path=cyrus_mods::api::Damage
   resource damage {
     constructor(component: component);
+    /// The observed actor's lifecycle token, empty if that generation has departed.
+    id: func(index: u32) -> list<u64>;
     count: func() -> u32;
     actor: func(index: u32) -> string;
     loss: func(index: u32) -> u32;
@@ -148,7 +150,7 @@ interface components {
     seconds: func() -> f32;
     /// Changes whenever a world is loaded or reloaded; 0 while none is. A mod that keeps state
     /// per world compares it with the value it saw last and starts afresh when it differs.
-    generation: func() -> u32;
+    generation: func() -> u64;
     /// The loaded world's WORLD.INI index, or empty while none is loaded.
     index: func() -> list<u32>;
     /// "modern" while the Lighting area is Modern, else "faithful".
@@ -164,6 +166,11 @@ interface components {
   /// wasvy:type-path=cyrus_mods::api::Actors
   resource actors {
     constructor(component: component);
+    /// Aligned pages of at most 128 observations. IDs are lifecycle actor tokens.
+    ids: func(offset: u32, limit: u32) -> list<u64>;
+    names: func(offset: u32, limit: u32) -> list<string>;
+    /// Seven floats per actor: position present, xyz map units, health byte, hidden, player.
+    page: func(offset: u32, limit: u32) -> list<f32>;
     count: func() -> u32;
     /// The actor's script name.
     name: func(index: u32) -> string;
@@ -182,7 +189,8 @@ interface components {
     /// Current view pose: x, y, z, then rotation quaternion x, y, z, w.
     pose: func() -> list<f32>;
     /// Drive the camera this frame with a pose in the same layout as `pose`.
-    drive: func(pose: list<f32>);
+    /// Rejects nonfinite values and zero quaternions without replacing a valid request.
+    drive: func(pose: list<f32>) -> bool;
     /// This frame the mouse and right stick turn the follow camera around the player as the
     /// Modern camera does, with the cursor captured, whatever moves the player. Call it every
     /// frame you want it.
@@ -308,17 +316,15 @@ interface components {
     choice: func(id: string, key: string) -> string;
   }
 
-  /// Values a mod keeps between frames. wasvy starts a fresh instance of the mod for every
-  /// system call, so a mod's own variables do not survive to the next frame; keep state here.
-  /// Keys are shared by all mods, so prefix them with the mod's folder name. The values last
-  /// for the session and are not saved.
-  /// wasvy:type-path=cyrus_mods::api::Memory
+  /// Versioned session state, not included in game saves. Scope 0=session, 1=world,
+  /// 2=loaded instance. World scope also expires on mod reload/reactivation.
+  /// wasvy:type-path=cyrus_mods::state::Memory
   resource memory {
     constructor(component: component);
-    /// The values saved under `key`, or empty when nothing is.
-    load: func(key: string) -> list<f32>;
-    /// Keep `values` under `key`; empty values forget it.
-    save: func(key: string, values: list<f32>);
+    /// None is missing or expired; an empty list is a valid stored value.
+    read: func(owner: string, key: string, scope: u32, version: u32) -> option<list<f32>>;
+    /// Version must be positive. Nonfinite values are rejected. None removes a value.
+    write: func(owner: string, key: string, scope: u32, version: u32, values: option<list<f32>>) -> bool;
   }
 
   /// Parameter blocks for the game's shaders, in named slots. A mod replaces a shader library
@@ -341,6 +347,12 @@ interface components {
   /// wasvy:type-path=cyrus_mods::scenery::Scenery
   resource scenery {
     constructor(component: component);
+    /// Bounded pages of up to 256 placed pieces.
+    names: func(offset: u32, limit: u32) -> list<string>;
+    /// Four floats per piece: present, xyz scene base; indices start at offset.
+    bases: func(offset: u32, limit: u32) -> list<f32>;
+    /// Up to 256 index/quaternion pairs, rejected atomically if malformed.
+    tilts: func(indices: list<u32>, rotations: list<f32>) -> bool;
     revision: func() -> u64;
     count: func() -> u32;
     /// The installed model name, upper case, such as "PALMTR01"; empty for an unknown index.

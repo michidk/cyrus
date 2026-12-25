@@ -185,6 +185,11 @@ impl Pose {
         let &[x, y, z, qx, qy, qz, qw] = values else {
             return None;
         };
+        if values.iter().any(|value| !value.is_finite())
+            || [qx, qy, qz, qw].iter().all(|value| *value == 0.0)
+        {
+            return None;
+        }
         Some(Pose {
             position: Vec3::new(x, y, z),
             rotation: Quat {
@@ -263,5 +268,23 @@ mod tests {
     fn zero_has_no_direction() {
         assert!(Vec3::ZERO.normalized().is_none());
         assert!((Vec3::new(3.0, 0.0, 4.0).normalized().unwrap().length() - 1.0).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod pose_validation_tests {
+    use super::*;
+    #[test]
+    fn invalid_camera_values_are_rejected_before_crossing_the_guest_boundary() {
+        assert!(Pose::from_list(&[0.; 7]).is_none());
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for i in 0..7 {
+                let mut values = [0., 0., 0., 0., 0., 0., 1.];
+                values[i] = invalid;
+                assert!(Pose::from_list(&values).is_none());
+            }
+        }
+        assert!(Pose::from_list(&[0., 0., 0., f32::MAX, 0., 0., 0.]).is_some());
+        assert!(Pose::from_list(&[0., 0., 0., f32::from_bits(1), 0., 0., 0.]).is_some());
     }
 }

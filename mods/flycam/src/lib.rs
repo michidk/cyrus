@@ -3,12 +3,12 @@
 //! and triggers near that spot run as if the player had walked there. With "Move the player with
 //! the camera" on, the player follows the camera's map position every frame, so the view window,
 //! triggers and scripts follow the flight.
-use cyrus_mod_sdk::{Cx, Input, Key, Mod, Persist, Pose, Quat, Vec3};
+use cyrus_mod_sdk::{Cx, Input, Key, Mod, Persist, Pose, Quat, StateKey, Vec3};
 
 /// Radians per pixel of mouse motion.
 const SENSITIVITY: f32 = 0.0025;
 /// Where the flight is kept between frames.
-const FLIGHT: &str = "flight";
+const FLIGHT: StateKey<Fly> = StateKey::world("flight", 1);
 
 /// A flight in progress: where the camera is and which way it looks, in radians.
 struct Fly {
@@ -99,12 +99,7 @@ impl Mod for Flycam {
     const ID: &'static str = "flycam";
 
     fn frame(cx: &Cx) {
-        // A new world starts with the camera back on the player.
-        let mut fly: Option<Fly> = if cx.world_changed {
-            None
-        } else {
-            cx.memory.load(FLIGHT)
-        };
+        let mut fly = cx.memory.load(FLIGHT);
         if cx.input.tapped(Key::INSERT) {
             fly = match fly {
                 Some(fly) => {
@@ -121,7 +116,10 @@ impl Mod for Flycam {
         if let Some(fly) = fly.as_mut() {
             // Scene units per second; the manifest's `speed` setting.
             fly.steer(&cx.input, cx.settings.number("speed"));
-            cx.camera.drive(fly.pose());
+            if cx.camera.drive(fly.pose()).is_err() {
+                cx.memory.save::<Fly>(FLIGHT, None);
+                return;
+            }
             if cx.settings.flag("follow")
                 && let Some(player) = cx.player.position()
             {

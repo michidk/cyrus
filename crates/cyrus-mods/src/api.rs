@@ -31,6 +31,9 @@ pub struct Damage {
 
 #[derive(Reflect)]
 struct DamageHit {
+    id: Vec<u64>,
+    actor_index: usize,
+    actor_generation: u64,
     actor: String,
     loss: u32,
     position: Vec<f32>,
@@ -39,6 +42,12 @@ struct DamageHit {
 
 #[wasvy::methods]
 impl Damage {
+    pub fn id(&self, index: u32) -> Vec<u64> {
+        self.events
+            .get(index as usize)
+            .map(|e| e.id.clone())
+            .unwrap_or_default()
+    }
     pub fn count(&self) -> u32 {
         self.events.len() as u32
     }
@@ -71,7 +80,7 @@ impl Damage {
 #[reflect(Component)]
 pub struct Environment {
     seconds: f32,
-    generation: u32,
+    generation: u64,
     index: Vec<u32>,
     modern_lighting: bool,
     water: Vec<f32>,
@@ -82,7 +91,7 @@ impl Environment {
     pub fn seconds(&self) -> f32 {
         self.seconds
     }
-    pub fn generation(&self) -> u32 {
+    pub fn generation(&self) -> u64 {
         self.generation
     }
     pub fn index(&self) -> Vec<u32> {
@@ -105,6 +114,8 @@ impl Environment {
 #[derive(Component, Reflect, Default, WasvyComponent)]
 #[reflect(Component)]
 pub struct Actors {
+    ids: Vec<u64>,
+    players: Vec<bool>,
     names: Vec<String>,
     /// Position in map units, x, y, z; empty before the actor has one.
     positions: Vec<Vec<f32>>,
@@ -116,6 +127,54 @@ pub struct Actors {
 
 #[wasvy::methods]
 impl Actors {
+    /// Aligned pages of at most 128 entries: identity, names, and seven-value observations.
+    pub fn ids(&self, offset: u32, limit: u32) -> Vec<u64> {
+        if limit > 128 {
+            return vec![];
+        }
+        self.names
+            .iter()
+            .enumerate()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .map(|(i, _)| self.ids.get(i).copied().unwrap_or(0))
+            .collect()
+    }
+    pub fn names(&self, offset: u32, limit: u32) -> Vec<String> {
+        if limit > 128 {
+            return vec![];
+        }
+        self.names
+            .iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .cloned()
+            .collect()
+    }
+    pub fn page(&self, offset: u32, limit: u32) -> Vec<f32> {
+        if limit > 128 {
+            return vec![];
+        }
+        self.names
+            .iter()
+            .enumerate()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .flat_map(|(i, _)| {
+                let p = self.positions.get(i).filter(|p| p.len() == 3);
+                let xyz = p.map(|p| [p[0], p[1], p[2]]).unwrap_or_default();
+                [
+                    f32::from(p.is_some()),
+                    xyz[0],
+                    xyz[1],
+                    xyz[2],
+                    f32::from(self.health.get(i).copied().unwrap_or(0)),
+                    f32::from(self.hidden.get(i).copied().unwrap_or(false)),
+                    f32::from(self.players.get(i).copied().unwrap_or(false)),
+                ]
+            })
+            .collect()
+    }
     pub fn count(&self) -> u32 {
         self.names.len() as u32
     }
@@ -154,8 +213,12 @@ impl Camera {
     pub fn pose(&mut self) -> Vec<f32> {
         self.pose.clone()
     }
-    pub fn drive(&mut self, pose: Vec<f32>) {
+    pub fn drive(&mut self, pose: Vec<f32>) -> bool {
+        if camera_transform(&pose).is_none() {
+            return false;
+        }
         self.takeover = Some(pose);
+        true
     }
     pub fn orbit(&mut self) {
         self.orbit = true;
@@ -350,26 +413,7 @@ impl Settings {
     }
 }
 
-/// State mods keep between frames, since each system call runs in a fresh mod instance.
-#[derive(Component, Reflect, Default, WasvyComponent)]
-#[reflect(Component)]
-pub struct Memory {
-    values: HashMap<String, Vec<f32>>,
-}
-
-#[wasvy::methods]
-impl Memory {
-    pub fn load(&mut self, key: String) -> Vec<f32> {
-        self.values.get(&key).cloned().unwrap_or_default()
-    }
-    pub fn save(&mut self, key: String, values: Vec<f32>) {
-        if values.is_empty() {
-            self.values.remove(&key);
-        } else {
-            self.values.insert(key, values);
-        }
-    }
-}
+pub use crate::state::Memory;
 
 /// Effect slots mods filled this frame; the engine takes them every frame (see [`EffectSlots`]).
 #[derive(Component, Reflect, Default, WasvyComponent)]
@@ -539,15 +583,10 @@ pub(crate) fn exchange(
     // Effect slots last only for the frame after they were written.
     slots.0 = take_effect_slots(&mut effects);
 
-    out.takeover.0 = camera.takeover.take().and_then(|pose| match pose[..] {
-        [x, y, z, qx, qy, qz, qw] => Some(
-            Transform::from_xyz(x, y, z).with_rotation(Quat::from_xyzw(qx, qy, qz, qw).normalize()),
-        ),
-        _ => {
-            warn_once!("mod camera pose needs 7 values, got {}", pose.len());
-            None
-        }
-    });
+    out.takeover.0 = camera
+        .takeover
+        .take()
+        .and_then(|pose| camera_transform(&pose));
     out.movement.0 = steering.wish.take().map(|(x, y, jump, wasd)| {
         let direction = Vec2::new(x, y);
         Wish {
@@ -577,6 +616,9 @@ pub(crate) fn exchange(
         .unwrap_or_default()
         .into_iter()
         .map(|event| DamageHit {
+            id: vec![],
+            actor_index: event.actor.index,
+            actor_generation: event.actor.generation,
             actor: event.name,
             loss: u32::from(event.loss),
             position: event.position.map(Vec::from).unwrap_or_default(),
@@ -677,7 +719,7 @@ fn publish_environment(
     environment.index = current.map(|script| script.world).into_iter().collect();
     // A fresh script world is prepared per load, with its own generation; fold it into a counter
     // that only moves forward and is never zero while a world is loaded.
-    environment.generation = current.map_or(0, |script| script.generation() as u32);
+    environment.generation = current.map_or(0, |script| script.generation());
 }
 
 /// Refreshes the observer view of the world's actors: names only when the world changed, the rest
@@ -705,6 +747,35 @@ fn publish_actors(view: &mut Actors, actors: Option<&ScriptActors>) {
         );
         view.health.push(fact.health);
         view.hidden.push(fact.hidden);
+    }
+}
+
+/// Attach the lifecycle publication's opaque tokens to every observer of the same logical actor.
+pub(crate) fn publish_identities(
+    mut host: Query<(&crate::lifecycle::Lifecycle, &mut Actors, &mut Damage)>,
+) {
+    let Ok((lifecycle, mut actors, mut damage)) = host.single_mut() else {
+        return;
+    };
+    actors.ids = (0..actors.names.len())
+        .map(|index| {
+            lifecycle
+                .token_for(cyrus_script::script::ScriptActorId {
+                    generation: actors.generation,
+                    index,
+                })
+                .unwrap_or(0)
+        })
+        .collect();
+    actors.players = actors.ids.iter().map(|&id| lifecycle.player(id)).collect();
+    for event in &mut damage.events {
+        event.id = lifecycle
+            .token_for(cyrus_script::script::ScriptActorId {
+                generation: event.actor_generation,
+                index: event.actor_index,
+            })
+            .into_iter()
+            .collect();
     }
 }
 
@@ -871,6 +942,29 @@ fn publish_player(player: &mut Player, actors: Option<&ScriptActors>) {
     };
 }
 
+/// Validate before normalization; scaling first also handles finite extreme magnitudes.
+fn camera_transform(values: &[f32]) -> Option<Transform> {
+    let &[x, y, z, qx, qy, qz, qw] = values else {
+        return None;
+    };
+    if !values.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    Some(Transform::from_xyz(x, y, z).with_rotation(normalized_rotation([qx, qy, qz, qw])?))
+}
+
+pub(crate) fn normalized_rotation(values: [f32; 4]) -> Option<Quat> {
+    if !values.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let scale = values.into_iter().map(f32::abs).fold(0., f32::max);
+    if scale == 0. {
+        return None;
+    }
+    let [x, y, z, w] = values.map(|v| v / scale);
+    Some(Quat::from_xyzw(x, y, z, w).normalize())
+}
+
 /// The movement actions held under the installed key bindings, by the names `input.held` takes.
 fn held_actions(input: &PlayerInput) -> Vec<String> {
     [
@@ -927,6 +1021,7 @@ mod tests {
             health: vec![20],
             hidden: vec![true],
             generation: 1,
+            ..default()
         };
         assert_eq!(actors.count(), 1);
         assert_eq!(actors.name(0), "SERPENT");
@@ -1047,3 +1142,94 @@ mod grass_runtime_test;
 #[cfg(test)]
 #[path = "sway_runtime_test.rs"]
 mod sway_runtime_test;
+
+#[cfg(test)]
+mod camera_tests {
+    use super::*;
+    #[test]
+    fn invalid_poses_never_replace_a_valid_camera_request() {
+        let mut camera = Camera::default();
+        let valid = vec![1., 2., 3., 0., 0., 0., 2.];
+        assert!(camera.drive(valid.clone()));
+        for invalid in [
+            vec![0.; 7],
+            vec![0.; 6],
+            vec![f32::NAN; 7],
+            vec![f32::INFINITY; 7],
+        ] {
+            assert!(!camera.drive(invalid));
+            assert_eq!(camera.takeover, Some(valid.clone()));
+        }
+        for magnitude in [f32::MAX, f32::MIN_POSITIVE, f32::from_bits(1)] {
+            let pose = camera_transform(&[1., 2., 3., magnitude, magnitude, 0., 0.]).unwrap();
+            assert!(pose.rotation.is_finite());
+            assert!((pose.rotation.length_squared() - 1.).abs() < 1e-5);
+        }
+    }
+}
+
+#[cfg(test)]
+mod observation_tests {
+    use super::*;
+    #[test]
+    fn bounded_actor_pages_preserve_duplicate_names_and_lossless_ids() {
+        let actors = Actors {
+            names: vec!["CYRUS".into(), "CYRUS".into()],
+            ids: vec![u64::MAX - 1, u64::MAX],
+            players: vec![true, false],
+            positions: vec![vec![1., 2., 3.], vec![]],
+            health: vec![20, 10],
+            hidden: vec![false, true],
+            ..default()
+        };
+        assert_eq!(actors.ids(0, 128), vec![u64::MAX - 1, u64::MAX]);
+        assert_eq!(actors.names(1, 1), vec!["CYRUS"]);
+        assert_eq!(actors.page(0, 1), vec![1., 1., 2., 3., 20., 0., 1.]);
+        assert_eq!(actors.page(1, 1), vec![0., 0., 0., 0., 10., 1., 0.]);
+        assert!(actors.page(0, 129).is_empty());
+        assert!(actors.ids(u32::MAX, 128).is_empty());
+    }
+    #[test]
+    fn observers_and_damage_use_the_lifecycle_token_and_reject_departed_generations() {
+        let mut app = App::new();
+        let entity = app
+            .world_mut()
+            .spawn((
+                crate::lifecycle::Lifecycle::fixture_death(1),
+                Actors {
+                    names: vec!["CYRUS".into()],
+                    generation: 1,
+                    ..default()
+                },
+                Damage {
+                    events: vec![DamageHit {
+                        id: vec![],
+                        actor_index: 0,
+                        actor_generation: 1,
+                        actor: "CYRUS".into(),
+                        loss: 1,
+                        position: vec![],
+                        source: vec![],
+                    }],
+                },
+            ))
+            .id();
+        app.add_systems(Update, publish_identities);
+        app.update();
+        assert_eq!(
+            app.world().get::<Actors>(entity).unwrap().ids(0, 1),
+            vec![1]
+        );
+        assert_eq!(
+            app.world().get::<Damage>(entity).unwrap().events[0].id,
+            vec![1]
+        );
+        app.world_mut().get_mut::<Damage>(entity).unwrap().events[0].actor_generation = 2;
+        app.update();
+        assert!(
+            app.world().get::<Damage>(entity).unwrap().events[0]
+                .id
+                .is_empty()
+        );
+    }
+}

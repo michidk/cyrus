@@ -3,7 +3,17 @@ use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use cyrus_render::{WaterPlayback, fog::geometry::terrain_texture};
 use cyrus_script::script::ScriptActors;
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use wasvy::prelude::*;
+
+// Internal acceleration cells, in scene units; this never changes query ownership or order.
+const INDEX_CELL: f32 = 32.0;
+fn cell(value: f32) -> i32 {
+    (value / INDEX_CELL).floor() as i32
+}
 
 #[derive(Clone, Reflect)]
 enum SnapshotFailure {
@@ -26,6 +36,9 @@ pub struct Terrain {
     ready: bool,
     failure: Option<SnapshotFailure>,
     triangles: Vec<Vec<f32>>,
+    cells: BTreeMap<(i32, i32), Vec<usize>>,
+    #[reflect(ignore)]
+    requested: AtomicBool,
     tiles: Vec<Tile>,
     world: Option<(u32, u64)>,
     entities: Vec<Entity>,
@@ -34,6 +47,7 @@ pub struct Terrain {
 impl Terrain {
     /// 0 ready, 1 loading, 2 no world/terrain, 3 stale, 4 unsupported, 5 over budget.
     pub fn status(&self, revision: u64) -> u32 {
+        self.requested.store(true, Ordering::Relaxed);
         if self.world.is_none() || self.entities.is_empty() {
             2
         } else if let Some(failure) = &self.failure {
@@ -50,6 +64,7 @@ impl Terrain {
         }
     }
     pub fn revision(&self) -> Option<u64> {
+        self.requested.store(true, Ordering::Relaxed);
         self.ready.then_some(self.revision)
     }
     /// Bounds are [min x,min z,max x,max z]. Each record is texture, stable triangle
@@ -61,6 +76,7 @@ impl Terrain {
         offset: u32,
         limit: u32,
     ) -> Option<Vec<f32>> {
+        self.requested.store(true, Ordering::Relaxed);
         let [x, z, right, bottom]: [f32; 4] = bounds.try_into().ok()?;
         if !self.ready
             || revision != self.revision
@@ -75,21 +91,17 @@ impl Terrain {
             return None;
         }
         Some(
-            self.triangles
-                .iter()
-                .filter(|t| {
-                    let cx = (t[2] + t[7] + t[12]) / 3.0;
-                    let cz = (t[4] + t[9] + t[14]) / 3.0;
-                    cx >= x && cx < right && cz >= z && cz < bottom
-                })
+            self.matches([x, z, right, bottom])
+                .into_iter()
                 .skip(offset as usize)
                 .take(limit as usize)
-                .flatten()
-                .copied()
+                .flat_map(|i| self.triangles[i].iter().copied())
                 .collect(),
         )
     }
+
     pub fn dimensions(&self, revision: u64, texture: u32) -> Option<Vec<u32>> {
+        self.requested.store(true, Ordering::Relaxed);
         if !self.ready || revision != self.revision {
             return None;
         }
@@ -105,6 +117,7 @@ impl Terrain {
         width: u32,
         height: u32,
     ) -> Option<Vec<u8>> {
+        self.requested.store(true, Ordering::Relaxed);
         if !self.ready
             || revision != self.revision
             || width == 0
@@ -131,6 +144,38 @@ impl Terrain {
 }
 
 impl Terrain {
+    fn rebuild_index(&mut self) {
+        self.cells.clear();
+        for (i, t) in self.triangles.iter().enumerate() {
+            let x = (t[2] + t[7] + t[12]) / 3.0;
+            let z = (t[4] + t[9] + t[14]) / 3.0;
+            self.cells.entry((cell(x), cell(z))).or_default().push(i);
+        }
+    }
+    fn candidates(&self, [x, z, right, bottom]: [f32; 4]) -> Vec<usize> {
+        let mut candidates = Vec::new();
+        for cx in cell(x)..=cell(right) {
+            for cz in cell(z)..=cell(bottom) {
+                if let Some(indices) = self.cells.get(&(cx, cz)) {
+                    candidates.extend(indices);
+                }
+            }
+        }
+        candidates.sort_unstable();
+        candidates
+    }
+    fn matches(&self, bounds: [f32; 4]) -> Vec<usize> {
+        let [x, z, right, bottom] = bounds;
+        self.candidates(bounds)
+            .into_iter()
+            .filter(|&i| {
+                let t = &self.triangles[i];
+                let cx = (t[2] + t[7] + t[12]) / 3.0;
+                let cz = (t[4] + t[9] + t[14]) / 3.0;
+                cx >= x && cx < right && cz >= z && cz < bottom
+            })
+            .collect()
+    }
     fn read_tile(
         &mut self,
         world: &World,
@@ -254,8 +299,20 @@ pub(crate) fn publish(world: &mut World) {
     let Some(host) = query.iter(world).next() else {
         return;
     };
+    let requested = host.requested.swap(false, Ordering::Relaxed);
+    // A prepared revision remains valid until its source bindings or world change.
     if host.world == identity && host.entities == entities && (host.ready || host.failure.is_some())
     {
+        return;
+    }
+    if !requested {
+        if let Some(mut host) = query.iter_mut(world).next() {
+            *host = Terrain {
+                world: identity,
+                revision: host.revision,
+                ..default()
+            };
+        }
         return;
     }
     let revision = host.revision.wrapping_add(1);
@@ -275,6 +332,7 @@ pub(crate) fn publish(world: &mut World) {
             );
         }
         if complete {
+            snapshot.rebuild_index();
             info!(
                 "mods terrain: world {:?}, revision {}, {} triangles, {} textures",
                 snapshot.world,
@@ -292,7 +350,7 @@ pub(crate) fn publish(world: &mut World) {
 #[cfg(test)]
 impl Terrain {
     pub(crate) fn fixture() -> Self {
-        Terrain {
+        let mut terrain = Terrain {
             revision: 1,
             ready: true,
             triangles: vec![vec![
@@ -304,7 +362,9 @@ impl Terrain {
                 pixels: [40, 120, 50, 255].repeat(4),
             }],
             ..default()
-        }
+        };
+        terrain.rebuild_index();
+        terrain
     }
 }
 
@@ -316,7 +376,7 @@ mod tests {
         let triangle = vec![
             0., 7., 24., 0., 0., 1., 0., 24., 0., 3., 0., 0., 27., 0., 0., 1., 1.,
         ];
-        let host = Terrain {
+        let mut host = Terrain {
             revision: 3,
             ready: true,
             triangles: vec![triangle.clone()],
@@ -327,6 +387,7 @@ mod tests {
             }],
             ..default()
         };
+        host.rebuild_index();
         assert_eq!(
             host.triangles(3, vec![24., 0., 48., 24.], 0, 512),
             Some(triangle)
@@ -343,5 +404,76 @@ mod tests {
         assert_eq!(host.pixels(3, 0, 1, 0, 1, 1), Some(vec![4, 5, 6, 255]));
         assert_eq!(host.pixels(3, 0, 2, 0, 1, 1), None);
         assert_eq!(host.pixels(3, 0, u32::MAX, 0, 1, 1), None);
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+    #[test]
+    fn indexed_pages_match_linear_order_without_visiting_the_whole_snapshot() {
+        let mut terrain = Terrain::fixture();
+        let source = terrain.triangles[0].clone();
+        terrain.triangles = (0..4096)
+            .map(|i| {
+                let mut t = source.clone();
+                t[1] = i as f32;
+                for j in [2, 7, 12] {
+                    t[j] += i as f32 * INDEX_CELL;
+                }
+                t
+            })
+            .collect();
+        terrain.rebuild_index();
+        for bounds in [[0., 0., 64., 4.], [-1., -1., 1., 1.], [64., 0., 128., 4.]] {
+            let [x, z, r, b] = bounds;
+            let expected: Vec<_> = terrain
+                .triangles
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| {
+                    let cx = (t[2] + t[7] + t[12]) / 3.;
+                    let cz = (t[4] + t[9] + t[14]) / 3.;
+                    cx >= x && cx < r && cz >= z && cz < b
+                })
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(terrain.matches(bounds), expected);
+            assert!(terrain.candidates(bounds).len() <= 3);
+        }
+        assert_eq!(
+            terrain.triangles(1, vec![0., 0., 64., 4.], 1, 1).unwrap()[1],
+            1.
+        );
+    }
+}
+
+#[cfg(test)]
+mod lifetime_tests {
+    use super::*;
+    #[test]
+    fn cached_revision_stays_readable_without_polling_the_revision_getter() {
+        let mut app = App::new();
+        let entity = app.world_mut().spawn(Terrain::fixture()).id();
+        app.add_systems(Update, publish);
+        app.update();
+        let terrain = app.world().get::<Terrain>(entity).unwrap();
+        assert_eq!(
+            terrain
+                .triangles(1, vec![0., 0., 4., 4.], 0, 512)
+                .unwrap()
+                .len(),
+            17
+        );
+        assert!(terrain.requested.load(Ordering::Relaxed));
+        app.update();
+        app.update();
+        assert!(
+            app.world()
+                .get::<Terrain>(entity)
+                .unwrap()
+                .triangles(1, vec![0., 0., 4., 4.], 0, 512)
+                .is_some()
+        );
     }
 }

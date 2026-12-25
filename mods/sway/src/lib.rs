@@ -1,7 +1,7 @@
 //! Palm trees and plants sway in the wind: placed static models whose installed name contains
 //! `PALM`, `TREE` or `PLANT` (such as `PALMTR01`, `PLANT002`, `NCTREE02`) tilt about their base.
 //! The original draws them still; collision keeps the installed placement.
-use cyrus_mod_sdk::{Cx, Mod, Persist, Quat, Vec3};
+use cyrus_mod_sdk::{Cx, Mod, Persist, Quat, StateKey, Vec3};
 
 /// Peak tilt of a tree and of a smaller plant, in radians.
 const TREE_SWAY: f32 = 0.02;
@@ -38,19 +38,20 @@ fn tilt(amplitude: f32, base: Vec3, seconds: f32) -> f32 {
 /// The plants of one scenery revision: index and peak tilt, so names are read once per world.
 #[derive(Default)]
 struct Plants {
-    revision: f32,
+    revision: u64,
     plants: Vec<(u32, f32)>,
 }
 impl Persist for Plants {
     fn pack(&self) -> Vec<f32> {
-        let mut values = vec![self.revision];
+        let mut values = self.revision.pack();
         for &(index, amplitude) in &self.plants {
             values.extend([index as f32, amplitude]);
         }
         values
     }
     fn unpack(values: &[f32]) -> Option<Self> {
-        let (&revision, rest) = values.split_first()?;
+        let (revision, rest) = values.split_at_checked(4)?;
+        let revision = u64::unpack(revision)?;
         rest.len().is_multiple_of(2).then(|| Plants {
             revision,
             plants: rest
@@ -63,21 +64,25 @@ impl Persist for Plants {
     }
 }
 
+const PLANTS: StateKey<Plants> = StateKey::world("plants", 2);
+
 struct Sway;
 impl Mod for Sway {
     const ID: &'static str = "sway";
     fn frame(cx: &Cx) {
-        let revision = cx.scenery.revision() as f32;
-        let plants = match cx.memory.load::<Plants>("plants") {
+        let revision = cx.scenery.revision();
+        let plants = match cx.memory.load(PLANTS) {
             Some(plants) if plants.revision == revision => plants,
             _ => {
                 let plants = Plants {
                     revision,
-                    plants: (0..cx.scenery.count())
-                        .filter_map(|i| amplitude(&cx.scenery.model(i)).map(|a| (i, a)))
+                    plants: cx
+                        .scenery
+                        .models()
+                        .filter_map(|(i, model)| amplitude(&model).map(|a| (i, a)))
                         .collect(),
                 };
-                cx.memory.save("plants", Some(&plants));
+                cx.memory.save(PLANTS, Some(&plants));
                 plants
             }
         };
@@ -86,16 +91,22 @@ impl Mod for Sway {
             return;
         };
         let seconds = cx.environment.seconds();
-        for &(index, peak) in &plants.plants {
-            let Some(base) = cx.scenery.base(index) else {
-                continue;
-            };
-            if (base - eye).length() > SWAY_RANGE {
-                continue;
-            }
-            let angle = tilt(peak * strength, base, seconds);
-            cx.scenery.tilt(index, Quat::from_axis_angle(AXIS, angle));
-        }
+        let peaks: std::collections::BTreeMap<_, _> = plants.plants.iter().copied().collect();
+        let tilts: Vec<_> = cx
+            .scenery
+            .bases()
+            .filter_map(|(index, base)| {
+                let peak = *peaks.get(&index)?;
+                if (base - eye).length() > SWAY_RANGE {
+                    return None;
+                }
+                Some((
+                    index,
+                    Quat::from_axis_angle(AXIS, tilt(peak * strength, base, seconds)),
+                ))
+            })
+            .collect();
+        cx.scenery.tilts(&tilts);
     }
 }
 cyrus_mod_sdk::export_mod!(Sway);
@@ -120,10 +131,10 @@ mod tests {
             );
         }
         let plants = Plants {
-            revision: 4.0,
+            revision: 4,
             plants: vec![(2, TREE_SWAY), (9, PLANT_SWAY)],
         };
         let back = Plants::unpack(&plants.pack()).unwrap();
-        assert_eq!((back.revision, back.plants), (4.0, plants.plants));
+        assert_eq!((back.revision, back.plants), (4, plants.plants));
     }
 }

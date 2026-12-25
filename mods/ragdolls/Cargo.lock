@@ -338,11 +338,20 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "cyrus-mod-sdk"
-version = "0.1.0"
+version = "1.14.1"
 dependencies = [
+ "cyrus-soup",
  "serde_json",
  "wasvy_macros",
  "wit-bindgen",
+]
+
+[[package]]
+name = "cyrus-soup"
+version = "1.14.1"
+dependencies = [
+ "anyhow",
+ "serde",
 ]
 
 [[package]]

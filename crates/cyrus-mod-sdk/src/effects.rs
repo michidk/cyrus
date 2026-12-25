@@ -4,6 +4,8 @@ use crate::{Vec3, raw};
 /// An actual health reduction from a health service, rather than an attempted hit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DamageEvent {
+    /// Shared lifecycle identity, absent once the observed generation has departed.
+    pub id: Option<crate::ActorId>,
     /// Script actor name, for display/filtering. Names need not uniquely identify instances.
     pub actor: String,
     pub loss: u8,
@@ -21,6 +23,7 @@ impl Damage {
     pub fn events(&self) -> Vec<DamageEvent> {
         (0..self.0.count())
             .map(|index| DamageEvent {
+                id: self.0.id(index).first().copied().map(crate::ActorId),
                 actor: self.0.actor(index),
                 loss: self.0.loss(index) as u8,
                 source: match self.0.source(index).as_slice() {

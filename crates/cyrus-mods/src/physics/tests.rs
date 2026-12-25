@@ -251,3 +251,58 @@ fn disable_reload_rebinding_and_revival_revision_retire_solver_and_render_owners
         assert!(sim.joints.is_empty());
     }
 }
+
+#[test]
+fn solver_creation_requires_a_valid_current_owners_claim() {
+    let mut host = fixture();
+    host.simulation = None;
+    let mut builds = 0;
+    assert_eq!(host.model(1), "TEST");
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(builds, 0, "source reads do not need a solver");
+    assert_eq!(host.claim("test".into(), 1, "{}".into()), 1);
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(builds, 0, "invalid requests allocate nothing");
+    assert_eq!(host.claim("test".into(), 1, assembly(1, false)), 2);
+    host.owners.get_mut("test").unwrap().revision += 1;
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(builds, 0, "expired owners cannot initialize a world");
+    assert_eq!(host.claim("test".into(), 1, assembly(1, false)), 2);
+    let model = host.models.remove(&1).unwrap();
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(
+        builds, 0,
+        "departed or revived actors cannot initialize a world"
+    );
+    host.models.insert(1, model);
+    assert_eq!(host.claim("test".into(), 1, assembly(1, false)), 2);
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(builds, 1);
+    assert_eq!(host.claim("test".into(), 1, assembly(1, false)), 0);
+    host.ensure_simulation(|| {
+        builds += 1;
+        Ok(Simulation::default())
+    })
+    .unwrap();
+    assert_eq!(builds, 1, "the world is reused");
+}

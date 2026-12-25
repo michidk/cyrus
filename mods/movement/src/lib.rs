@@ -7,23 +7,47 @@
 //! the `run_by_default` setting).
 mod steering;
 
-use cyrus_mod_sdk::{Action, Claim, Cx, Key, Mod};
+use cyrus_mod_sdk::{Action, AnimationGroup, Claim, Cx, Key, Mod, StateKey};
 use steering::SteeringState;
 
 /// Where the steering state is kept between frames.
-const STEERING: &str = "steering";
+const STEERING: StateKey<SteeringState> = StateKey::world("steering", 1);
 
 /// Animation groups (`SOUP386.DEF` numbers) of ground movement that may be cut short: turning,
 /// running, walking and sidestepping with and without the torch, and the fight stance's run,
 /// forward, back and circling.
-const TURNING: [u32; 4] = [14, 15, 16, 17];
-const MOVING: [u32; 16] = [
-    18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 30, 31, 92, 93, 94, 95,
+const TURNING: [AnimationGroup; 4] = [
+    AnimationGroup::TURN_LEFT,
+    AnimationGroup::TURN_RIGHT,
+    AnimationGroup::TURN_LEFT_TORCH,
+    AnimationGroup::TURN_RIGHT_TORCH,
+];
+const MOVING: [AnimationGroup; 16] = [
+    AnimationGroup::RUN,
+    AnimationGroup::RUN_BACKWARD,
+    AnimationGroup::WALK,
+    AnimationGroup::WALK_FORWARD_TORCH,
+    AnimationGroup::WALK_BACKWARD,
+    AnimationGroup::WALK_BACKWARD_TORCH,
+    AnimationGroup::STEP_LEFT,
+    AnimationGroup::STEP_LEFT_TORCH,
+    AnimationGroup::STEP_RIGHT,
+    AnimationGroup::STEP_RIGHT_TORCH,
+    AnimationGroup::RUN_TORCH,
+    AnimationGroup::FIGHT_RUN,
+    AnimationGroup::FIGHT_FORW,
+    AnimationGroup::FIGHT_BACK,
+    AnimationGroup::FIGHT_CIRCLE_LEFT,
+    AnimationGroup::FIGHT_CIRCLE_RIGHT,
 ];
 
-/// Jump take-offs, jumps and landings, sheathed and in the fight stance, and how much faster
-/// they play.
-const JUMPING: [std::ops::RangeInclusive<u32>; 4] = [32..=50, 65..=72, 111..=112, 114..=114];
+/// The selected jump and landing animations run faster as a mod preference.
+const JUMPING: [std::ops::RangeInclusive<AnimationGroup>; 4] = [
+    AnimationGroup::JUMP_START..=AnimationGroup::JUMP_BACKWARD_TORCH,
+    AnimationGroup::LAND..=AnimationGroup::LAND_BACKWARD_TORCH,
+    AnimationGroup::FIGHT_JUMP_START..=AnimationGroup::FIGHT_JUMP,
+    AnimationGroup::FIGHT_LAND..=AnimationGroup::FIGHT_LAND,
+];
 const JUMP_TEMPO: f32 = 1.75;
 
 struct Steering;
@@ -33,9 +57,6 @@ impl Mod for Steering {
 
     fn frame(cx: &Cx) {
         cx.camera.orbit();
-        if cx.world_changed {
-            cx.memory.save::<SteeringState>(STEERING, None);
-        }
         // No player yet (menus, loading): leave everything to the game.
         if cx.player.position().is_none() {
             cx.memory.save::<SteeringState>(STEERING, None);

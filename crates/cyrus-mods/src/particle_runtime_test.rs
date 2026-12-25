@@ -23,6 +23,9 @@ fn setup(
     settings.numbers.insert("blood/amount".into(), 1.0);
     settings.numbers.insert("blood/lifetime".into(), 0.7);
     damage.events.push(DamageHit {
+        id: vec![],
+        actor_index: 0,
+        actor_generation: 0,
         actor: "TEST".into(),
         loss: 10,
         position: vec![0.0, 0.0, 65_535.996],
