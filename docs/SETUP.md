@@ -641,7 +641,9 @@ The repository-owned `build-release.yml` is a reusable workflow accepting the
 tag. It owns the game-specific verification, platform builds, packaging and
 smoke tests, and uploads `release-*` artifacts for the managed workflow to
 publish. It does not create tags or releases. Native packaging remains covered
-by CI under macOS system Bash; release builds install current Bash on macOS.
+by CI under macOS system Bash on the Intel runner also used for releases.
+This shell-only check avoids the ARM runner pool, where capacity shortages can
+prevent a job from starting. Release builds install current Bash on macOS.
 
 Run the Orcastrate-managed `Bump Version & Tag` on `main` with `auto`, `patch`,
 `minor`, or `major`. It updates the shared workspace version and lockfile,

@@ -5,6 +5,12 @@
   ],
   "packageRules": [
     {
+      "description": "Generated host bindings must use the Wasmtime major required by wasvy; upgrade them together.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["wasmtime"],
+      "allowedVersions": "<51"
+    },
+    {
       "description": "AdapterInfo and DeviceType must match Bevy 0.20; upgrade GPU types only with the engine.",
       "matchManagers": ["cargo"],
       "matchPackageNames": ["wgpu-types"],

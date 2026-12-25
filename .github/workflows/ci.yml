@@ -57,7 +57,9 @@ jobs:
   packaging-macos:
     needs: source
     name: Package with macOS Bash
-    runs-on: macos-26
+    # This shell-only contract needs no ARM hardware; use the release Intel
+    # baseline to avoid macOS ARM hosted-runner capacity failures.
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

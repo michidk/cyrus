@@ -48,6 +48,9 @@ again on subsequent frames.
   scoped to the mod instance, loaded revision and world generation; disable,
   reload or world replacement releases it. Mod-owned physics never writes gameplay
   state or collision.
+- The direct Wasmtime dependency must use the same major version as wasvy,
+  because generated host bindings use types from both dependencies. Update
+  its Renovate constraint together with wasvy.
 - wasvy is pre-1.0: `wit/deps/wasvy-ecs.wit`, `mods/sdk` and the bundled mods
   must stay on the version pinned in `Cargo.toml`.
 - Security: wasvy grants mods whole-world access, inherited stdio and network.
