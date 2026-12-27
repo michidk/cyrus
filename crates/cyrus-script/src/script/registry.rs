@@ -27,6 +27,7 @@ mod attack;
 mod attack_input;
 mod camera;
 mod camera_drive;
+mod combat_tables;
 mod native;
 mod property;
 mod script_control;
@@ -830,19 +831,11 @@ pub struct ScriptWorld {
     damage: damage::DamageLog,
     defence_pacing: std::collections::BTreeMap<usize, defence::DefencePacingObservation>,
     lifecycle: lifecycle::LifecycleLog,
-    weapons: BTreeMap<u16, cyrus_assets::script::weapon::Weapon>,
-    torches: BTreeMap<u16, cyrus_assets::script::weapon::Torch>,
-    combat_attacks: Vec<cyrus_assets::script::combat::Attack>,
-    combat_defenses: Vec<cyrus_assets::script::combat::Defense>,
-    in_combat_threshold: Option<i32>,
-    lineup_distance: Option<i32>,
-    view_distance: Option<i32>,
+    combat: combat_tables::CombatTables,
     /// Letters whose key state word `PressKey` cleared and that have not been released since.
     /// Input state, not saved gameplay state.
     consumed_letters: u32,
     texture_frames: flat::TextureFrames,
-    non_engaged_spacing: Option<i32>,
-    combat_clank_effects: [Option<i32>; 2],
     node_timer: Option<i32>,
     references: Vec<Property>,
     names: BTreeMap<i16, usize>,
@@ -1065,7 +1058,8 @@ impl ScriptWorld {
             .with_context(|| format!("{}: slot outside authored list", context()))?;
         index
             .map(|index| {
-                self.combat_attacks
+                self.combat
+                    .attacks
                     .get(usize::from(index))
                     .with_context(|| {
                         format!("{}: attack{index:02} definition unavailable", context())
@@ -2478,7 +2472,7 @@ impl ScriptWorld {
                     &actor.attributes,
                     control.combat.as_ref(),
                     &mut self.next_combat_index,
-                    &self.combat_attacks,
+                    &self.combat.attacks,
                     contact_profile,
                 )
                 .with_context(|| {
@@ -2690,7 +2684,7 @@ impl ScriptWorld {
             &actor.attributes,
             control.combat.as_ref(),
             &mut self.next_combat_index,
-            &self.combat_attacks,
+            &self.combat.attacks,
             contact_profile,
         )
         .with_context(|| {
@@ -3863,6 +3857,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         };
         let threshold = self
             .registry
+            .combat
             .in_combat_threshold
             .context("isFighting: installed combat threshold unavailable")?;
         Ok(cyrus_collision::distance::rounded_distance([x, 0, z])? < threshold)
@@ -5713,17 +5708,12 @@ mod fighting_tests {
             damage: Default::default(),
             defence_pacing: Default::default(),
             lifecycle: Default::default(),
-            weapons: BTreeMap::new(),
-            torches: Default::default(),
-            combat_attacks: Vec::new(),
-            combat_defenses: Vec::new(),
-            in_combat_threshold: Some(threshold),
-            lineup_distance: None,
-            view_distance: None,
+            combat: combat_tables::CombatTables {
+                in_combat_threshold: Some(threshold),
+                ..Default::default()
+            },
             consumed_letters: 0,
             texture_frames: Default::default(),
-            non_engaged_spacing: None,
-            combat_clank_effects: [None; 2],
             node_timer: None,
             references: definition.references,
             names: BTreeMap::new(),

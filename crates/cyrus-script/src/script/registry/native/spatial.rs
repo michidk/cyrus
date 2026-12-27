@@ -523,6 +523,7 @@ impl GameHost<'_, '_, '_, '_> {
             anyhow::ensure!(arguments.is_empty(), "IsWithinView requires no arguments");
             let threshold = self
                 .registry
+                .combat
                 .view_distance
                 .context("IsWithinView: installed view distance unavailable")?;
             let id = self.registry.id(self.index)?;

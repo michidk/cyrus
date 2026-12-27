@@ -535,7 +535,7 @@ impl ScriptWorld {
                     .is_some_and(|control| {
                         control
                             .held_item
-                            .is_some_and(|item| self.torches.contains_key(&u16::from(item)))
+                            .is_some_and(|item| self.combat.torches.contains_key(&u16::from(item)))
                     })
                 {
                     let selected_player = self
@@ -1325,6 +1325,7 @@ impl ScriptWorld {
         }
         let item = u16::from(actor.attributes[Attribute::Weapon]);
         let definition = self
+            .combat
             .weapons
             .get(&item)
             .with_context(|| format!("item {item}: prepared weapon geometry unavailable"))?;
@@ -1411,7 +1412,7 @@ impl ScriptWorld {
         let Some(item) = control.held_item else {
             return Ok(());
         };
-        let Some(definition) = self.torches.get(&u16::from(item)) else {
+        let Some(definition) = self.combat.torches.get(&u16::from(item)) else {
             return Ok(());
         };
         if matches!(

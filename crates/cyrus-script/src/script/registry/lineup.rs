@@ -601,6 +601,7 @@ impl LineupHost for PlayerLineup<'_, '_, '_, '_, '_> {
     fn lineup_distance(&mut self) -> Result<i32> {
         self.host
             .registry
+            .combat
             .lineup_distance
             .context("installed lineup distance unavailable; re-export the script cache")
     }

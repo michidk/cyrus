@@ -106,7 +106,7 @@ impl ScriptWorld {
                 .playback
                 .set_reverse(true)?;
             let variant = (self.globals.world_loop_frame & 1) as usize;
-            let effect = self.combat_clank_effects[variant]
+            let effect = self.combat.clank_effects[variant]
                 .with_context(|| format!("sword_clank_{} unavailable", variant + 1))?;
             let rate_offset_hz = random.rnd(128)?.wrapping_mul(16).wrapping_sub(1024);
             let position = self.sight_position(defender_index)?;

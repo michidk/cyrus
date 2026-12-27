@@ -420,6 +420,7 @@ impl ScriptWorld {
             let a = self.ordinary_neighbor_separation(id, target, pair.primary)?;
             let b = self.ordinary_neighbor_separation(id, target, pair.secondary)?;
             let threshold = self
+                .combat
                 .non_engaged_spacing
                 .context("installed non_engaged_spacing unavailable")?;
             let separation = if a.wrapping_abs() < threshold {

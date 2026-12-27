@@ -38,7 +38,7 @@ impl ScriptWorld {
                 &actor.attributes,
                 None,
                 &mut next_index,
-                &self.combat_attacks,
+                &self.combat.attacks,
                 contact,
             )?;
             replacements.push((index, combat));

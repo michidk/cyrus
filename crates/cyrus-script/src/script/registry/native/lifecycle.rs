@@ -39,7 +39,7 @@ impl GameHost<'_, '_, '_, '_> {
                             &actor.attributes,
                             control.combat.as_ref(),
                             &mut self.registry.next_combat_index,
-                            &self.registry.combat_attacks,
+                            &self.registry.combat.attacks,
                             profile,
                         )
                         .context("Resurrect: combat reinitialization")?;

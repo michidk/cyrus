@@ -176,7 +176,8 @@ impl ScriptWorld {
                 .flatten()
                 .with_context(|| format!("counter defense slot {slot}: unpopulated"))?;
             let defense = self
-                .combat_defenses
+                .combat
+                .defenses
                 .get(usize::from(record))
                 .with_context(|| {
                     format!("counter defense slot {slot} record {record}: unavailable")

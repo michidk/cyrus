@@ -726,7 +726,7 @@ impl ScriptWorld {
             if contacts.is_empty() {
                 continue;
             }
-            let effect = self.combat_clank_effects[0].context("sword_clank_1 unavailable")?;
+            let effect = self.combat.clank_effects[0].context("sword_clank_1 unavailable")?;
             for _ in 0..if candidate.candidate_type == 1 { 2 } else { 1 } {
                 let rate_offset_hz = random.rnd(128)?.wrapping_mul(16).wrapping_sub(1024);
                 let position = self.sight_position(id.index)?;
@@ -1232,7 +1232,8 @@ impl ScriptWorld {
                 .flatten()
                 .with_context(|| format!("defense slot {slot}: unpopulated"))?;
             let group = self
-                .combat_defenses
+                .combat
+                .defenses
                 .get(usize::from(record))
                 .with_context(|| format!("defense slot {slot} record {record}: unavailable"))?
                 .animation_group;
