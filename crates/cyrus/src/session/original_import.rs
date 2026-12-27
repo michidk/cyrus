@@ -1,5 +1,6 @@
 //! Native installed sources for complete original-session admission, prepared off-live.
 use super::*;
+use bevy::log;
 use cyrus_assets::{animation::Animations, environment::Environment, script::Scripts};
 use cyrus_game::preferences::Preferences;
 use cyrus_script::{
@@ -20,6 +21,8 @@ struct InstalledWorld {
     models: Vec<SaveModelAllocation>,
     walks: Vec<u32>,
     ropes: Vec<u32>,
+    with_effects_identity: std::cell::OnceCell<String>,
+    without_effects_identity: std::cell::OnceCell<String>,
 }
 
 pub(super) fn prepare(
@@ -30,18 +33,32 @@ pub(super) fn prepare(
     generation: u64,
     bios_tick: u32,
 ) -> Result<PreparedLoad> {
+    let started = std::time::Instant::now();
     let saved_ids = std::iter::once(&slot.game)
         .chain(slot.maps.values())
         .map(|game| game.metadata.world_id)
         .collect::<BTreeSet<_>>();
     let prior_ids = snapshot.world_ids().collect::<BTreeSet<_>>();
+    let names = session_world_names(
+        snapshot.current_world(),
+        snapshot.current_scene_name(),
+        prior_ids.union(&saved_ids).copied(),
+    );
     let worlds = prior_ids
         .union(&saved_ids)
-        .map(|&id| Ok((id, InstalledWorld::load(id, install)?)))
+        .map(|&id| Ok((id, InstalledWorld::load(id, &names[&id], install)?)))
         .collect::<Result<BTreeMap<_, _>>>()?;
+    log::debug!(
+        "original import: decoded sources in {:?}",
+        started.elapsed()
+    );
     let prior_effects = snapshot.environmental_effect_worlds().collect();
-    let prior = sources(&worlds, &prior_ids, &prior_effects);
-    let original = sources(&worlds, &saved_ids, &saved_ids);
+    let prior = sources(&worlds, &prior_ids, &prior_effects)?;
+    let original = sources(&worlds, &saved_ids, &saved_ids)?;
+    log::debug!(
+        "original import: validated identities in {:?}",
+        started.elapsed()
+    );
     let channels = (0u8..16).map(|slot| (slot, slot)).collect();
     let allocations = saved_ids
         .iter()
@@ -79,7 +96,17 @@ pub(super) fn prepare(
     )?;
     // Resource requests must use the complete replacement census, including saved
     // visited worlds and stopped original-load services, rather than the prior session.
-    let mut prepared = prepare_bytes(&admission.snapshot().encode_document()?, install)?;
+    log::debug!(
+        "original import: composed candidate in {:?}",
+        started.elapsed()
+    );
+    let names = names
+        .into_iter()
+        .filter(|(id, _)| saved_ids.contains(id))
+        .collect();
+    drop(worlds);
+    let mut prepared = prepare_assets(admission.snapshot().clone(), install, names)?;
+    log::debug!("original import: staged assets in {:?}", started.elapsed());
     prepared.original = Some(admission);
     Ok(prepared)
 }
@@ -88,44 +115,75 @@ fn sources<'a>(
     worlds: &'a BTreeMap<u32, InstalledWorld>,
     ids: &BTreeSet<u32>,
     effect_ids: &BTreeSet<u32>,
-) -> BTreeMap<u32, WorldSnapshotSources<'a>> {
+) -> Result<BTreeMap<u32, WorldSnapshotSources<'a>>> {
     ids.iter()
         .map(|&id| {
             let world = &worlds[&id];
-            (
-                id,
-                WorldSnapshotSources {
-                    scripts: &world.scripts,
-                    animations: &world.animations,
-                    collision: &world.player.collision,
-                    player: Some(&world.player),
-                    effects: effect_ids
-                        .contains(&id)
-                        .then_some(world.environment.effects.as_ref())
-                        .flatten(),
-                    identity_memo: None,
-                },
-            )
+            let mut source = WorldSnapshotSources {
+                scripts: &world.scripts,
+                animations: &world.animations,
+                collision: &world.player.collision,
+                player: Some(&world.player),
+                effects: effect_ids
+                    .contains(&id)
+                    .then_some(world.environment.effects.as_ref())
+                    .flatten(),
+                identity_memo: None,
+            };
+            let memo = if source.effects.is_some() {
+                &world.with_effects_identity
+            } else {
+                &world.without_effects_identity
+            };
+            let identity = if let Some(identity) = memo.get() {
+                identity.clone()
+            } else {
+                let identity = source.identity().with_context(|| {
+                    format!("original import world {id}: installed source identity")
+                })?;
+                ensure!(
+                    memo.set(identity.clone()).is_ok(),
+                    "original import world {id}: source identity initialized twice"
+                );
+                identity
+            };
+            source.identity_memo = Some(identity);
+            Ok((id, source))
         })
         .collect()
 }
 
 impl InstalledWorld {
-    fn load(id: u32, install: &GameInstall) -> Result<Self> {
+    fn load(id: u32, name: &str, install: &GameInstall) -> Result<Self> {
+        let started = std::time::Instant::now();
+        ensure!(
+            cyrus_assets::scene::world_index(install, name)? == id,
+            "original import world {id}: installed scene {name:?} identity differs"
+        );
         let cache = cyrus_config::cache_dir();
-        cyrus_assets::scene::export_scene(
+        cyrus_assets::scene::export_scene_reporting(
             install,
-            &id.to_string(),
-            &cache.join(format!("{id}.glb")),
+            name,
+            &cache.join(format!("{name}.glb")),
+            &|_, _, stage| {
+                log::debug!(
+                    "original import world {id}: {stage} at {:?}",
+                    started.elapsed()
+                );
+            },
         )?;
         let read = |extension| {
-            std::fs::read(cache.join(format!("{id}.{extension}")))
+            std::fs::read(cache.join(format!("{name}.{extension}")))
                 .with_context(|| format!("original import world {id} installed {extension}"))
         };
         let scripts = serde_json::from_slice(&read("scripts")?)?;
         let animations: Animations = serde_json::from_slice(&read("animations")?)?;
         let player = PlayerScene::decode(&read("player")?)?;
         let environment = serde_json::from_slice(&read("environment")?)?;
+        log::debug!(
+            "original import world {id}: decoded at {:?}",
+            started.elapsed()
+        );
         let models = model_allocations(id, install, &animations)?;
         let walks = (0..animations.metadata["walk_node_maps"]
             .as_array()
@@ -144,6 +202,8 @@ impl InstalledWorld {
             models,
             walks,
             ropes,
+            with_effects_identity: std::cell::OnceCell::new(),
+            without_effects_identity: std::cell::OnceCell::new(),
         })
     }
 }
@@ -179,4 +239,42 @@ fn model_allocations(
         Ok((key, geometry.positions.len()))
     })?;
     Ok(allocations.entries().to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_original_sources_memoize_each_exact_source_view() -> Result<()> {
+        let Some(root) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_INSTALL")
+            .or_else(|| std::env::var_os("REDGUARD_DIR"))
+        else {
+            eprintln!("SKIP original source identities: no install supplied");
+            return Ok(());
+        };
+        let install = GameInstall::locate(Some(Path::new(&root)))?;
+        let id = cyrus_assets::scene::world_index(&install, "START")?;
+        let worlds = BTreeMap::from([(id, InstalledWorld::load(id, "START", &install)?)]);
+        let ids = BTreeSet::from([id]);
+        for effects in [BTreeSet::new(), ids.clone()] {
+            let mut prepared = sources(&worlds, &ids, &effects)?;
+            let source = prepared.get_mut(&id).context("prepared source absent")?;
+            let identity = source
+                .identity_memo
+                .take()
+                .context("identity not memoized")?;
+            assert_eq!(identity, source.identity()?);
+            let owner = &worlds[&id];
+            let memo = if source.effects.is_some() {
+                &owner.with_effects_identity
+            } else {
+                &owner.without_effects_identity
+            };
+            assert_eq!(memo.get(), Some(&identity));
+            let repeated = sources(&worlds, &ids, &effects)?;
+            assert_eq!(repeated[&id].identity_memo.as_ref(), Some(&identity));
+        }
+        Ok(())
+    }
 }

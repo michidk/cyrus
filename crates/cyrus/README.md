@@ -17,6 +17,11 @@ a converted save or modify the original slot. The native adapter retains the com
 visited worlds and journal, and prepares every interpreter, native service,
 allocation and host binding off-live. The shared complete-session boundary
 validates all resource owners before publishing the replacement together.
+Each import reuses its freshly prepared world exports and validated immutable
+source identities through resource staging. It does not re-export the same
+worlds through native-document preparation or reuse an earlier request's cache
+as evidence of source validity. The current scene alias and complete saved-world
+census remain unchanged.
 Unsupported state rejects the load; the partial-import operation remains disabled.
 From the startup menu or a different world, the host first prepares the saved
 world's presentation and pauses it in the Load book. Capture waits for CD track

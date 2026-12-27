@@ -412,7 +412,6 @@ fn start_original_snapshot(
         .get_resource::<GameInstall>()
         .context("original import install unavailable")?
         .clone();
-    let bytes = snapshot.encode_document()?;
     let context = state
         .original
         .as_ref()
@@ -449,7 +448,9 @@ fn start_original_snapshot(
                     generation,
                     bios_tick,
                 ),
-                None => prepare_bytes(&bytes, &install),
+                None => snapshot
+                    .encode_document()
+                    .and_then(|bytes| prepare_bytes(&bytes, &install)),
             };
             let _ = sender.send(result);
         })?;
@@ -870,21 +871,48 @@ fn prepare_bytes(bytes: &[u8], install: &GameInstall) -> Result<PreparedLoad> {
         cyrus_assets::scene::world_index(install, current_name)? == snapshot.current_world(),
         "session current scene/world identity differs"
     );
+    let worlds = session_world_names(snapshot.current_world(), current_name, snapshot.world_ids());
     let cache = cyrus_config::cache_dir();
-    let mut worlds = BTreeMap::new();
-    for id in snapshot.world_ids() {
-        let name = if id == snapshot.current_world() {
+    for (&id, name) in &worlds {
+        ensure!(
+            cyrus_assets::scene::world_index(install, name)? == id,
+            "session world {id}: installed identity differs"
+        );
+        cyrus_assets::scene::export_scene(install, name, &cache.join(format!("{name}.glb")))?;
+    }
+    prepare_assets(snapshot, install, worlds)
+}
+
+fn session_world_names(
+    current: u32,
+    current_name: &str,
+    ids: impl Iterator<Item = u32>,
+) -> BTreeMap<u32, String> {
+    ids.map(|id| {
+        let name = if id == current {
             current_name.to_ascii_uppercase()
         } else {
             id.to_string()
         };
-        ensure!(
-            cyrus_assets::scene::world_index(install, &name)? == id,
-            "session world {id}: installed identity differs"
-        );
-        cyrus_assets::scene::export_scene(install, &name, &cache.join(format!("{name}.glb")))?;
-        worlds.insert(id, name);
-    }
+        (id, name)
+    })
+    .collect()
+}
+
+fn prepare_assets(
+    snapshot: RuntimeSessionSnapshot,
+    install: &GameInstall,
+    worlds: BTreeMap<u32, String>,
+) -> Result<PreparedLoad> {
+    ensure!(
+        worlds
+            .keys()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+            == snapshot.world_ids().collect(),
+        "session prepared world census differs from the replacement"
+    );
+    let cache = cyrus_config::cache_dir();
     cyrus_assets::hud_export::export_hud(install, cache)?;
     cyrus_assets::sound_export::export(install, cache)?;
     let mut audio_paths = Vec::new();
@@ -1004,6 +1032,18 @@ mod tests {
     use super::*;
     use bevy::prelude::Name;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn prepared_world_names_keep_current_alias_and_complete_world_census() {
+        assert_eq!(
+            session_world_names(8, "drint", [27, 8, 1].into_iter()),
+            BTreeMap::from([(1, "1".into()), (8, "DRINT".into()), (27, "27".into())])
+        );
+        assert_eq!(
+            session_world_names(8, "8", [8].into_iter()),
+            BTreeMap::from([(8, "8".into())])
+        );
+    }
 
     #[test]
     fn original_menu_request_without_install_keeps_live_state() {
