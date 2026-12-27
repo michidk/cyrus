@@ -367,8 +367,10 @@ module where it is defined and regenerate.
 - `src/script/registry/dragon.rs` — `DragonBreath` and `DragonBreathTask`: the dragon's smoke while it speaks, its fireball and the
 - `src/script/registry/effects.rs` — World-local environmental effects follow preservation's SOUP pool and lifetime rules.
 - `src/script/registry/falling.rs` — Falling continuation requests precede the shared vertical writer.
+- `src/script/registry/fighting_tests.rs` — The fighting query selects by order, distance, state and death.
 - `src/script/registry/flat.rs` — Retained actor flat records follow the original's per-actor flat sprite controls.
 - `src/script/registry/follow.rs` — Supporting actor motion runs after collision and before ordinary axis locks.
+- `src/script/registry/game_host.rs` — The SOUP host one actor's program runs against: native calls, property and flag access.
 - `src/script/registry/ground.rs` — Ordinary ground queries retain model ownership and selected-player fallback history.
 - `src/script/registry/hazard.rs` — The nonplayer step hazard test follows the original's destination surface classification.
 - `src/script/registry/health.rs` — Selected-player health services retain distinct publication and death ordering.
@@ -450,6 +452,7 @@ module where it is defined and regenerate.
 - `src/script/registry/rope_host.rs` — The selected player on a rope: the attach test, the attached controls, the release and the
 - `src/script/registry/script_control.rs` — Runtime stage-suppression masks retain the complete script-control byte.
 - `src/script/registry/selected_player.rs` — Transient state of a world's selected player that hosts and mods set between updates.
+- `src/script/registry/selector_tests.rs` — Player selection follows the retained swap state.
 - `src/script/registry/separate.rs` — Separate map records retain scripts/tasks and rebuild temporary actor attributes.
 - `src/script/registry/session.rs` — Session checkpoints, world admission, retirement and new-game reset.
 - `src/script/registry/sight.rs` — Line of sight between two actors follows preservation's combat decision "In sight" rules.
