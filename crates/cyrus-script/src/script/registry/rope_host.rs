@@ -72,7 +72,7 @@ impl ScriptWorld {
     // SAVEGAME rope-jump-latch contract; temporary world revisits do not restore this owner.
     pub(super) fn session_rope_jump_latch(&self) -> Result<bool> {
         self.validate_session_rope_attachment()?;
-        Ok(self.player_rope.latch)
+        Ok(self.player_state.rope.latch)
     }
 
     pub(super) fn restore_session_rope_jump_latch(&mut self, saved: Option<bool>) -> Result<()> {
@@ -89,7 +89,7 @@ impl ScriptWorld {
             self.world
         );
         // Legacy detached sessions retain their existing default-false migration.
-        self.player_rope.latch = saved.unwrap_or(false);
+        self.player_state.rope.latch = saved.unwrap_or(false);
         Ok(())
     }
 
@@ -245,14 +245,14 @@ impl ScriptWorld {
                 control.rope_wait -= ticks;
             } else {
                 control.rope_wait = 0;
-                self.player_rope.last_rope = None;
+                self.player_state.rope.last_rope = None;
             }
         }
         let skipped = self.actors[index]
             .control
             .as_ref()
             .is_some_and(|control| control.rope_wait != 0)
-            .then_some(self.player_rope.last_rope)
+            .then_some(self.player_state.rope.last_rope)
             .flatten();
         let Ok(spheres) = self.ordinary_overlap_spheres(id, data) else {
             return Ok(None);
@@ -364,7 +364,7 @@ impl ScriptWorld {
             rope.amplitude = i32::try_from((step / 1000) * links / divisor).unwrap_or(i32::MAX);
         }
         rope.push = 0;
-        self.player_rope = PlayerRope {
+        self.player_state.rope = PlayerRope {
             last_rope: Some(rope_index),
             latch: held.is_some_and(|keys| keys.jump),
             turn_rate: 0,
@@ -402,7 +402,7 @@ impl ScriptWorld {
             self.request_ordinary_group(id, AnimationGroup::IDLE_ROPE, false, ticks, sounds)?;
         }
         if jump {
-            if !self.player_rope.latch {
+            if !self.player_state.rope.latch {
                 self.release_player(
                     id,
                     rope_index,
@@ -416,7 +416,7 @@ impl ScriptWorld {
                 return Ok(());
             }
         } else {
-            self.player_rope.latch = false;
+            self.player_state.rope.latch = false;
         }
         if !weapon && !look {
             if up {
@@ -447,24 +447,24 @@ impl ScriptWorld {
         }
         let heading = self.spatial(id)?.local.angles[1];
         let mut turned = heading;
-        if self.player_rope.turn_rate != 0 {
-            let rate = self.player_rope.turn_rate;
+        if self.player_state.rope.turn_rate != 0 {
+            let rate = self.player_state.rope.turn_rate;
             let step = ((rate >> 4) * frame_scale) >> 8;
             turned = wrap(heading.wrapping_add(step));
-            self.player_rope.turn_total += step;
-            if self.player_rope.turn_total.abs() > rate.abs() {
-                self.player_rope.turn_rate = 0;
+            self.player_state.rope.turn_total += step;
+            if self.player_state.rope.turn_total.abs() > rate.abs() {
+                self.player_state.rope.turn_rate = 0;
             }
         } else if walk {
             let rope = &self.ropes[rope_index];
             if rope.amplitude < 5 {
                 if rope.kind & 1 != 0 {
                     if left {
-                        self.player_rope.turn_rate = 0x400;
-                        self.player_rope.turn_total = 0;
+                        self.player_state.rope.turn_rate = 0x400;
+                        self.player_state.rope.turn_total = 0;
                     } else if right {
-                        self.player_rope.turn_rate = -0x400;
-                        self.player_rope.turn_total = 0;
+                        self.player_state.rope.turn_rate = -0x400;
+                        self.player_state.rope.turn_total = 0;
                     }
                 } else {
                     let step = self.globals.turn.delta(frame_scale.max(0) as u32);
@@ -750,7 +750,7 @@ impl ScriptWorld {
         control.rope_attached = false;
         control.motion_vector[2] = speed;
         control.rope_wait = 24;
-        self.player_rope.last_rope = Some(rope_index);
+        self.player_state.rope.last_rope = Some(rope_index);
         Ok(())
     }
 
@@ -806,9 +806,9 @@ impl ScriptWorld {
         control.fall_timer = 0;
         control.sliding_distance = 0;
         control.queued_motion = JumpMotion::ROPE;
-        self.player_rope.latch = true;
-        self.player_rope.turn_rate = 0;
-        self.player_rope.previous_node = None;
+        self.player_state.rope.latch = true;
+        self.player_state.rope.turn_rate = 0;
+        self.player_state.rope.previous_node = None;
         self.request_ordinary_group(id, AnimationGroup::ROPE_JUMP, true, ticks, sounds)?;
         self.actors[index]
             .control
@@ -841,10 +841,11 @@ impl ScriptWorld {
             .context("rope placement: node outside the chain")?;
         let engine = to_engine(pose.position);
         let speed = self
-            .player_rope
+            .player_state
+            .rope
             .previous_node
             .map_or(0.0, |previous| (distance(engine, previous) * 256.0).round());
-        self.player_rope.previous_node = Some(engine);
+        self.player_state.rope.previous_node = Some(engine);
         let rope = &mut self.ropes[rope_index];
         if let Some(attachment) = rope.attachments.iter_mut().find(|a| a.actor == index) {
             let signed = speed as i32;

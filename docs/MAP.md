@@ -449,6 +449,7 @@ module where it is defined and regenerate.
 - `src/script/registry/recovery.rs` — Ordinary collision rollback restores separately owned position and receiver state.
 - `src/script/registry/rope_host.rs` — The selected player on a rope: the attach test, the attached controls, the release and the
 - `src/script/registry/script_control.rs` — Runtime stage-suppression masks retain the complete script-control byte.
+- `src/script/registry/selected_player.rs` — Transient state of a world's selected player that hosts and mods set between updates.
 - `src/script/registry/separate.rs` — Separate map records retain scripts/tasks and rebuild temporary actor attributes.
 - `src/script/registry/session.rs` — Session checkpoints, world admission, retirement and new-game reset.
 - `src/script/registry/sight.rs` — Line of sight between two actors follows preservation's combat decision "In sight" rules.

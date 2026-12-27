@@ -595,7 +595,7 @@ impl ScriptWorld {
                         random,
                         sounds,
                     )?;
-                    let requests = std::mem::take(&mut self.player_requests);
+                    let requests = std::mem::take(&mut self.player_state.requests);
                     if controlled {
                         self.apply_player_requests(id, requests, ticks, sounds)?;
                         claimed_facing = inputs

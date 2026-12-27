@@ -365,7 +365,7 @@ impl super::ScriptWorld {
         let mut divisor = i32::from(actor.attributes[Attribute::JumpTime]);
         if self.selected_player_index() == Some(index) {
             // A faster jump divides the time attribute; a zero stays zero and fails below.
-            divisor = (divisor as f32 / self.player_tuning.jump_speed.max(0.01))
+            divisor = (divisor as f32 / self.player_state.tuning.jump_speed.max(0.01))
                 .round()
                 .clamp(f32::from(divisor != 0), i32::MAX as f32) as i32;
         }

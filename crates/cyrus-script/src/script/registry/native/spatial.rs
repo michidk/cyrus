@@ -378,7 +378,7 @@ impl GameHost<'_, '_, '_, '_> {
                 .wrapping_sub(extent.wrapping_shl(8))
                 .wrapping_add(standing_height.wrapping_shl(8));
             if self.registry.selected_player_index() == Some(self.index) {
-                self.registry.pending_player_placement = Some((target, wrap(angle) as u16));
+                self.registry.player_state.pending_placement = Some((target, wrap(angle) as u16));
             } else {
                 let receiver = self
                     .registry
@@ -425,7 +425,7 @@ impl GameHost<'_, '_, '_, '_> {
             position[1] = position[1]
                 .wrapping_sub(extent.wrapping_shl(8))
                 .wrapping_sub(standing_height.wrapping_shl(8));
-            self.registry.pending_player_placement = Some((position, wrap(yaw) as u16));
+            self.registry.player_state.pending_placement = Some((position, wrap(yaw) as u16));
             return Ok(Some(CallResult::Complete(0)));
         }
         Ok(None)

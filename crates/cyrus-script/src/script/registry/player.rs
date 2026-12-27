@@ -724,7 +724,7 @@ impl ScriptWorld {
             .animation
             .as_ref()
             .and_then(|animation| animation.playback.current_group());
-        let rope_jump_latched = self.player_rope.latch;
+        let rope_jump_latched = self.player_state.rope.latch;
         let control = self.actors[index]
             .control
             .as_mut()

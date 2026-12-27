@@ -21,7 +21,7 @@ impl ScriptWorld {
     /// cuts the camera there. The original consumes the request once per frame; its place among the
     /// frame's stages is **Inferred** to be late.
     fn apply_pending_player_placement(&mut self) -> Result<()> {
-        let Some((position, yaw)) = self.pending_player_placement.take() else {
+        let Some((position, yaw)) = self.player_state.pending_placement.take() else {
             return Ok(());
         };
         let player = self

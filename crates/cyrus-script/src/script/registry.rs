@@ -32,6 +32,7 @@ mod native;
 mod observations;
 mod property;
 mod script_control;
+mod selected_player;
 pub use camera_drive::{CameraDrive, CameraFrameSnapshot, CameraFrameState, PublishedCamera};
 pub use script_control::ScriptControl;
 mod damage;
@@ -819,13 +820,7 @@ pub struct ScriptWorld {
     /// While a call routed to another actor runs, the actor that made it: the original's current
     /// script actor, which `Offset` attaches. Transient.
     routed_caller: Option<usize>,
-    /// A mod's jump scales for the selected player; not saved.
-    player_tuning: crate::player::input::PlayerTuning,
-    /// What a mod asks of the selected player this update; not saved.
-    player_requests: crate::player::input::PlayerRequests,
-    /// The selected player's animation pace this update and the fraction of a tick carried
-    /// between updates; not saved.
-    player_tempo: (f32, f32),
+    player_state: selected_player::SelectedPlayer,
     observed: observations::Observations,
     combat: combat_tables::CombatTables,
     /// Letters whose key state word `PressKey` cleared and that have not been released since.
@@ -871,16 +866,10 @@ pub struct ScriptWorld {
     standing_height: Option<i32>,
     /// The image the running `ViewGXA` task has the host draw over the world frame.
     gxa_overlay: Option<super::tasks::GxaOverlay>,
-    /// `AnimateGXA`'s shared animation progress. Not saved: a restored world restarts the cycle.
-    /// The selected player's placement raised by `MovePlayerAboveMe`, applied at the end of the
-    /// frame loop.
-    pending_player_placement: Option<([i32; 3], u16)>,
     effects: Option<EnvironmentalEffects>,
     /// Retained ropes of the installed `MPRP` records; rebuilt on preparation and restored from
     /// the world's [`WorldSnapshot`] when a session replacement is loaded.
     ropes: Vec<cyrus_game::rope::Rope>,
-    /// The selected player's rope handling state; not saved.
-    player_rope: rope_host::PlayerRope,
 }
 impl ScriptWorld {
     /// Cancel native VM continuations and actor-owned task records before disposal.
@@ -935,18 +924,18 @@ impl ScriptWorld {
                     || control.falling_state != JumpMotion::NONE
             });
         if !airborne {
-            self.player_tuning = tuning;
+            self.player_state.tuning = tuning;
         }
     }
 
     /// What a mod asks of the selected player this update; see [`crate::player::input::PlayerRequests`].
     pub fn set_player_requests(&mut self, requests: crate::player::input::PlayerRequests) {
         // A NaN, negative or absent pace is the original's.
-        self.player_tempo.0 = requests
+        self.player_state.tempo.0 = requests
             .tempo
             .filter(|tempo| tempo.is_finite() && *tempo > 0.0)
             .map_or(1.0, |tempo| tempo.min(8.0));
-        self.player_requests = requests;
+        self.player_state.requests = requests;
     }
 
     /// `attr_jump_height` of an actor, scaled by a mod's tuning for the selected player. Jump and
@@ -961,7 +950,7 @@ impl ScriptWorld {
     pub(super) fn jump_height_of(&self, index: usize) -> u8 {
         let base = self.actors[index].attributes[Attribute::JumpHeight];
         if self.selected_player_index() == Some(index) {
-            (f32::from(base) * self.player_tuning.jump_height)
+            (f32::from(base) * self.player_state.tuning.jump_height)
                 .round()
                 .clamp(0.0, 255.0) as u8
         } else {
@@ -4609,7 +4598,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             .context("animation requires nominal_ticks")?;
         // A mod's tempo scales the selected player's animation ticks, carrying the remainder.
         let ticks = if self.registry.selected_player_index() == Some(self.index) {
-            let (tempo, carry) = &mut self.registry.player_tempo;
+            let (tempo, carry) = &mut self.registry.player_state.tempo;
             let scaled = ticks as f32 * *tempo + *carry;
             let whole = scaled.floor();
             *carry = scaled - whole;
@@ -5696,9 +5685,7 @@ mod fighting_tests {
             globals: Default::default(),
             task_calls: BTreeMap::new(),
             routed_caller: None,
-            player_tuning: Default::default(),
-            player_requests: Default::default(),
-            player_tempo: (1.0, 0.0),
+            player_state: Default::default(),
             observed: Default::default(),
             combat: combat_tables::CombatTables {
                 in_combat_threshold: Some(threshold),
@@ -5729,10 +5716,8 @@ mod fighting_tests {
             camera: Default::default(),
             standing_height: None,
             gxa_overlay: None,
-            pending_player_placement: None,
             effects: None,
             ropes: Vec::new(),
-            player_rope: Default::default(),
         };
         let host = GameHost {
             native_source_program: None,
