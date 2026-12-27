@@ -17,8 +17,7 @@ use cyrus_audio::{
 use rgpre::import::sfx::AudioType;
 use std::collections::BTreeMap;
 
-#[path = "support/sound_callers.rs"]
-mod callers;
+use crate::callers;
 
 fn fixture() -> Result<(App, AudioSource)> {
     fixture_with_repetitions(SampleRepetitions::FOREVER)

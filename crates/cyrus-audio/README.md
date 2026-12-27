@@ -86,11 +86,11 @@ not supply the missing interior callback or admission timestamps.
 
 ```sh
 cargo test -p cyrus-audio
-cargo test -p cyrus-audio --test silent_audio # no device or install required
+cargo test -p cyrus-audio --test it silent_audio # no device or install required
 bun test ./crates/cyrus-audio/tests/music_browser.test.js
 ```
 
-Installed tests (for example `tests/installed_audio_decode.rs`) report a skip
+Installed tests (for example `tests/it/installed_audio_decode.rs`) report a skip
 without an install. Unit tests do not show audible parity; that needs a paced
 audio run (`dev/docker/dev/Dockerfile.sound-acceptance`) or a browser graph
 capture, plus an original-game comparison.
@@ -124,7 +124,7 @@ so pending preparation can finish without advancing the paused world. Loading an
 startup menus still hold destination playback. A track already playing for the destination
 continues through loading. This follows the released preservation
 [world-load CD contract](https://github.com/michidk/redguard-preservation/blob/v0.12.5/docs/engine/music.md#track-selection).
-`tests/music_restoration.rs` checks that a prepared destination stays silent in
+`tests/it/music_restoration.rs` checks that a prepared destination stays silent in
 Loading and starts on InGame without losing its pending selection.
 
 Both music modes silence leading sync-marked CD-ROM data sectors before initial

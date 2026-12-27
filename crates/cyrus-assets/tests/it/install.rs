@@ -596,7 +596,7 @@ fn startup_export_uses_authored_animation_and_preserves_title_artwork() {
     .unwrap();
     // The background is the artwork cyrus ships, not the installed picture.
     assert_eq!(title.dimensions(), (1820, 1024));
-    let shipped = image::load_from_memory(include_bytes!("../assets/title.png"))
+    let shipped = image::load_from_memory(include_bytes!("../../assets/title.png"))
         .unwrap()
         .to_rgba8();
     assert_eq!(

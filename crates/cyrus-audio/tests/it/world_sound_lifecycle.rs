@@ -4,8 +4,7 @@ use cyrus_audio::sound::{Effect, PlayingSound, SampleRepetitions, SoundEffects, 
 use cyrus_script::script::ScriptActors;
 use cyrus_world::sound::SoundCue;
 
-#[path = "support/sound_callers.rs"]
-mod callers;
+use crate::callers;
 
 #[test]
 fn world_release_stops_unowned_samples_and_allows_a_later_world_start() {

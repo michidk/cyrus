@@ -838,9 +838,7 @@ fn installed_loop_pcm_updates_gains_and_reconstructs_through_the_headless_host()
     );
 }
 
-#[path = "support/sound_callers.rs"]
-mod sound_callers_fixture;
-use sound_callers_fixture::separate_sound_world;
+use crate::callers::separate_sound_world;
 
 fn check_separate_sound_owners(shells: bool) {
     use cyrus_script::script::{ScriptClock, ScriptInputs};

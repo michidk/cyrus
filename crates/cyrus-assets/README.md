@@ -94,7 +94,7 @@ just verify assets
 ```
 
 Installed-data tests use `REDGUARD_DIR` or the repository's test install link
-and report a skip when neither is available; `tests/software_edition.rs` uses
+and report a skip when neither is available; `tests/it/software_edition.rs` uses
 `REDGUARD_SOFTWARE_DIR` for a software-only install. Exported content stays in the
 ignored local cache.
 
