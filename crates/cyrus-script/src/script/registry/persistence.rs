@@ -956,6 +956,7 @@ impl WorldSnapshot {
             surface_veto: world.surface_veto,
             camera: world
                 .camera
+                .state
                 .as_ref()
                 .map(super::super::camera::CameraState::snapshot),
         })
@@ -1179,11 +1180,11 @@ impl WorldSnapshot {
         }
         candidate.surface_veto = self.surface_veto;
         ensure!(
-            self.camera.is_some() == candidate.camera.is_some(),
+            self.camera.is_some() == candidate.camera.state.is_some(),
             "world {}: saved camera session differs from the actor census",
             self.world
         );
-        candidate.camera = self
+        candidate.camera.state = self
             .camera
             .map(|saved| super::super::camera::CameraState::from_snapshot(saved, &rebind))
             .transpose()

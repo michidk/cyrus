@@ -184,7 +184,7 @@ impl ScriptWorld {
                 let position = world.spatial(id)?.local.position;
                 let surface = world.actor_surface(id)?;
                 let event_context = super::effects::ActorEventContext::capture(world, id);
-                let event_camera = &mut world.camera;
+                let event_camera = &mut world.camera.state;
                 let event_effects = &mut world.effects;
                 let animation = world.actors[id.index]
                     .animation
@@ -892,7 +892,7 @@ impl ScriptWorld {
             let position = self.spatial(id)?.local.position;
             let surface = self.actor_surface(id)?;
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let animation = self.actors[index]
                 .animation
@@ -1117,7 +1117,7 @@ impl ScriptWorld {
         let position = self.spatial(id)?.local.position;
         let surface = self.actor_surface(id)?;
         let event_context = super::effects::ActorEventContext::capture(self, id);
-        let event_camera = &mut self.camera;
+        let event_camera = &mut self.camera.state;
         let event_effects = &mut self.effects;
         let animation = self.actors[index]
             .animation
@@ -1197,7 +1197,7 @@ impl ScriptWorld {
         let position = self.spatial(id)?.local.position;
         let surface = self.actor_surface(id)?;
         let event_context = super::effects::ActorEventContext::capture(self, id);
-        let event_camera = &mut self.camera;
+        let event_camera = &mut self.camera.state;
         let event_effects = &mut self.effects;
         let animation = self.actors[index]
             .animation
@@ -1713,7 +1713,7 @@ impl ScriptWorld {
                 .motion_classification = MotionDirection::WALK_FORWARD;
             let surface = self.actor_surface(id)?;
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let distance = if !animated {
                 movement.startup.advance(

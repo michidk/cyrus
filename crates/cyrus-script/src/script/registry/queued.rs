@@ -740,7 +740,7 @@ impl super::ScriptWorld {
         let origin = self.spatial(id)?.local.position[1];
         let position = super::animation_sound_position(self.spatial.as_ref(), index);
         let event_context = super::effects::ActorEventContext::capture(self, id);
-        let event_camera = &mut self.camera;
+        let event_camera = &mut self.camera.state;
         let event_effects = &mut self.effects;
         let actor = &mut self.actors[index];
         let control = actor.control.as_mut().expect("validated jump control");
@@ -902,7 +902,7 @@ impl super::ScriptWorld {
         {
             let position = super::animation_sound_position(self.spatial.as_ref(), id.index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[id.index];
             let surface = actor.surface;

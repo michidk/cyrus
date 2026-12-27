@@ -538,7 +538,7 @@ impl ScriptWorld {
         let position = super::animation_sound_position(self.spatial.as_ref(), index);
         let events = super::effects::ActorEventDispatch {
             context: super::effects::ActorEventContext::capture(self, id),
-            camera: self.camera.as_mut(),
+            camera: self.camera.state.as_mut(),
             effects: &mut self.effects,
         };
         CombatReceiver::new(

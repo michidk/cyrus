@@ -74,7 +74,7 @@ impl GameHost<'_, '_, '_, '_> {
             let position = animation_sound_position(self.registry.spatial.as_ref(), self.index);
             let surface = self.registry.actors[self.index].surface;
             let events = effects::ActorEventContext::capture(self.registry, id);
-            let camera = &mut self.registry.camera;
+            let camera = &mut self.registry.camera.state;
             let effects = &mut self.registry.effects;
             let mut emit = |sound| {
                 if let cyrus_world::animation::AnimationSound::Event { flags } = sound {

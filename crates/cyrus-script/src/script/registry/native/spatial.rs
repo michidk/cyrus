@@ -192,7 +192,7 @@ impl GameHost<'_, '_, '_, '_> {
             };
             let change = spatial.set_position(position);
             if self.registry.selected_player_index() == Some(self.index)
-                && let Some(camera) = self.registry.camera.as_mut()
+                && let Some(camera) = self.registry.camera.state.as_mut()
             {
                 for (axis, delta) in change.into_iter().enumerate() {
                     camera.current.position[axis] =
@@ -295,7 +295,7 @@ impl GameHost<'_, '_, '_, '_> {
             // The original moves its view-origin global, which cyrus keeps as the published
             // camera position, by the selected player's change (**Inferred** mapping).
             if self.registry.selected_player_index() == Some(self.index)
-                && let Some(camera) = self.registry.camera.as_mut()
+                && let Some(camera) = self.registry.camera.state.as_mut()
             {
                 for (axis, delta) in change.into_iter().enumerate() {
                     camera.current.position[axis] =
@@ -538,6 +538,7 @@ impl GameHost<'_, '_, '_, '_> {
             let camera = self
                 .registry
                 .camera
+                .state
                 .as_ref()
                 .context("IsWithinView: camera state unavailable")?
                 .current

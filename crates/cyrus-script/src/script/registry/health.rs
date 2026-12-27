@@ -241,7 +241,7 @@ impl ScriptWorld {
                     .context("selected action nominal ticks unavailable")?;
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
                 let event_context = super::effects::ActorEventContext::capture(self, id);
-                let event_camera = &mut self.camera;
+                let event_camera = &mut self.camera.state;
                 let event_effects = &mut self.effects;
                 let actor = &mut self.actors[index];
                 let surface = actor.surface;
@@ -410,7 +410,7 @@ impl ScriptWorld {
                 .context("selected reaction nominal ticks unavailable")?;
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[index];
             let surface = actor.surface;
@@ -486,7 +486,7 @@ impl ScriptWorld {
             );
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[index];
             let surface = actor.surface;
@@ -568,7 +568,7 @@ impl ScriptWorld {
             }
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[index];
             let surface = actor.surface;
@@ -683,6 +683,7 @@ impl ScriptWorld {
             .context("selected death captured effect point unavailable")?;
         let camera = self
             .camera
+            .state
             .as_ref()
             .context("selected death published camera unavailable")?;
         self.spatial(camera.camera_actor)
@@ -948,7 +949,7 @@ impl ScriptWorld {
                     .context("selected death nominal ticks unavailable")?;
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
                 let event_context = super::effects::ActorEventContext::capture(self, id);
-                let event_camera = &mut self.camera;
+                let event_camera = &mut self.camera.state;
                 let event_effects = &mut self.effects;
                 let actor = &mut self.actors[index];
                 let surface = actor.surface;

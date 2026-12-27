@@ -255,7 +255,7 @@ impl ScriptWorld {
         // Created objects (projectiles) read the world's geometry for their flight.
         self.update_created(frame.collision_inputs(&selected), random, sounds, budget)?;
         if self.globals.camera_reset_request
-            && self.camera.is_some()
+            && self.camera.state.is_some()
             && let Some(service) = inputs.services.camera_update
         {
             self.globals.camera_reset_request = false;
@@ -318,6 +318,7 @@ impl ScriptWorld {
                 && !selected_role
                 && self
                     .camera
+                    .state
                     .as_ref()
                     .is_none_or(|camera| camera.camera_actor != id)
             {

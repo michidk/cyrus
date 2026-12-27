@@ -537,6 +537,7 @@ impl ActorEventContext {
                 .map(|shape| shape.positive_extent[1]),
             camera_ready: world
                 .camera
+                .state
                 .as_ref()
                 .is_some_and(|camera| world.spatial(camera.camera_actor).is_ok()),
         }
@@ -679,7 +680,7 @@ impl ScriptWorld {
             let mut context = ActorEventContext::capture(self, event.actor);
             context.surface = event.surface;
             context.position = event.position.or(context.position);
-            context.dispatch(event.flags, self.camera.as_mut(), &mut self.effects)?;
+            context.dispatch(event.flags, self.camera.state.as_mut(), &mut self.effects)?;
         }
         Ok(())
     }

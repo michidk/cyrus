@@ -9,6 +9,27 @@ use crate::script::camera::{
 use anyhow::{Context, Result};
 use cyrus_soup::Attribute;
 
+/// The camera of one world: the live session, the installed settings it reloads from, and the
+/// transient input state that steers it.
+#[derive(Default)]
+pub(super) struct WorldCamera {
+    /// Camera session owned by the CAMERA instance; absent when the world has no
+    /// selected player or CAMERA actor.
+    pub(super) state: Option<crate::script::camera::CameraState>,
+    /// Installed render-camera glide factors.
+    pub(super) glide: crate::script::camera::GlideSettings,
+    /// Installed shared camera limits.
+    pub(super) limits: cyrus_assets::script::CameraLimits,
+    /// Installed `[camera]` values, kept to reload record zero on a camera reset.
+    pub(super) settings: cyrus_assets::script::CameraSettings,
+    /// The state word of the `yeahbaby` Insert step: set when the camera limiter was suspended on
+    /// the first held update, cleared when it is restored on release.
+    pub(super) insert_flag: bool,
+    /// Modern mouse camera: the heading the follow camera reads for the selected player in
+    /// place of its own. Transient, never saved.
+    pub(super) follow_heading: Option<u16>,
+}
+
 // Static-rope records bind their orientation to installed aim vectors instead of the player.
 fn camera_aim(
     settings: &cyrus_assets::script::CameraSettings,
@@ -91,7 +112,7 @@ impl ScriptWorld {
     /// Modern mouse camera's heading for the selected player.
     pub(super) fn camera_follow_pose(&self, index: usize) -> Result<([i32; 3], [u16; 3])> {
         let (position, mut angles) = self.camera_binding_pose(index)?;
-        if let Some(heading) = self.follow_heading
+        if let Some(heading) = self.camera.follow_heading
             && self.selected_player_index() == Some(index)
         {
             angles[1] = heading;
@@ -107,8 +128,8 @@ impl ScriptWorld {
             let index = self.selected_player_index()?;
             Some(self.camera_binding_pose(index).ok()?.1[1])
         };
-        self.follow_heading = turn.and_then(|turn| {
-            let heading = self.follow_heading.or_else(start)?;
+        self.camera.follow_heading = turn.and_then(|turn| {
+            let heading = self.camera.follow_heading.or_else(start)?;
             Some(cyrus_world::heading::wrap(
                 heading.wrapping_add(turn as u16),
             ))
@@ -125,6 +146,7 @@ impl ScriptWorld {
     ) -> Result<()> {
         let camera = self
             .camera
+            .state
             .as_ref()
             .with_context(|| format!("world {}: camera session unavailable", self.world))?;
         let mut state = camera.clone();
@@ -134,12 +156,12 @@ impl ScriptWorld {
             state.select(self.automatic_camera_slot(inputs)?)?;
         }
         let (position, angles) = self.camera_record_pose(&state.records[state.selected.index()])?;
-        let angles = camera_aim(&self.camera_settings, state.selected.index() as u8, angles);
+        let angles = camera_aim(&self.camera.settings, state.selected.index() as u8, angles);
         let updated = service.update(&mut state, position, angles);
         let published = service.take_published();
         updated?;
         self.apply_camera_publication(published)?;
-        self.camera = Some(state);
+        self.camera.state = Some(state);
         if let Some(driver) = inputs.services.ambient_sound {
             self.publish_sound_listener(driver);
         }
@@ -196,7 +218,7 @@ impl ScriptWorld {
                 .context("automatic camera slot: selected player's rope attachment unavailable")?;
             return rope_camera_slot(
                 rope.maximum,
-                self.camera_settings.static_rope_threshold,
+                self.camera.settings.static_rope_threshold,
                 attachment.node,
                 rope.links,
             );
@@ -238,13 +260,14 @@ impl ScriptWorld {
     ) -> Result<()> {
         let camera = self
             .camera
+            .state
             .as_ref()
             .with_context(|| format!("world {}: camera session unavailable", self.world))?;
         let camera_actor = self.resolve(camera.camera_actor)?;
         let (position, angles) = self.camera_follow_pose(player)?;
         let mut state = camera.clone();
         state.reload_player_defaults(
-            &self.camera_settings,
+            &self.camera.settings,
             self.id(player)?,
             self.actors[player].attributes[Attribute::PlayerType],
         )?;
@@ -279,7 +302,7 @@ impl ScriptWorld {
             .actor_mut(player)?;
         actor.reset_rotation([false; 3])?;
         actor.initial_angles = actor.local.angles;
-        self.camera = Some(state);
+        self.camera.state = Some(state);
         Ok(())
     }
 
@@ -312,6 +335,7 @@ impl ScriptWorld {
     fn set_camera_pose(&mut self, pose: CameraPose, replace: bool) -> Result<()> {
         let camera = self
             .camera
+            .state
             .as_ref()
             .with_context(|| format!("world {}: camera session unavailable", self.world))?;
         // Camera setup can publish its logical actor before the selected player has
@@ -338,7 +362,7 @@ impl ScriptWorld {
                     self.world
                 )
             })?;
-        let camera = self.camera.as_mut().expect("checked above");
+        let camera = self.camera.state.as_mut().expect("checked above");
         // Setup leaves the selected record's history at the bound actor's current
         // position.  The first pose update may rewrite it after correction, but a
         // session snapshot taken between those stages must still carry the native
@@ -364,9 +388,10 @@ impl ScriptWorld {
     ) -> Result<()> {
         let camera = self
             .camera
+            .state
             .as_mut()
             .with_context(|| format!("world {}: camera session unavailable", self.world))?;
-        camera.present(&self.camera_glide, &player, in_frame, terrain)
+        camera.present(&self.camera.glide, &player, in_frame, terrain)
     }
 
     /// Run one camera update for the selected record's bound actor and publish it: the
@@ -383,13 +408,14 @@ impl ScriptWorld {
         let context = |what: &str| format!("world {} camera update: {what}", self.world);
         let camera = self
             .camera
+            .state
             .as_ref()
             .with_context(|| context("session unavailable"))?;
         let (bound_position, bound_angles) = self
             .camera_record_pose(&camera.records[camera.selected.index()])
             .with_context(|| context("bound actor pose"))?;
         let bound_angles = camera_aim(
-            &self.camera_settings,
+            &self.camera.settings,
             camera.selected.index() as u8,
             bound_angles,
         );
@@ -427,7 +453,7 @@ impl ScriptWorld {
         }
         let pose = update.state.current;
         *hits = update.hits;
-        self.camera = Some(update.state);
+        self.camera.state = Some(update.state);
         Ok(pose)
     }
 }

@@ -56,6 +56,7 @@ impl ScriptWorld {
             .local;
         let camera = self
             .camera
+            .state
             .as_ref()
             .context("setmarker: camera session unavailable")?
             .current;
@@ -73,6 +74,7 @@ impl ScriptWorld {
     /// Like `getmapmarker` this clears no ledge, fall, slide or rope state.
     pub fn restore_selected_player_placement(&mut self, placement: &SavedPlacement) -> Result<()> {
         self.camera
+            .state
             .as_ref()
             .context("getmarker: camera session unavailable")?;
         let player = self
@@ -89,7 +91,11 @@ impl ScriptWorld {
         actor.local.angles = angles.map(i32::from);
         actor.snapshot();
         self.refresh_transform(player)?;
-        let camera = self.camera.as_mut().expect("validated camera session");
+        let camera = self
+            .camera
+            .state
+            .as_mut()
+            .expect("validated camera session");
         camera.current = super::super::camera::CameraPose {
             position: placement.camera_position,
             angles: placement.camera_angles,

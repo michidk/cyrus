@@ -85,15 +85,15 @@ impl ScriptWorld {
             .maximum_vertical_velocity
             .checked_neg()
             .context("original camera vertical velocity cannot be represented")?;
-        let mut limits = self.camera_limits;
+        let mut limits = self.camera.limits;
         limits.obstacle_size = globals.obstacle_size_q8 >> 8;
         limits.max_acc = globals.maximum_acceleration;
         limits.max_y_vel = vertical_limit;
-        self.camera_limits = limits;
-        self.camera_settings.limits = limits;
-        self.camera_settings.static_rope_threshold = globals.static_rope_threshold;
-        self.camera_settings.static_rope_aim = globals.static_rope_aim;
-        self.camera = Some(next);
+        self.camera.limits = limits;
+        self.camera.settings.limits = limits;
+        self.camera.settings.static_rope_threshold = globals.static_rope_threshold;
+        self.camera.settings.static_rope_aim = globals.static_rope_aim;
+        self.camera.state = Some(next);
         Ok(())
     }
 }

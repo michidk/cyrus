@@ -876,18 +876,8 @@ pub struct ScriptWorld {
     /// The session flag the Home key toggles for the yeahbaby ground bypass; it is read by the
     /// ground probe only while the cheat is on and is not reset by turning the cheat off.
     ground_bypass_toggle: bool,
-    /// The state word of the `yeahbaby` Insert step: set when the camera limiter was suspended on
-    /// the first held update, cleared when it is restored on release.
-    insert_camera_flag: bool,
-    /// Camera session owned by the CAMERA instance; absent when the world has no
-    /// selected player or CAMERA actor.
-    camera: Option<super::camera::CameraState>,
-    /// Installed render-camera glide factors.
-    camera_glide: super::camera::GlideSettings,
-    /// Installed shared camera limits.
-    camera_limits: cyrus_assets::script::CameraLimits,
-    /// Installed `[camera]` values, kept to reload record zero on a camera reset.
-    camera_settings: cyrus_assets::script::CameraSettings,
+    /// The camera session, its installed settings and its transient input state.
+    camera: camera::WorldCamera,
     /// Installed `[system]` `standing_height`, learned when collision shapes are prepared.
     standing_height: Option<i32>,
     /// The image the running `ViewGXA` task has the host draw over the world frame.
@@ -902,9 +892,6 @@ pub struct ScriptWorld {
     ropes: Vec<cyrus_game::rope::Rope>,
     /// The selected player's rope handling state; not saved.
     player_rope: rope_host::PlayerRope,
-    /// Modern mouse camera: the heading the follow camera reads for the selected player in
-    /// place of its own. Transient, never saved.
-    follow_heading: Option<u16>,
 }
 impl ScriptWorld {
     /// Cancel native VM continuations and actor-owned task records before disposal.
@@ -926,7 +913,7 @@ impl ScriptWorld {
 
     /// Whether the `yeahbaby` Insert step holds the camera limiter suspended.
     pub fn yeahbaby_insert_active(&self) -> bool {
-        self.insert_camera_flag
+        self.camera.insert_flag
     }
 
     /// Whether the Home toggle of the yeahbaby ground bypass is set.
@@ -1045,7 +1032,7 @@ impl ScriptWorld {
 
     /// Publish the current logical camera to the synchronous sample owner, never its render glide.
     pub fn publish_sound_listener(&self, driver: &dyn cyrus_world::sound::AmbientSoundDriver) {
-        driver.publish_listener(self.camera.as_ref().map(|camera| {
+        driver.publish_listener(self.camera.state.as_ref().map(|camera| {
             cyrus_world::sound::ListenerPose {
                 position: camera.current.position,
                 yaw: cyrus_world::heading::wrap(camera.current.angles[1] as u16),
@@ -1055,7 +1042,7 @@ impl ScriptWorld {
 
     /// Retained camera session, when the world has both a player and a CAMERA instance.
     pub fn camera(&self) -> Option<&super::camera::CameraState> {
-        self.camera.as_ref()
+        self.camera.state.as_ref()
     }
 
     /// Resolve a retained zero-based actor attack slot against the shared installed table.
@@ -2027,7 +2014,7 @@ impl ScriptWorld {
                     .with_context(|| format!("world {} ordinary actor lists", self.world))?,
             );
         }
-        let published_camera = self.camera.as_ref().and_then(|camera| {
+        let published_camera = self.camera.state.as_ref().and_then(|camera| {
             self.spatial(camera.camera_actor).ok()?;
             Some(camera.current.position)
         });
@@ -2434,7 +2421,7 @@ impl ScriptWorld {
             Default::default()
         };
         let events = effects::ActorEventContext::capture(self, id);
-        let camera = &mut self.camera;
+        let camera = &mut self.camera.state;
         let effects = &mut self.effects;
         let actor = &mut self.actors[index];
         let placement = actor
@@ -2537,7 +2524,7 @@ impl ScriptWorld {
             self.cleanup_actor_weapon(id, id, ticks, sounds)?;
         }
         let events = effects::ActorEventContext::capture(self, id);
-        let camera = &mut self.camera;
+        let camera = &mut self.camera.state;
         let effects = &mut self.effects;
         let actor = &mut self.actors[index];
         if let Some(error) = actor.failure() {
@@ -2670,7 +2657,7 @@ impl ScriptWorld {
             Default::default()
         };
         let events = effects::ActorEventContext::capture(self, id);
-        let camera = &mut self.camera;
+        let camera = &mut self.camera.state;
         let effects = &mut self.effects;
         let actor = &mut self.actors[index];
         anyhow::ensure!(
@@ -2952,7 +2939,7 @@ impl ScriptWorld {
         if matches!(stage, ScriptStage::OrdinaryMain)
             && inputs.switches.actor_update_skipped.unwrap_or(false)
             && self.selected_player() != Some(id)
-            && self.camera.as_ref().map(|camera| camera.camera_actor) != Some(id)
+            && self.camera.state.as_ref().map(|camera| camera.camera_actor) != Some(id)
         {
             return Ok(());
         }
@@ -3132,11 +3119,12 @@ impl ScriptWorld {
         // therefore leaves both the selector and camera state untouched.
         let next_camera = self
             .camera
+            .state
             .as_ref()
             .map(|camera| {
                 let mut next = camera.clone();
                 next.reload_player_defaults(
-                    &self.camera_settings,
+                    &self.camera.settings,
                     selected_id,
                     self.actors[selected].attributes[Attribute::PlayerType],
                 )?;
@@ -3151,7 +3139,7 @@ impl ScriptWorld {
         }
         self.globals.player_swapped = swapped;
         if let Some(camera) = next_camera {
-            self.camera = Some(camera);
+            self.camera.state = Some(camera);
         }
         Ok(selected_id)
     }
@@ -3975,6 +3963,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             let camera = self
                 .registry
                 .camera
+                .state
                 .as_ref()
                 .context("camera session unavailable")?;
             let bound = self
@@ -4169,7 +4158,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
                 .hud
                 .context("SheathSword selected-player HUD unavailable")?
                 .request_health_feedback();
-            if let Some(camera) = self.registry.camera.as_mut() {
+            if let Some(camera) = self.registry.camera.state.as_mut() {
                 camera.select(0)?;
             }
         }
@@ -4653,7 +4642,7 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
             .then(|| self.actor_weapon_predicates(self.index, Native::IsHoldingWeapon))
             .map(|predicates| predicates.map(|(holding, _, _)| holding));
         let mut walk_step: Option<Native> = None;
-        let camera = &mut self.registry.camera;
+        let camera = &mut self.registry.camera.state;
         let effects = &mut self.registry.effects;
         let actor = &mut self.registry.actors[self.index];
         let control = &mut actor.control;
@@ -5755,18 +5744,13 @@ mod fighting_tests {
             pending_surface_transitions: Vec::new(),
             rolled_back: false,
             ground_bypass_toggle: false,
-            insert_camera_flag: false,
-            camera: None,
-            camera_glide: Default::default(),
-            camera_limits: Default::default(),
-            camera_settings: Default::default(),
+            camera: Default::default(),
             standing_height: None,
             gxa_overlay: None,
             pending_player_placement: None,
             effects: None,
             ropes: Vec::new(),
             player_rope: Default::default(),
-            follow_heading: None,
         };
         let host = GameHost {
             native_source_program: None,

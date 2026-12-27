@@ -98,6 +98,7 @@ impl CameraFrameState {
     pub fn from_restored_world(world: &ScriptWorld) -> Result<Self> {
         let camera = world
             .camera
+            .state
             .as_ref()
             .context("restored world camera absent")?;
         Ok(Self {
@@ -201,7 +202,11 @@ impl ScriptWorld {
         hits: &mut CameraHitSelection,
         frame_scale: i32,
     ) -> Result<CameraPose> {
-        let camera = self.camera.as_ref().context("camera session unavailable")?;
+        let camera = self
+            .camera
+            .state
+            .as_ref()
+            .context("camera session unavailable")?;
         let record = &camera.records[camera.selected.index()];
         let bound = self.resolve(record.actor)?;
         let (position, angles) = self.camera_follow_pose(bound)?;
@@ -222,21 +227,27 @@ impl ScriptWorld {
         } else {
             self.initialize_camera_pose(pose)?;
         }
-        let limits = self.camera_limits;
+        let limits = self.camera.limits;
         let settings = CameraUpdateSettings::installed(&limits, frame_scale, false, false);
         let mut geometry = self.scene_camera_geometry(
             scene,
-            view_of(self.camera.as_ref().expect("initialized").current)?,
+            view_of(self.camera.state.as_ref().expect("initialized").current)?,
             actors,
             limits,
             None::<MapTerrain<'_>>,
         )?;
-        let selected = self.camera.as_ref().expect("initialized").selected.index();
-        self.camera.as_mut().expect("initialized").records[selected]
+        let selected = self
+            .camera
+            .state
+            .as_ref()
+            .expect("initialized")
+            .selected
+            .index();
+        self.camera.state.as_mut().expect("initialized").records[selected]
             .flags
             .insert(crate::script::camera::CameraFlags::UNLIMITED_MOVEMENT);
         let result = self.update_camera(hits, &settings, &mut geometry);
-        let camera = self.camera.as_mut().expect("initialized");
+        let camera = self.camera.state.as_mut().expect("initialized");
         camera.records[selected]
             .flags
             .remove(crate::script::camera::CameraFlags::UNLIMITED_MOVEMENT);
@@ -258,7 +269,7 @@ pub(super) fn begin<'a>(
     view: [i32; 2],
     frame_scale: i32,
 ) -> Result<Option<SceneCameraUpdate<'a, MapTerrain<'a>>>> {
-    if world.camera.is_none() {
+    if world.camera.state.is_none() {
         state.clear_world();
         return Ok(None);
     }
@@ -284,10 +295,10 @@ pub(super) fn begin<'a>(
     } else {
         Ok(())
     };
-    let limits = world.camera_limits;
+    let limits = world.camera.limits;
     let settings = CameraUpdateSettings::installed(&limits, frame_scale, false, terrain.is_some());
     let built = established.and_then(|()| {
-        let current = world.camera.as_ref().expect("checked above").current;
+        let current = world.camera.state.as_ref().expect("checked above").current;
         world.scene_camera_update(
             scene,
             view_of(current)?,
@@ -320,10 +331,11 @@ pub(super) fn end(
         let actors = world.ordinary_actors(view)?.to_vec();
         let current = world
             .camera
+            .state
             .as_ref()
             .context("camera session unavailable")?
             .current;
-        let limits = world.camera_limits;
+        let limits = world.camera.limits;
         let settings =
             CameraUpdateSettings::installed(&limits, frame_scale, false, terrain.is_some());
         let mut geometry = world.scene_camera_geometry(
@@ -346,7 +358,7 @@ pub(super) fn end(
             }
             Ok(())
         })?;
-        let camera = world.camera.as_mut().expect("checked above");
+        let camera = world.camera.state.as_mut().expect("checked above");
         Ok(PublishedCamera::from_frame(
             camera,
             world.globals.world_loop_frame,

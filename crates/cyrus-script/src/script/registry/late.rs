@@ -249,7 +249,7 @@ impl ScriptWorld {
         id: ScriptActorId,
         height: Option<i32>,
     ) -> Result<Option<[i32; 3]>> {
-        let (Some(height), Some(camera)) = (height, self.camera.as_ref()) else {
+        let (Some(height), Some(camera)) = (height, self.camera.state.as_ref()) else {
             return Ok(None);
         };
         if self.effects.is_none() {
@@ -838,16 +838,17 @@ impl ScriptWorld {
             }
         }
         if keys.is_some_and(|keys| keys.insert) {
-            if !self.insert_camera_flag {
+            if !self.camera.insert_flag {
                 let camera = self
                     .camera
+                    .state
                     .as_mut()
                     .context("yeahbaby Insert needs the camera session")?;
                 let selected = camera.selected.index();
                 camera.records[selected]
                     .flags
                     .insert(crate::script::camera::CameraFlags::UNLIMITED_MOVEMENT);
-                self.insert_camera_flag = true;
+                self.camera.insert_flag = true;
             }
             let frame_scale = script
                 .clock
@@ -865,9 +866,9 @@ impl ScriptWorld {
                 distance,
             )?;
             self.map_updates.register(id.index)?;
-        } else if self.insert_camera_flag {
-            self.insert_camera_flag = false;
-            if let Some(camera) = self.camera.as_mut() {
+        } else if self.camera.insert_flag {
+            self.camera.insert_flag = false;
+            if let Some(camera) = self.camera.state.as_mut() {
                 let selected = camera.selected.index();
                 camera.records[selected]
                     .flags

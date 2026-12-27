@@ -63,7 +63,7 @@ impl GameHost<'_, '_, '_, '_> {
             let position = animation_sound_position(self.registry.spatial.as_ref(), self.index);
             let events = effects::ActorEventDispatch {
                 context: effects::ActorEventContext::capture(self.registry, id),
-                camera: self.registry.camera.as_mut(),
+                camera: self.registry.camera.state.as_mut(),
                 effects: &mut self.registry.effects,
             };
             let mut receiver = weapon::CombatReceiver::new(

@@ -90,6 +90,7 @@ impl ScriptWorld {
     ) -> Result<bool> {
         if self
             .camera
+            .state
             .as_ref()
             .is_some_and(|camera| camera.transition != 0)
         {

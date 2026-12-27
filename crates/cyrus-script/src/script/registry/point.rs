@@ -496,7 +496,7 @@ impl ScriptWorld {
     ) -> Result<()> {
         let index = id.index;
         let event_context = super::effects::ActorEventContext::capture(self, id);
-        let event_camera = &mut self.camera;
+        let event_camera = &mut self.camera.state;
         let event_effects = &mut self.effects;
         let actor = &mut self.actors[index];
         if self.updates.animation_system

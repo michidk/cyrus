@@ -114,9 +114,9 @@ impl GameHost<'_, '_, '_, '_> {
         // Camera tasks own the camera instead of animation playback; animation tasks
         // share these local dispatch borrows between receiver and selected-player cursors.
         let (event_camera, task_camera) = if camera_inputs.is_some() {
-            (None, self.registry.camera.as_mut())
+            (None, self.registry.camera.state.as_mut())
         } else {
-            (self.registry.camera.as_mut(), None)
+            (self.registry.camera.state.as_mut(), None)
         };
         let event_services = std::cell::RefCell::new((event_camera, &mut self.registry.effects));
         let sound_handler = std::cell::RefCell::new(&mut self.sounds);

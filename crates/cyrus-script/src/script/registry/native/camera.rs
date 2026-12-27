@@ -36,6 +36,7 @@ impl GameHost<'_, '_, '_, '_> {
             let camera = self
                 .registry
                 .camera
+                .state
                 .as_ref()
                 .context("XResetCamera: camera session unavailable")?
                 .camera_actor

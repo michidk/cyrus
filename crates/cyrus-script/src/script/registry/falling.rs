@@ -304,7 +304,7 @@ impl ScriptWorld {
             if self.updates.animation_system && self.actors[index].animation.is_some() {
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
                 let event_context = super::effects::ActorEventContext::capture(self, id);
-                let event_camera = &mut self.camera;
+                let event_camera = &mut self.camera.state;
                 let event_effects = &mut self.effects;
                 let actor = &mut self.actors[index];
                 let surface = actor.surface;
@@ -438,7 +438,7 @@ impl ScriptWorld {
             if let (Some(group), true, true) = (group, self.updates.animation_system, animated) {
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
                 let event_context = super::effects::ActorEventContext::capture(self, id);
-                let event_camera = &mut self.camera;
+                let event_camera = &mut self.camera.state;
                 let event_effects = &mut self.effects;
                 let actor = &mut self.actors[index];
                 let surface = actor.surface;
@@ -541,7 +541,7 @@ impl ScriptWorld {
         if let Some(group) = request.filter(|_| self.updates.animation_system) {
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[index];
             let surface = actor.surface;
@@ -769,7 +769,7 @@ impl ScriptWorld {
         if let Some(group) = request.filter(|_| self.updates.animation_system) {
             let position = super::animation_sound_position(self.spatial.as_ref(), index);
             let event_context = super::effects::ActorEventContext::capture(self, id);
-            let event_camera = &mut self.camera;
+            let event_camera = &mut self.camera.state;
             let event_effects = &mut self.effects;
             let actor = &mut self.actors[index];
             let surface = actor.surface;
@@ -930,7 +930,7 @@ impl ScriptWorld {
             if let Some(request) = request.filter(|_| self.updates.animation_system) {
                 let position = super::animation_sound_position(self.spatial.as_ref(), index);
                 let event_context = super::effects::ActorEventContext::capture(self, id);
-                let event_camera = &mut self.camera;
+                let event_camera = &mut self.camera.state;
                 let event_effects = &mut self.effects;
                 let actor = &mut self.actors[index];
                 let surface = actor.surface;

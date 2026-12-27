@@ -66,7 +66,7 @@ impl ScriptWorld {
         let position = super::animation_sound_position(self.spatial.as_ref(), index);
         let mut events = super::effects::ActorEventDispatch {
             context: super::effects::ActorEventContext::capture(self, id),
-            camera: self.camera.as_mut(),
+            camera: self.camera.state.as_mut(),
             effects: &mut self.effects,
         };
         let mut emit = |actor, sound| {

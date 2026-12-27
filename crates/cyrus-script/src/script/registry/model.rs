@@ -1145,6 +1145,7 @@ impl ScriptWorld {
             if difference > 16 {
                 let camera = self
                     .camera
+                    .state
                     .as_ref()
                     .context("water model published camera unavailable")?;
                 self.spatial(camera.camera_actor)

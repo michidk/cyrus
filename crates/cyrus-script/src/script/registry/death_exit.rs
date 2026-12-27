@@ -34,7 +34,7 @@ impl ScriptWorld {
             .actor_mut(index)?
             .relocate(position, yaw);
         self.refresh_transform(player)?;
-        if let Some(camera) = self.camera.as_mut() {
+        if let Some(camera) = self.camera.state.as_mut() {
             camera.mark_cut();
         }
         Ok(())
@@ -85,7 +85,7 @@ impl ScriptWorld {
         }
         self.actors[index].model.ledge_support = None;
         self.refresh_transform(player)?;
-        if let Some(camera) = self.camera.as_mut() {
+        if let Some(camera) = self.camera.state.as_mut() {
             camera.mark_cut();
         }
         Ok(())
