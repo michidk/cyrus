@@ -5,9 +5,8 @@ use cyrus_script::script::ScriptWorld;
 use cyrus_soup::program::*;
 use cyrus_soup::{AnimationGroup, Attribute};
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
 fn move_counter_routes_low_bytes_and_preserves_other_motion_state() {

@@ -1,27 +1,33 @@
-//! Receiver-owned action-transition counter uses public property dispatch.
+//! Receiver-owned pending directional word uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_script::script::JumpMotion;
 use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
+use std::collections::BTreeMap;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
-use support::ordinary_collision_scene;
+use crate::support::advance;
+use crate::support::counter_scripts;
+use crate::support::ordinary_collision_scene;
 
 #[test]
-fn arms_time_routes_low_bytes_and_preserves_other_motion_state() {
-    for (value, expected) in [(0, 0), (48, 48), (207, 207), (-1, 255), (258, 2), (256, 0)] {
+fn action_flag_routes_full_signed_words_and_preserves_other_motion_state() {
+    for (value, expected) in [
+        (0, 0),
+        (-1, -1),
+        (256, 256),
+        (i32::MIN, i32::MIN),
+        (i32::MAX, i32::MAX),
+    ] {
         for (object, receiver) in [(Object::Me, 1), (Object::Named { string: 0 }, 0)] {
-            let scripts = counter_scripts(cyrus_soup::Property::ArmsTime, object, value, true);
+            let scripts = counter_scripts(cyrus_soup::Property::ActionFlag, object, value, true);
             let mut world = ScriptWorld::prepare(&scripts, 7).unwrap();
             let mut before =
                 serde_json::to_value(world.actors()[receiver].control_state().unwrap()).unwrap();
             advance(&mut world, 1).unwrap();
             assert_eq!(world.actors()[1].runtime().unwrap().variables(), [expected]);
             assert_eq!(world.flags(), [73]);
-            before["action_transition_counter"] = expected.into();
+            before["actions"] = serde_json::json!({"pending": expected as u32, "accepted": 0});
             assert_eq!(
                 serde_json::to_value(world.actors()[receiver].control_state().unwrap()).unwrap(),
                 before
@@ -30,7 +36,8 @@ fn arms_time_routes_low_bytes_and_preserves_other_motion_state() {
                 world.actors()[1 - receiver]
                     .control_state()
                     .unwrap()
-                    .action_transition_counter,
+                    .actions
+                    .pending,
                 0
             );
         }
@@ -38,15 +45,15 @@ fn arms_time_routes_low_bytes_and_preserves_other_motion_state() {
 }
 
 #[test]
-fn arms_time_reads_zero_and_rejects_absent_owners_before_continuation() {
-    let scripts = counter_scripts(cyrus_soup::Property::ArmsTime, Object::Me, 99, false);
+fn action_flag_reads_zero_and_rejects_absent_owners_before_continuation() {
+    let scripts = counter_scripts(cyrus_soup::Property::ActionFlag, Object::Me, 99, false);
     let mut world = ScriptWorld::prepare(&scripts, 7).unwrap();
     advance(&mut world, 0).unwrap();
     assert_eq!(world.actors()[0].runtime().unwrap().variables(), [0]);
     for write in [false, true] {
         for absent_receiver in [false, true] {
             let mut scripts = counter_scripts(
-                cyrus_soup::Property::ArmsTime,
+                cyrus_soup::Property::ActionFlag,
                 if absent_receiver {
                     Object::Player
                 } else {
@@ -64,7 +71,7 @@ fn arms_time_reads_zero_and_rejects_absent_owners_before_continuation() {
             assert!(format!("{error:#}").contains(if absent_receiver {
                 "Player property selected player unavailable"
             } else {
-                "arms_time control owner unavailable"
+                "action_flag control owner unavailable"
             }));
             assert_eq!(world.flags(), [12]);
             assert_eq!(world.actors()[0].runtime().unwrap().variables(), [4]);
@@ -82,7 +89,7 @@ fn automatic_fixture(
     cyrus_assets::animation::Animations,
     cyrus_script::player::data::PlayerScene,
 ) {
-    let mut scripts = counter_scripts(cyrus_soup::Property::ArmsTime, Object::Me, seed, true);
+    let mut scripts = counter_scripts(cyrus_soup::Property::ActionFlag, Object::Me, seed, true);
     scripts.instances.truncate(1);
     scripts.instances[0].object_type = PlacementType::MODEL;
     scripts.instances[0].active = 1;
@@ -92,7 +99,52 @@ fn automatic_fixture(
     actor.instance_variables.truncate(1);
     actor.attributes[Attribute::Collide] = 4;
     actor.attributes[Attribute::FallHold] = 1;
-    actor.program.steps.get_mut(&3).unwrap().operation = Operation::End { target: 1 };
+    let timer_write = Operation::Assign {
+        destination: Place::Property {
+            object: Object::Me,
+            reference: 295,
+        },
+        formula: Formula {
+            first: Value::Integer { value: 36 },
+            rest: vec![],
+        },
+    };
+    let mut old = std::mem::take(&mut actor.program.steps);
+    actor.program.steps = BTreeMap::from([
+        (0, old.remove(&0).unwrap()),
+        (
+            1,
+            Step {
+                next: 2,
+                operation: timer_write,
+            },
+        ),
+        (
+            2,
+            Step {
+                next: 3,
+                operation: old.remove(&1).unwrap().operation,
+            },
+        ),
+        (
+            3,
+            Step {
+                next: 4,
+                operation: old.remove(&2).unwrap().operation,
+            },
+        ),
+        (
+            4,
+            Step {
+                next: 5,
+                operation: Operation::End { target: 2 },
+            },
+        ),
+    ]);
+    scripts
+        .definition
+        .references
+        .push(cyrus_soup::Property::ActionTime);
     scripts.content_id = scripts.content_identity().unwrap();
     let data = cyrus_assets::animation::Animations {
         version: 2,
@@ -140,70 +192,62 @@ fn automatic_fixture(
 }
 
 #[test]
-fn ordinary_update_consumes_public_arms_timer_before_script_continuation() {
-    for (seed, ticks, expected, window) in [
-        (0, 1, 0, 1),
-        (2, 0, 0, 0),
-        (3, 1, 2, 1),
-        (6, 2, 4, 2),
-        (3, 4, 0, 4),
-        (127, 255, 0, 0),
-        (128, 0, 0, 0),
-        (255, 1, 0, 1),
-        (6, 258, 4, 2),
+fn production_window_promotes_full_pending_word_only_above_boundary() {
+    for (seed, accepted) in [
+        (256, 256u32),
+        (-256, 4_294_967_040u32),
+        (i32::MIN, 2_147_483_648),
     ] {
         let (mut world, data, scene) = automatic_fixture(seed);
-        world
-            .update_ordinary(
-                &data,
-                [600, 600],
-                cyrus_script::script::OrdinaryInputs {
-                    scripts: ScriptInputs {
-                        clock: ScriptClock {
-                            nominal_ticks: Some(ticks),
-                            frame_scale: Some(256),
-                            fine_ticks: Some(0),
-                            step_fps: Some(12),
+        for (ticks, pending, timer, word) in [(0, seed, 36, 0u32), (1, 0, 0, accepted)] {
+            world
+                .update_ordinary(
+                    &data,
+                    [600, 600],
+                    cyrus_script::script::OrdinaryInputs {
+                        scripts: ScriptInputs {
+                            clock: ScriptClock {
+                                nominal_ticks: Some(ticks),
+                                frame_scale: Some(256),
+                                fine_ticks: Some(0),
+                                step_fps: Some(12),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
-                        ..Default::default()
+                        scene: Some(&scene),
                     },
-                    scene: Some(&scene),
-                },
-                &mut cyrus_game::random::EngineRandom::default(),
-                &mut |_, _| Ok(()),
-                100,
-            )
-            .unwrap();
-        assert!(
-            world.actors()[0].failure().is_none(),
-            "{:?}",
-            world.actors()[0].failure()
-        );
-        let control = world.actors()[0].control_state().unwrap();
-        assert_eq!(control.action_transition_counter, expected);
-        assert_eq!(control.jump_window, window);
-        assert_eq!(control.actions, [0, 0]);
-        assert_eq!(control.queued_motion, JumpMotion::NONE);
-        advance(&mut world, 0).unwrap();
-        assert_eq!(
-            world.actors()[0].runtime().unwrap().variables(),
-            [i32::from(expected)]
-        );
-        assert_eq!(world.flags(), [73]);
+                    &mut cyrus_game::random::EngineRandom::default(),
+                    &mut |_, _| Ok(()),
+                    100,
+                )
+                .unwrap();
+            assert!(
+                world.actors()[0].failure().is_none(),
+                "{:?}",
+                world.actors()[0].failure()
+            );
+            let c = world.actors()[0].control_state().unwrap();
+            assert_eq!(c.actions, [pending as u32, word]);
+            assert_eq!(c.jump_window, timer);
+            assert_eq!(c.queued_motion, JumpMotion::NONE);
+            advance(&mut world, 0).unwrap();
+            assert_eq!(world.actors()[0].runtime().unwrap().variables(), [pending]);
+            assert_eq!(world.flags(), [73]);
+        }
     }
 }
 
 #[test]
-fn later_collision_failure_retains_already_consumed_timer_and_blocks_continuation() {
-    let (mut world, data, _) = automatic_fixture(6);
+fn missing_scene_keeps_pending_word_before_promotion_and_stops_continuation() {
+    let (mut world, data, _) = automatic_fixture(256);
     world
         .update_ordinary(
             &data,
             [600, 600],
             cyrus_script::script::OrdinaryInputs {
                 scripts: ScriptInputs {
-                    clock: ScriptClock::nominal(2),
+                    clock: ScriptClock::nominal(1),
                     ..Default::default()
                 },
                 scene: None,
@@ -219,14 +263,9 @@ fn later_collision_failure_retains_already_consumed_timer_and_blocks_continuatio
             .unwrap()
             .contains("ordinary collision scene unavailable")
     );
-    assert_eq!(
-        world.actors()[0]
-            .control_state()
-            .unwrap()
-            .action_transition_counter,
-        4
-    );
-    assert_eq!(world.actors()[0].control_state().unwrap().jump_window, 0);
+    let c = world.actors()[0].control_state().unwrap();
+    assert_eq!(c.actions, [256, 0]);
+    assert_eq!(c.jump_window, 36);
     assert!(advance(&mut world, 0).is_err());
     assert_eq!(world.flags(), [73]);
 }

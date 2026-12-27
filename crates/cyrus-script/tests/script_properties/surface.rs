@@ -5,8 +5,7 @@ use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::Thread;
 use cyrus_soup::program::*;
 
-mod support;
-use support::cache;
+use crate::support::cache;
 
 fn surface_scripts(object: Object, value: Option<i32>) -> Scripts {
     let mut scripts = cache();

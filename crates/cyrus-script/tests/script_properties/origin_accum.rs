@@ -4,9 +4,8 @@ use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptWorld};
 use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
 fn origin_accum_routes_full_signed_words_and_preserves_other_motion_state() {

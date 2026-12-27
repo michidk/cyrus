@@ -4,9 +4,8 @@ use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
 fn disable_script_routes_low_bytes_and_preserves_other_motion_state() {

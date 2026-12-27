@@ -5,9 +5,8 @@ use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::AnimationGroup;
 use cyrus_soup::program::*;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
 fn panic_group_routes_signed_words_without_a_playback_allocation() {

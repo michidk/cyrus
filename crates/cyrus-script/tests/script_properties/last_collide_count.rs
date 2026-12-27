@@ -1,26 +1,25 @@
-//! Receiver-owned collision-response low byte uses public property dispatch.
+//! Receiver-owned collision-response age uses public property dispatch.
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::surface::Surface;
 use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
-use std::collections::BTreeMap;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
-fn last_collide_routes_low_bytes_and_preserves_other_motion_state() {
+fn last_collide_count_routes_low_bytes_and_preserves_other_motion_state() {
     for (value, expected) in [(0, 0), (48, 48), (207, 207), (-1, 255), (258, 2), (256, 0)] {
         for (object, receiver) in [(Object::Me, 1), (Object::Named { string: 0 }, 0)] {
-            let scripts = counter_scripts(cyrus_soup::Property::LastCollide, object, value, true);
+            let scripts =
+                counter_scripts(cyrus_soup::Property::LastCollideCount, object, value, true);
             let mut world = ScriptWorld::prepare(&scripts, 7).unwrap();
             let mut before =
                 serde_json::to_value(world.actors()[receiver].control_state().unwrap()).unwrap();
             advance(&mut world, 1).unwrap();
             assert_eq!(world.actors()[1].runtime().unwrap().variables(), [expected]);
             assert_eq!(world.flags(), [73]);
-            before["last_collide"] = expected.into();
+            before["last_collide_count"] = expected.into();
             assert_eq!(
                 serde_json::to_value(world.actors()[receiver].control_state().unwrap()).unwrap(),
                 before
@@ -29,8 +28,7 @@ fn last_collide_routes_low_bytes_and_preserves_other_motion_state() {
                 world.actors()[1 - receiver]
                     .control_state()
                     .unwrap()
-                    .last_collide
-                    .bits() as u8,
+                    .last_collide_count,
                 0
             );
         }
@@ -38,15 +36,20 @@ fn last_collide_routes_low_bytes_and_preserves_other_motion_state() {
 }
 
 #[test]
-fn last_collide_reads_zero_and_rejects_absent_owners_before_continuation() {
-    let scripts = counter_scripts(cyrus_soup::Property::LastCollide, Object::Me, 99, false);
+fn last_collide_count_reads_zero_and_rejects_absent_owners_before_continuation() {
+    let scripts = counter_scripts(
+        cyrus_soup::Property::LastCollideCount,
+        Object::Me,
+        99,
+        false,
+    );
     let mut world = ScriptWorld::prepare(&scripts, 7).unwrap();
     advance(&mut world, 0).unwrap();
     assert_eq!(world.actors()[0].runtime().unwrap().variables(), [0]);
     for write in [false, true] {
         for absent_receiver in [false, true] {
             let mut scripts = counter_scripts(
-                cyrus_soup::Property::LastCollide,
+                cyrus_soup::Property::LastCollideCount,
                 if absent_receiver {
                     Object::Player
                 } else {
@@ -64,7 +67,7 @@ fn last_collide_reads_zero_and_rejects_absent_owners_before_continuation() {
             assert!(format!("{error:#}").contains(if absent_receiver {
                 "Player property selected player unavailable"
             } else {
-                "last_collide control owner unavailable"
+                "last_collide_count control owner unavailable"
             }));
             assert_eq!(world.flags(), [12]);
             assert_eq!(world.actors()[0].runtime().unwrap().variables(), [4]);
@@ -75,65 +78,28 @@ fn last_collide_reads_zero_and_rejects_absent_owners_before_continuation() {
     }
 }
 
-fn response_fixture(value: i32, water_mark: bool) -> ScriptWorld {
-    let mut scripts = counter_scripts(cyrus_soup::Property::LastCollide, Object::Me, value, true);
+fn response_fixture(seed: i32, marked: bool) -> ScriptWorld {
+    let mut scripts = counter_scripts(
+        cyrus_soup::Property::LastCollideCount,
+        Object::Me,
+        seed,
+        true,
+    );
     scripts
-        .definition
-        .references
-        .push(cyrus_soup::Property::LastCollideCount);
-    let actor = scripts.actors.get_mut("LOGIC").unwrap();
-    let mut old = std::mem::take(&mut actor.program.steps);
-    actor.program.steps = BTreeMap::from([
-        (
-            0,
-            Step {
-                next: 1,
-                operation: Operation::Assign {
-                    destination: Place::Property {
-                        object: Object::Me,
-                        reference: 295,
-                    },
-                    formula: Formula {
-                        first: Value::Integer { value: 37 },
-                        rest: vec![],
-                    },
-                },
-            },
-        ),
-        (
-            1,
-            Step {
-                next: 2,
-                operation: old.remove(&0).unwrap().operation,
-            },
-        ),
-        (
-            2,
-            Step {
-                next: 3,
-                operation: old.remove(&1).unwrap().operation,
-            },
-        ),
-        (
-            3,
-            Step {
-                next: 4,
-                operation: old.remove(&2).unwrap().operation,
-            },
-        ),
-        (
-            4,
-            Step {
-                next: 5,
-                operation: Operation::End { target: 2 },
-            },
-        ),
-    ]);
+        .actors
+        .get_mut("LOGIC")
+        .unwrap()
+        .program
+        .steps
+        .get_mut(&3)
+        .unwrap()
+        .operation = Operation::End { target: 1 };
     scripts.content_id = scripts.content_identity().unwrap();
     let mut world = ScriptWorld::prepare(&scripts, 7).unwrap();
     world.prepare_spatial().unwrap();
+    advance(&mut world, 0).unwrap();
     let id = world.id(0).unwrap();
-    if water_mark {
+    if marked {
         world.set_actor_surface(id, Surface::UNKNOWN).unwrap();
         assert!(world.retain_ordinary_water_position(id).unwrap());
         let rollback = world
@@ -145,36 +111,38 @@ fn response_fixture(value: i32, water_mark: bool) -> ScriptWorld {
                 .rollback_ordinary_water(id, None, &rollback, &mut |_, _| Ok(()))
                 .unwrap()
         );
+        assert_eq!(
+            world.actors()[0]
+                .control_state()
+                .unwrap()
+                .last_collide
+                .bits()
+                .wrapping_shr(16) as u8,
+            1
+        );
     }
-    advance(&mut world, 0).unwrap();
-    let c = world.actors()[0].control_state().unwrap();
-    assert_eq!(c.last_collide.bits() as u8, value as u8);
-    assert_eq!(
-        c.last_collide.bits().wrapping_shr(16) as u8,
-        u8::from(water_mark)
-    );
-    assert_eq!(c.last_collide_count, 37);
-    assert_eq!(c.last_collide.bits() & 0xff00_ff00, 0);
     world
 }
 
 #[test]
-fn wrapper_distinguishes_low_byte_from_independent_transition_and_age() {
-    for (value, marked, age) in [
-        (0, false, 0),
-        (128, false, 38),
-        (255, false, 38),
-        (0, true, 38),
-        (128, true, 38),
+fn ordinary_wrapper_consumes_property_age_after_real_water_response() {
+    for (seed, ticks, expected) in [
+        (0, 1, 1),
+        (198, 1, 199),
+        (199, 2, 201),
+        (199, 100, 43),
+        (200, 100, 200),
+        (255, 1, 255),
+        (199, 256, 199),
     ] {
-        let mut world = response_fixture(value, marked);
+        let mut world = response_fixture(seed, true);
         let id = world.id(0).unwrap();
         world
             .advance(
                 id,
                 ScriptStage::OrdinaryMain,
                 ScriptInputs {
-                    clock: ScriptClock::nominal(1),
+                    clock: ScriptClock::nominal(ticks),
                     ..Default::default()
                 },
                 None,
@@ -183,34 +151,58 @@ fn wrapper_distinguishes_low_byte_from_independent_transition_and_age() {
             )
             .unwrap();
         let c = world.actors()[0].control_state().unwrap();
-        assert_eq!(c.last_collide.bits() as u8, 0);
+        assert_eq!(c.last_collide_count, expected);
         assert_eq!(c.last_collide.bits().wrapping_shr(16) as u8, 0);
+        assert_eq!(c.last_collide.bits() as u8, 0);
         assert_eq!(c.last_collide.bits() & 0xff00_ff00, 0);
-        assert_eq!(c.last_collide_count, age);
+        assert_eq!(c.overlap_contact_identifier, 0);
+        assert_eq!(c.actions, [0, 0]);
         advance(&mut world, 0).unwrap();
-        assert_eq!(world.actors()[0].runtime().unwrap().variables(), [0]);
+        assert_eq!(
+            world.actors()[0].runtime().unwrap().variables(),
+            [i32::from(expected)]
+        );
         assert_eq!(world.flags(), [73]);
     }
 }
 
 #[test]
-fn missing_response_clock_retains_low_byte_and_independent_transition_until_retry() {
-    let mut world = response_fixture(128, true);
+fn zero_record_resets_even_saturated_age_and_no_ticks_failure_retains_marks() {
+    let mut world = response_fixture(255, false);
+    let id = world.id(0).unwrap();
+    world.finish_ordinary_script_response(id, None).unwrap();
+    advance(&mut world, 0).unwrap();
+    assert_eq!(world.actors()[0].runtime().unwrap().variables(), [0]);
+    let mut world = response_fixture(199, true);
     let id = world.id(0).unwrap();
     let error = world.finish_ordinary_script_response(id, None).unwrap_err();
     assert!(error.to_string().contains("requires nominal_ticks"));
-    let c = world.actors()[0].control_state().unwrap();
-    assert_eq!(c.last_collide.bits() as u8, 128);
-    assert_eq!(c.last_collide.bits().wrapping_shr(16) as u8, 1);
-    assert_eq!(c.last_collide_count, 37);
-    world.finish_ordinary_script_response(id, Some(1)).unwrap();
-    advance(&mut world, 0).unwrap();
-    assert_eq!(world.actors()[0].runtime().unwrap().variables(), [0]);
     assert_eq!(
         world.actors()[0]
             .control_state()
             .unwrap()
             .last_collide_count,
-        38
+        199
+    );
+    assert_eq!(
+        world.actors()[0]
+            .control_state()
+            .unwrap()
+            .last_collide
+            .bits()
+            .wrapping_shr(16) as u8,
+        1
+    );
+    world.finish_ordinary_script_response(id, Some(2)).unwrap();
+    advance(&mut world, 0).unwrap();
+    assert_eq!(world.actors()[0].runtime().unwrap().variables(), [201]);
+    assert_eq!(
+        world.actors()[0]
+            .control_state()
+            .unwrap()
+            .last_collide
+            .bits()
+            .wrapping_shr(16) as u8,
+        0
     );
 }

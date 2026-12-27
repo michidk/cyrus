@@ -6,9 +6,8 @@ use cyrus_soup::Attribute;
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 #[test]
 fn ai_type_routes_unsigned_low_bytes_without_changing_adjacent_or_other_control() {

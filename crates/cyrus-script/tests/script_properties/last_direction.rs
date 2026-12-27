@@ -8,8 +8,7 @@ use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
 
-mod support;
-use support::{advance, cache};
+use crate::support::{advance, cache};
 
 fn classification_scripts(object: Object, value: i32, write: bool) -> Scripts {
     let mut scripts = cache();

@@ -5,8 +5,7 @@ use cyrus_assets::surface::Surface;
 use cyrus_script::script::ScriptWorld;
 use cyrus_soup::program::*;
 
-mod support;
-use support::{advance, cache};
+use crate::support::{advance, cache};
 
 fn origin_scripts(object: Object, value: i32, write: bool) -> Scripts {
     let mut scripts = cache();

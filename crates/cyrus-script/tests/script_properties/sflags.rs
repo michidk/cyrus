@@ -5,9 +5,8 @@ use cyrus_script::script::ScriptWorld;
 use cyrus_soup::program::*;
 use std::collections::BTreeMap;
 
-mod support;
-use support::advance;
-use support::counter_scripts;
+use crate::support::advance;
+use crate::support::counter_scripts;
 
 fn prepare_models(
     world: &mut ScriptWorld,
