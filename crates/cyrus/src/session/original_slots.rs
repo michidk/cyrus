@@ -29,6 +29,7 @@ pub(super) fn list(install: &Path) -> Result<Vec<SaveSlot>> {
         root.path().display()
     );
     let mut slots = Vec::new();
+    let mut identities = std::collections::BTreeSet::new();
     for entry in std::fs::read_dir(root.path())? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
@@ -45,32 +46,73 @@ pub(super) fn list(install: &Path) -> Result<Vec<SaveSlot>> {
             entry.path().display()
         );
         // A slot folder without its save file holds no save: skip it like an unused slot.
-        let has_save = std::fs::read_dir(entry.path())?
+        let files = std::fs::read_dir(entry.path())?
             .collect::<std::io::Result<Vec<_>>>()?
-            .iter()
-            .any(|file| file.file_name().eq_ignore_ascii_case("SAVEGAME.SAV"));
-        if !has_save {
+            .into_iter()
+            .filter(|file| file.file_name().eq_ignore_ascii_case("SAVEGAME.SAV"))
+            .collect::<Vec<_>>();
+        let Some(file) = files.first() else {
             continue;
-        }
+        };
+        ensure!(
+            identities.insert(slot),
+            "original save root {}: duplicate slot identity {slot}",
+            root.path().display()
+        );
+        let modified = file.metadata()?.modified()?;
         let saved = rgpre::import::savegame::load_save_slot(entry.path())
             .with_context(|| format!("original save slot {slot} {}", entry.path().display()))?;
-        slots.push(SaveSlot {
-            source: SaveSlotSource::Original {
-                world_id: saved.game.metadata.world_id,
+        let thumbnail = thumbnail(&saved.game)
+            .with_context(|| format!("original save slot {slot} thumbnail"))?;
+        slots.push((
+            SaveSlot {
+                source: SaveSlotSource::Original {
+                    world_id: saved.game.metadata.world_id,
+                },
+                slot,
+                description: saved.game.metadata.description,
+                revision: String::new(),
+                thumbnail,
             },
-            slot,
-            description: saved.game.metadata.description,
-            revision: String::new(),
-            thumbnail: None,
-        });
+            modified,
+        ));
     }
-    slots.sort_by_key(|slot| slot.slot);
-    ensure!(
-        slots.windows(2).all(|pair| pair[0].slot != pair[1].slot),
-        "original save root {}: duplicate slot identities",
-        root.path().display()
-    );
-    Ok(slots)
+    slots.sort_by_key(|(slot, modified)| (std::cmp::Reverse(*modified), slot.slot));
+    Ok(slots.into_iter().map(|(slot, _)| slot).collect())
+}
+
+fn thumbnail(game: &rgpre::import::savegame::SaveGame) -> Result<Option<Vec<u8>>> {
+    use image::ImageEncoder;
+    use rgpre::import::savegame::SaveImageKind;
+    let Some(preview) = game.image(SaveImageKind::Thumbnail)? else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes).write_image(
+        &rgba(&preview),
+        SaveImageKind::Thumbnail.width() as u32,
+        SaveImageKind::Thumbnail.height() as u32,
+        image::ExtendedColorType::Rgba8,
+    )?;
+    Ok(Some(bytes))
+}
+
+fn rgba(image: &rgpre::import::savegame::SaveImage) -> Vec<u8> {
+    image
+        .pixels()
+        .iter()
+        .flat_map(|&pixel| {
+            let red = ((pixel >> 11) & 31) as u8;
+            let green = ((pixel >> 5) & 63) as u8;
+            let blue = (pixel & 31) as u8;
+            [
+                (red << 3) | (red >> 2),
+                (green << 2) | (green >> 4),
+                (blue << 3) | (blue >> 2),
+                255,
+            ]
+        })
+        .collect()
 }
 
 /// Resolve a selected original slot without trusting host-supplied filesystem paths.
@@ -134,28 +176,12 @@ pub(super) fn loading_request(
             game.metadata.world_id
         )
     })?;
-    // The saved Glide framebuffer contains RGB565 words, not palette indices.
-    let rgba = screen
-        .pixels()
-        .iter()
-        .flat_map(|&pixel| {
-            let red = ((pixel >> 11) & 31) as u8;
-            let green = ((pixel >> 5) & 63) as u8;
-            let blue = (pixel & 31) as u8;
-            [
-                (red << 3) | (red >> 2),
-                (green << 2) | (green >> 4),
-                (blue << 3) | (blue >> 2),
-                255,
-            ]
-        })
-        .collect();
     cyrus_startup::SavedWorldLoadRequest::new(
         game.metadata.world_id,
         cyrus_assets::menu::MenuPicture {
             width: 640,
             height: 480,
-            rgba,
+            rgba: rgba(&screen),
         },
     )
 }
@@ -195,7 +221,23 @@ mod tests {
             ])
             .unwrap();
             std::fs::write(dir.join("SAVEGAME.SAV"), &bytes).unwrap();
+            self.modified(number, u64::from(number));
             bytes
+        }
+        fn modified(&self, number: u16, seconds: u64) {
+            std::fs::File::options()
+                .write(true)
+                .open(
+                    self.0
+                        .join(format!("savegame/SAVEGAME.{number:03}/SAVEGAME.SAV")),
+                )
+                .unwrap()
+                .set_times(
+                    std::fs::FileTimes::new().set_modified(
+                        std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+                    ),
+                )
+                .unwrap();
         }
     }
     impl Drop for Install {
@@ -209,6 +251,7 @@ mod tests {
         assert!(list(&install.0).unwrap().is_empty());
         let before = install.slot(2, 15);
         install.slot(0, 1);
+        install.modified(0, 3);
         let slots = list(&install.0).unwrap();
         assert_eq!(slots.iter().map(|s| s.slot).collect::<Vec<_>>(), [0, 2]);
         assert_eq!(slots[1].source, SaveSlotSource::Original { world_id: 15 });
@@ -217,6 +260,58 @@ mod tests {
             std::fs::read(install.0.join("savegame/SAVEGAME.002/SAVEGAME.SAV")).unwrap(),
             before
         );
+    }
+    #[test]
+    fn original_listing_orders_save_file_times_then_slot_identities() {
+        let install = Install::new();
+        for number in [2, 0, 4] {
+            install.slot(number, 1);
+            install.modified(number, if number == 0 { 20 } else { 10 });
+        }
+        let identities = || {
+            list(&install.0)
+                .unwrap()
+                .iter()
+                .map(|slot| slot.slot)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(identities(), [0, 2, 4]);
+        install.modified(4, 15);
+        assert_eq!(identities(), [0, 4, 2]);
+    }
+
+    #[test]
+    fn original_preview_decodes_rgb565_without_resampling_or_screen_fallback() {
+        use rgpre::import::savegame::{SaveSection, parse_savegame_file};
+        let install = Install::new();
+        let bytes = install.slot(0, 1);
+        let mut game = parse_savegame_file(&bytes).unwrap();
+        assert!(thumbnail(&game).unwrap().is_none());
+        let pixels = [0xf800u16, 0x07e0, 0x001f, 0xffff, 0x0000];
+        game.sections.push(SaveSection {
+            name: *b"THMB",
+            data: (0..256 * 192)
+                .flat_map(|index| pixels[index % pixels.len()].to_le_bytes())
+                .collect(),
+        });
+        let preview = image::load_from_memory(&thumbnail(&game).unwrap().unwrap())
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(preview.dimensions(), (256, 192));
+        for (index, expected) in [
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+            [0, 0, 255, 255],
+            [255; 4],
+            [0, 0, 0, 255],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(preview.get_pixel(index as u32, 0).0, expected);
+        }
+        game.sections.last_mut().unwrap().data.pop();
+        assert!(thumbnail(&game).is_err());
     }
     #[test]
     fn original_load_resolves_case_and_rejects_stale_world_identity_without_writes() {

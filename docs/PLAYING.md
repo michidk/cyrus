@@ -146,6 +146,11 @@ Cyrus session before restoration. Conversion does not write a converted save;
 use **Save** after a successful import to keep it in Cyrus's native store.
 Original slots are never overwritten or deleted by Cyrus.
 
+**Verified:** original entries display their stored book previews and sort newest
+save-file modification time first, with slot number breaking ties, following
+preservation's saved-image and book-list rules. A save without a preview leaves
+the picture empty rather than substituting its loading screen.
+
 **Unknown:** complete original-save compatibility. Unsupported script or service
 state rejects the load and preserves the previous session; the partial-import
 fallback is disabled. Original-save continuation remains unaccepted. See the

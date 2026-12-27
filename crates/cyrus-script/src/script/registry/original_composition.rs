@@ -187,6 +187,8 @@ impl ScriptWorld {
                 pool.locals = owner.script_local_offset();
             }
         }
+        self.actor_prelighting = None;
+        self.prepare_actor_prelighting()?;
         Ok(self)
     }
 }

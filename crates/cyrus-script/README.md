@@ -68,6 +68,15 @@ retained move order; an absent defence selector does not replace a saved attack
 selector or select an invented motion. The format ownership is documented in
 [preservation](https://github.com/michidk/redguard-preservation/blob/main/docs/formats/SAVEGAME.md#actor-combat-restoration).
 
+Model presentation selects a slave's retained attached pose and model coordinates
+even when no live family parent exists after import. It does not recompute the
+local transform or require a new family attachment to present saved state
+(preservation `SOUP.md`, model-position processing).
+
+Original world import seals actor-prelighting inputs after restoring saved model
+owners, so rendered replacement preparation receives the same checkpoint as
+headless continuation instead of treating a newly converted session as legacy.
+
 F1/F10 information overlays suspend updates while retaining the player's script binding and displayed animation pose. Closing them resumes that continuation.
 
 Topic menus retain the installed forward/back bindings even when a mod claims

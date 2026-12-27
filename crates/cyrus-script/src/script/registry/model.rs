@@ -863,13 +863,6 @@ impl ScriptWorld {
             };
             let actor = &self.actors[index];
             let family_position = actor.attributes()[Attribute::Slave] != 0;
-            if family_position {
-                ensure!(
-                    self.spatial(id)?.parent.is_some() && self.spatial(id)?.effective.is_some(),
-                    "world {} instance {index}: family model position owner unavailable",
-                    self.world
-                );
-            }
             // A linked actor takes its owner-relative position and skips water processing.
             let linked_position = if family_position {
                 None
@@ -923,10 +916,19 @@ impl ScriptWorld {
                     )?;
                 }
             }
-            if self.spatial(id)?.parent.is_none() {
+            if !family_position && self.spatial(id)?.parent.is_none() {
                 self.refresh_transform(id)?;
             }
-            let pose = self.spatial(id)?.query_pose()?;
+            let pose = if family_position {
+                self.spatial(id)?.effective.with_context(|| {
+                    format!(
+                        "world {} instance {index}: family model pose unavailable",
+                        self.world
+                    )
+                })?
+            } else {
+                self.spatial(id)?.query_pose()?
+            };
             let previous_position = self.actors[index].model.position;
             if animation.is_some() {
                 self.actors[index].model.animation_radius = radius;

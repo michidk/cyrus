@@ -2,6 +2,34 @@
 use super::*;
 
 #[test]
+fn imported_slave_without_family_parent_retains_saved_model_pose() -> anyhow::Result<()> {
+    let (mut world, data, _) = static_model_fixture(cache());
+    let actor = world.id(0)?;
+    let identifier = world.actors()[actor.index].runtime_identifier.unwrap();
+    let mut object = synthetic_original_player([100, 200, 300]);
+    object.object_id = i32::from(identifier as u16);
+    object.body[20..22].copy_from_slice(&identifier.to_le_bytes());
+    let mut attributes = world.actors()[actor.index].attributes().clone();
+    attributes[Attribute::Slave] = 1;
+    object.attributes = Some(*attributes.bytes());
+    let matrix = set_imported_quarter_turn(&mut object);
+    object.body[0x39..0x3d].copy_from_slice(&12.5f32.to_le_bytes());
+    object.body[0xd7..0xdb].copy_from_slice(&4096i32.to_le_bytes());
+    world.restore_original_actor_states(&[(actor, &object)])?;
+    assert!(world.spatial(actor)?.parent.is_none());
+    for _ in 0..2 {
+        world.refresh_families()?;
+        world.refresh_model_presentations(&data, &[actor])?;
+        let current = world.model_presentation(actor)?.unwrap();
+        assert_eq!(current.position[0], 12.5);
+        assert_eq!(current.pose.position[0], 4096);
+        assert_eq!(current.pose.matrix, matrix);
+        assert_eq!(world.spatial(actor)?.local.position, [100, 200, 300]);
+    }
+    Ok(())
+}
+
+#[test]
 fn original_actor_state_preserves_histories_and_rejects_without_mutation() -> anyhow::Result<()> {
     let (scripts, mut world, data, mut scene) = player_walking_fixture();
     scene.source_identity = Some("synthetic-original-actor".into());

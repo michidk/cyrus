@@ -3127,6 +3127,7 @@ dependencies = [
  "cyrus-soup",
  "cyrus-startup",
  "cyrus-world",
+ "image",
  "redguard-preservation",
  "serde",
  "serde_json",

@@ -35,6 +35,7 @@ cyrus-script = { workspace = true, features = ["original-save-import"] }
 cyrus-soup.workspace = true
 cyrus-control.workspace = true
 anyhow.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
 blake3.workspace = true
 clap.workspace = true
 # Load libwayland at runtime instead of linking it, so the binary starts on hosts without it.

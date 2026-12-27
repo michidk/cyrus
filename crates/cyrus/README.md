@@ -112,8 +112,11 @@ opens the cheat console in a world. See [Playing](../../docs/PLAYING.md) for con
 - Settings, saves, caches and logs live where `cyrus-config` decides. Native cheat persistence writes the installation's `REDGUARD.CHT`, shared with the original game; console preferences remain in the config directory.
 - Default startup opens the book after the splash and title. Starting a world requires
   New Game, loading a save, or an explicit launch shortcut.
-- Save slots hold cyrus session documents. Original `SAVEGAME.SAV` and `.TSG`
-  files are not load inputs ([#93](https://github.com/michidk/cyrus/issues/93)).
+- Save slots hold cyrus session documents. Native builds also list read-only
+  original saves for complete-session import; unsupported state rejects the load
+  ([#93](https://github.com/michidk/cyrus/issues/93)). Original entries use their
+  saved RGB565 previews and sort by save-file modification time, newest first,
+  with slot number breaking ties (preservation `SAVEGAME.md` and `engine/menu.md`).
   Each native slot records the active mods (id and version). Loading a slot whose
   mods differ logs the differences and shows them for ten seconds, then loads anyway.
   Older slots without the list load without a check.

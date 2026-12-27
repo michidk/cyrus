@@ -155,6 +155,12 @@ dev container the renderer, not the game logic, limits the frame rate: an optimi
 default size runs at about 5 to 11. Measure the frame rate (control `state`, field `frame`)
 before comparing timing-dependent behaviour such as combat pacing with the original.
 
+Use the maintained dev image or an up-to-date Mesa stack for lavapipe checks.
+**Verified:** Mesa 22.3.6 can abort inside the software Vulkan driver while
+re-entering the book during original-save import; the same executable proceeds
+past that point with Mesa 25.0.7. A driver abort is not evidence that the save
+decoder rejected the slot. Headless checks do not exercise this rendering path.
+
 A slow native run in the container is slow, not hung. The unoptimized build under software
 rendering draws about 1 to 2 frames per second, and the game clock advances only about 0.2 to 0.4
 game seconds per wall second (older builds ran about 0.015, which looks like a frozen clock). Poll

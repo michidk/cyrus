@@ -596,6 +596,13 @@ fn retained_execution_population(poll_wait: bool) -> Result<()> {
             },
             section(*b"SVG2")?,
         )?;
+        for index in 0..world.actors().len() {
+            let actor = world.id(index)?;
+            if let Some(prelight) = world.actor_prelight(actor)? {
+                assert_eq!(Some(prelight.position()), world.model_position(actor)?);
+                assert_eq!(prelight.matrix(), world.spatial(actor)?.local.matrix.0);
+            }
+        }
         let before = serde_json::to_value(world.snapshot(&sources)?)?;
         let mut invalid_shells = shells.clone();
         // Shells are visited after every actor and map-code owner. Failure here
