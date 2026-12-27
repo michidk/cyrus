@@ -23,7 +23,7 @@ impl GameHost<'_, '_, '_, '_> {
                     .context("Resurrect: receiver lifecycle unavailable")?;
                 if control.killed || control.ai_type == AiType::DEAD {
                     control.killed = false;
-                    self.registry.lifecycle.revive(self.index);
+                    self.registry.observed.lifecycle.revive(self.index);
                     // A selector-6 receiver with combat state first runs the unconditional part
                     // of the end-of-combat reset; the script-control bit stays (it is only
                     // cleared there while the killed flag is still set).

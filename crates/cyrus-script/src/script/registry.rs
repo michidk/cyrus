@@ -29,6 +29,7 @@ mod camera;
 mod camera_drive;
 mod combat_tables;
 mod native;
+mod observations;
 mod property;
 mod script_control;
 pub use camera_drive::{CameraDrive, CameraFrameSnapshot, CameraFrameState, PublishedCamera};
@@ -825,12 +826,7 @@ pub struct ScriptWorld {
     /// The selected player's animation pace this update and the fraction of a tick carried
     /// between updates; not saved.
     player_tempo: (f32, f32),
-    /// Natives a mod watches and the calls made to them since the log was last taken; not saved.
-    native_watch: BTreeSet<Native>,
-    native_calls: Vec<NativeCall>,
-    damage: damage::DamageLog,
-    defence_pacing: std::collections::BTreeMap<usize, defence::DefencePacingObservation>,
-    lifecycle: lifecycle::LifecycleLog,
+    observed: observations::Observations,
     combat: combat_tables::CombatTables,
     /// Letters whose key state word `PressKey` cleared and that have not been released since.
     /// Input state, not saved gameplay state.
@@ -917,15 +913,15 @@ impl ScriptWorld {
     /// Watch calls to these natives: each call is logged for [`Self::take_native_calls`] until the
     /// log holds [`NATIVE_LOG_LIMIT`] entries. An empty set stops watching.
     pub fn watch_natives(&mut self, natives: BTreeSet<Native>) {
-        self.native_watch = natives;
-        if self.native_watch.is_empty() {
-            self.native_calls.clear();
+        self.observed.native_watch = natives;
+        if self.observed.native_watch.is_empty() {
+            self.observed.native_calls.clear();
         }
     }
 
     /// The watched native calls made since the last call, oldest first.
     pub fn take_native_calls(&mut self) -> Vec<NativeCall> {
-        std::mem::take(&mut self.native_calls)
+        std::mem::take(&mut self.observed.native_calls)
     }
 
     /// A mod's jump scales for the selected player. A change waits until the player is on the
@@ -3191,7 +3187,7 @@ impl ScriptWorld {
                 "locals": actor.runtime.as_ref().map(|runtime| runtime.variables()),
                 "attributes": actor.attributes,
                 "control": actor.control, "surface": actor.surface,
-                "combat_pacing": self.defence_pacing.get(&index),
+                "combat_pacing": self.observed.defence_pacing.get(&index),
                 "spatial": self.spatial.as_ref().and_then(|spatial| spatial.actor(index).ok()),
                 "animation": actor.animation.as_ref().map(|animation| serde_json::json!({
                     "current_group": animation.playback.current_group(),
@@ -5158,8 +5154,8 @@ impl Host for GameHost<'_, '_, '_, '_> {
             target == &Target::Me,
             "inspection target {target:?} unsupported"
         );
-        if self.registry.native_watch.contains(&function)
-            && self.registry.native_calls.len() < NATIVE_LOG_LIMIT
+        if self.registry.observed.native_watch.contains(&function)
+            && self.registry.observed.native_calls.len() < NATIVE_LOG_LIMIT
         {
             let call = NativeCall {
                 function,
@@ -5172,7 +5168,7 @@ impl Host for GameHost<'_, '_, '_, '_> {
                     })
                     .collect(),
             };
-            self.registry.native_calls.push(call);
+            self.registry.observed.native_calls.push(call);
         }
         // The installed changed-actor list capacity travels with the scene the host supplies.
         if let Some(source) = self.inputs.player_collision {
@@ -5703,11 +5699,7 @@ mod fighting_tests {
             player_tuning: Default::default(),
             player_requests: Default::default(),
             player_tempo: (1.0, 0.0),
-            native_watch: BTreeSet::new(),
-            native_calls: Vec::new(),
-            damage: Default::default(),
-            defence_pacing: Default::default(),
-            lifecycle: Default::default(),
+            observed: Default::default(),
             combat: combat_tables::CombatTables {
                 in_combat_threshold: Some(threshold),
                 ..Default::default()

@@ -421,6 +421,7 @@ module where it is defined and regenerate.
 - `src/script/registry/native/tasks.rs` — Tasks native-call dispatch.
 - `src/script/registry/native/weapon.rs` — Weapon native-call dispatch.
 - `src/script/registry/native/world.rs` — World native-call dispatch.
+- `src/script/registry/observations.rs` — What a world records about its own updates for hosts and mods to read; none of it is saved.
 - `src/script/registry/obstacle.rs` — Ordinary forward segment response retains the pre-script candidate list.
 - `src/script/registry/ordinary.rs` — Automatic ordinary map stages share the installed clock and logical actor state.
 - `src/script/registry/original_actor.rs` — Retained actor values bind before any native receiver is changed.

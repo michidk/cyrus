@@ -37,7 +37,7 @@ impl ScriptWorld {
     /// events are retained. Transient observations are neither saved nor restored.
     /// The presentation adapter distributes this batch to all interested mods.
     pub fn take_damage_events(&mut self) -> Vec<DamageEvent> {
-        self.damage.0.drain(..).collect()
+        self.observed.damage.0.drain(..).collect()
     }
 
     /// Attach a known combat source only to the health reduction just observed.
@@ -46,6 +46,7 @@ impl ScriptWorld {
             return;
         }
         if let Some(event) = self
+            .observed
             .damage
             .0
             .back_mut()
@@ -68,7 +69,7 @@ impl ScriptWorld {
             .query_position(actor)
             .ok()
             .map(|position| position.map(|q8| q8 as f32 / 256.0));
-        self.damage.push(DamageEvent {
+        self.observed.damage.push(DamageEvent {
             actor,
             name: self.actors[index].name().to_owned(),
             loss: before - after,

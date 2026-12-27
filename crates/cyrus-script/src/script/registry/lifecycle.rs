@@ -87,6 +87,7 @@ impl ScriptWorld {
             actor: id,
             name: actor.name().to_owned(),
             revision: self
+                .observed
                 .lifecycle
                 .revisions
                 .get(&index)
@@ -111,7 +112,8 @@ impl ScriptWorld {
 
     /// Consume up to 4096 recent committed transitions, oldest first. Not saved or replayed.
     pub fn take_death_events(&mut self) -> Vec<DeathEvent> {
-        self.lifecycle
+        self.observed
+            .lifecycle
             .events
             .drain(..)
             .map(|(_, event)| event)
@@ -129,7 +131,7 @@ impl ScriptWorld {
         let revived = control.ai_type == AiType::DEAD && value != AiType::DEAD;
         control.ai_type = value;
         if revived {
-            self.lifecycle.revive(index);
+            self.observed.lifecycle.revive(index);
         }
         if transition {
             let id = ScriptActorId {
@@ -137,12 +139,12 @@ impl ScriptWorld {
                 index,
             };
             let snapshot = self.actor_snapshot(id).expect("validated lifecycle actor");
-            if self.lifecycle.events.len() == LIMIT {
-                self.lifecycle.events.pop_front();
+            if self.observed.lifecycle.events.len() == LIMIT {
+                self.observed.lifecycle.events.pop_front();
             }
-            self.lifecycle.sequence += 1;
-            self.lifecycle.events.push_back((
-                self.lifecycle.sequence,
+            self.observed.lifecycle.sequence += 1;
+            self.observed.lifecycle.events.push_back((
+                self.observed.lifecycle.sequence,
                 DeathEvent {
                     snapshot,
                     source_position: None,
@@ -158,7 +160,7 @@ impl ScriptWorld {
         target: ScriptActorId,
         source: Option<[i32; 3]>,
     ) {
-        for (sequence, event) in &mut self.lifecycle.events {
+        for (sequence, event) in &mut self.observed.lifecycle.events {
             if *sequence <= first {
                 continue;
             }
@@ -169,6 +171,6 @@ impl ScriptWorld {
     }
 
     pub(super) fn death_observation_count(&self) -> u64 {
-        self.lifecycle.sequence
+        self.observed.lifecycle.sequence
     }
 }

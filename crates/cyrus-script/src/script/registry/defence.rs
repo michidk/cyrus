@@ -43,7 +43,7 @@ impl ScriptWorld {
             return;
         };
         let sum = (cached_bios_sample as i32).wrapping_add(combat.allocation_index);
-        self.defence_pacing.insert(
+        self.observed.defence_pacing.insert(
             index,
             DefencePacingObservation {
                 ordinary_update: self.ordinary_updates,
