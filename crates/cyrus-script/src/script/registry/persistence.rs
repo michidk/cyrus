@@ -773,6 +773,38 @@ pub struct WorldSnapshotSources<'a> {
     /// immutable once decoded, so an owner may reuse it; leave `None` to compute on demand.
     pub identity_memo: Option<String>,
 }
+
+/// Validated fingerprint prefix for one immutable decoded world's base inputs.
+/// Keep this request-local and recompute it if any source input changes.
+pub struct WorldSourceIdentity(blake3::Hasher);
+
+impl WorldSourceIdentity {
+    /// Append the exact optional effect inputs, preserving pool-free save identities.
+    pub fn with_effects(&self, effects: Option<&cyrus_assets::effects::Effects>) -> Result<String> {
+        let mut digest = SourceDigest(self.0.clone());
+        if let Some(effects) = effects {
+            effects.validate()?;
+            let mut buffered = std::io::BufWriter::new(&mut digest);
+            serde_json::to_writer(&mut buffered, effects)?;
+            std::io::Write::flush(&mut buffered)?;
+        }
+        Ok(digest.0.finalize().to_hex().to_string())
+    }
+}
+
+struct SourceDigest(blake3::Hasher);
+
+impl std::io::Write for SourceDigest {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl WorldSnapshotSources<'_> {
     /// Validate and fingerprint the complete decoded source set used by registry restore.
     /// Includes collision, optional player/effect content, scripts and animation.
@@ -781,16 +813,13 @@ impl WorldSnapshotSources<'_> {
         if let Some(identity) = &self.identity_memo {
             return Ok(identity.clone());
         }
-        struct Digest(blake3::Hasher);
-        impl std::io::Write for Digest {
-            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-                self.0.update(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
+        self.prepare_identity()?.with_effects(self.effects)
+    }
+
+    /// Validate and hash scripts, animations, collision and player identity once.
+    /// The optional effects and `identity_memo` are deliberately not consumed here.
+    /// Only immutable inputs in the same preparation request may share this prefix.
+    pub fn prepare_identity(&self) -> Result<WorldSourceIdentity> {
         self.scripts.validate()?;
         self.animations.validate()?;
         ensure!(
@@ -800,9 +829,6 @@ impl WorldSnapshotSources<'_> {
             "world {}: save source generations differ",
             self.scripts.world
         );
-        if let Some(effects) = self.effects {
-            effects.validate()?;
-        }
         let player_identity = self
             .player
             .map(|player| -> Result<&str> {
@@ -819,7 +845,7 @@ impl WorldSnapshotSources<'_> {
                 })
             })
             .transpose()?;
-        let mut digest = Digest(blake3::Hasher::new());
+        let mut digest = SourceDigest(blake3::Hasher::new());
         let mut buffered = std::io::BufWriter::new(&mut digest);
         serde_json::to_writer(
             &mut buffered,
@@ -830,12 +856,9 @@ impl WorldSnapshotSources<'_> {
                 player_identity,
             ),
         )?;
-        if let Some(effects) = self.effects {
-            serde_json::to_writer(&mut buffered, effects)?;
-        }
         std::io::Write::flush(&mut buffered)?;
         drop(buffered);
-        Ok(digest.0.finalize().to_hex().to_string())
+        Ok(WorldSourceIdentity(digest.0))
     }
 
     fn programs(&self) -> Result<BTreeMap<CodeOrigin, Arc<cyrus_soup::program::Program>>> {

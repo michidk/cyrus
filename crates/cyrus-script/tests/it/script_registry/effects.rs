@@ -33,6 +33,46 @@ fn source(capacity: u32, disabled: bool) -> Effects {
 }
 
 #[test]
+fn prepared_source_identity_preserves_legacy_bytes_and_validates_effect_variants() {
+    let (scripts, _, animations, scene) = player_walking_fixture_with(|_| {});
+    let effects = source(4, false);
+    let sources = WorldSnapshotSources {
+        identity_memo: None,
+        effects: Some(&effects),
+        player: None,
+        scripts: &scripts,
+        animations: &animations,
+        collision: &scene.collision,
+    };
+    let prefix = sources.prepare_identity().unwrap();
+    let legacy =
+        serde_json::to_vec(&(&scripts, &animations, &scene.collision, None::<&str>)).unwrap();
+    let mut digest = blake3::Hasher::new();
+    digest.update(&legacy);
+    let without_effects = digest.finalize().to_hex().to_string();
+    digest.update(&serde_json::to_vec(&effects).unwrap());
+    let with_effects = digest.finalize().to_hex().to_string();
+    assert_eq!(prefix.with_effects(None).unwrap(), without_effects);
+    assert_eq!(prefix.with_effects(Some(&effects)).unwrap(), with_effects);
+    assert_eq!(sources.identity().unwrap(), with_effects);
+    assert_ne!(without_effects, with_effects);
+    let mut changed = effects.clone();
+    changed.capacity += 1;
+    assert_ne!(prefix.with_effects(Some(&changed)).unwrap(), with_effects);
+    changed.images.get_mut(&0x2500).unwrap().frames[0].pop();
+    assert!(prefix.with_effects(Some(&changed)).is_err());
+    let mut invalid_scripts = scripts.clone();
+    invalid_scripts.content_id.clear();
+    let invalid = WorldSnapshotSources {
+        scripts: &invalid_scripts,
+        identity_memo: Some(with_effects),
+        ..sources
+    };
+    assert!(invalid.prepare_identity().is_err());
+    assert_eq!(prefix.with_effects(None).unwrap(), without_effects);
+}
+
+#[test]
 fn routed_fatal_health_emits_retained_effects_and_roundtrips_live_slots() {
     for (capacity, disabled) in [(2, false), (1, false), (0, false), (2, true)] {
         let (scripts, mut world, mut data, scene) = player_walking_fixture_with(|scripts| {

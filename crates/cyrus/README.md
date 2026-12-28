@@ -23,6 +23,10 @@ worlds through native-document preparation or reuse an earlier request's cache
 as evidence of source validity. The current scene alias and complete saved-world
 census remain unchanged.
 Unsupported state rejects the load; the partial-import operation remains disabled.
+Within one original-import request, immutable base source fingerprints are shared
+between effect-bearing and pool-free views. The already prepared HUD is retained
+through resource staging instead of exported and decoded a second time. Neither
+optimization reuses an earlier request's source validation.
 From the startup menu or a different world, the host first prepares the saved
 world's presentation and pauses it in the Load book. Capture waits for CD track
 preparation to settle while the book keeps gameplay paused. Same-world loads use

@@ -880,7 +880,7 @@ fn prepare_bytes(bytes: &[u8], install: &GameInstall) -> Result<PreparedLoad> {
         );
         cyrus_assets::scene::export_scene(install, name, &cache.join(format!("{name}.glb")))?;
     }
-    prepare_assets(snapshot, install, worlds)
+    prepare_assets(snapshot, install, worlds, None)
 }
 
 fn session_world_names(
@@ -903,6 +903,7 @@ fn prepare_assets(
     snapshot: RuntimeSessionSnapshot,
     install: &GameInstall,
     worlds: BTreeMap<u32, String>,
+    hud: Option<HudAsset>,
 ) -> Result<PreparedLoad> {
     ensure!(
         worlds
@@ -913,7 +914,13 @@ fn prepare_assets(
         "session prepared world census differs from the replacement"
     );
     let cache = cyrus_config::cache_dir();
-    cyrus_assets::hud_export::export_hud(install, cache)?;
+    let hud = match hud {
+        Some(hud) => hud,
+        None => {
+            cyrus_assets::hud_export::export_hud(install, cache)?;
+            serde_json::from_slice(&std::fs::read(cache.join("hud/overlay.hud"))?)?
+        }
+    };
     cyrus_assets::sound_export::export(install, cache)?;
     let mut audio_paths = Vec::new();
     let bank: cyrus_assets::sound::SoundBank =
@@ -959,7 +966,6 @@ fn prepare_assets(
         samples.len() == wanted.len(),
         "session sample source not found in prepared installed effects/dialogue"
     );
-    let hud = serde_json::from_slice(&std::fs::read(cache.join("hud/overlay.hud"))?)?;
     Ok(PreparedLoad {
         original: None,
         snapshot,

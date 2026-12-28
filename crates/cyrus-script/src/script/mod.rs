@@ -216,7 +216,7 @@ pub use registry::{
     LogicalSessionSnapshot, PlayerCollisionSource, PlayerInputs, SampledLocomotion, ScriptActor,
     ScriptActorId, ScriptActorSource, ScriptActors, ScriptClock, ScriptInputs, ScriptServices,
     ScriptStage, ScriptWorld, WeaponInputs, WorldRestoreContext, WorldSnapshot,
-    WorldSnapshotSources,
+    WorldSnapshotSources, WorldSourceIdentity,
 };
 pub use spatial::{ActorSpatial, PlayerQuery, Pose, QueryInputs, rounded_distance};
 pub use status::{PlaybackDiagnostic, PlaybackDiagnostics, ScriptStatus};

@@ -48,6 +48,11 @@ their definitions.
 Separate-object conversion clears temporary orientation and its stored matrix;
 ordinary actors retain their normal orientation initialization.
 
+Immutable world sources can prepare a request-local identity prefix once and
+derive both pool-free and effect-bearing fingerprints from it. Both variants
+retain the existing serialized identity bytes; each effect view is validated
+before it is appended. Changed base inputs require a new prefix.
+
 The native-command source distinguishes ordinary registry actors from shared
 separate-object temporary storage. Separate conversion retains its copied
 attributes and pose after copy-back and original Load. Retained instance offsets

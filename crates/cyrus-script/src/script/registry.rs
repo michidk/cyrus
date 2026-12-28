@@ -120,6 +120,7 @@ mod torch;
 pub use persistence::{
     LogicalSessionCandidate, LogicalSessionRestoreInputs, LogicalSessionRestorePlan,
     LogicalSessionSnapshot, WorldRestoreContext, WorldSnapshot, WorldSnapshotSources,
+    WorldSourceIdentity,
 };
 mod authored_pool;
 pub(super) mod player;
