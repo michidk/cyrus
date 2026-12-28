@@ -226,20 +226,7 @@ pub(crate) fn animate_water(
             .iter()
             .any(|terrain| entities.get(terrain.entity).is_err())
     {
-        for terrain in &playback.terrain {
-            if let Ok((_, mut mesh)) = entities.get_mut(terrain.entity)
-                && mesh.0 == terrain.animated
-            {
-                mesh.0 = terrain.original.clone();
-                commands
-                    .entity(terrain.entity)
-                    .insert(Visibility::Inherited)
-                    .remove::<crate::animation::PrivateMesh>();
-                if let Some(bounds) = meshes.get(&terrain.original).and_then(Mesh::get_aabb) {
-                    commands.entity(terrain.entity).insert(bounds);
-                }
-            }
-        }
+        restore_source_meshes(&playback, &mut entities, &mut commands, &meshes);
         *playback = WaterPlayback::default();
     }
     let Some(environment) = environments.get(&request.0) else {
@@ -261,13 +248,7 @@ pub(crate) fn animate_water(
                 !std::iter::once(*entity)
                     .chain(parents.iter_ancestors(*entity))
                     .any(|node| staged.contains(node))
-                    && std::iter::once(*entity)
-                        .chain(parents.iter_ancestors(*entity))
-                        .any(|ancestor| {
-                            names
-                                .get(ancestor)
-                                .is_ok_and(|name| name.as_str() == "Terrain")
-                        })
+                    && crate::fog::is_under_terrain(*entity, &parents, &names)
             })
             .map(|(entity, mesh)| preparation::TerrainTarget {
                 entity,
@@ -394,77 +375,27 @@ pub(crate) fn animate_water(
         .iter()
         .all(|&len| len == count);
     if let Some(water) = water.filter(|_| wave_tick) {
-        playback.tick = Some(ticks);
-        for vertex in window.faithful_vertices() {
-            if water.animated_vertices[vertex] {
-                playback.engine_heights[vertex] =
-                    wave_height(water, vertex, ticks, heights.heights[vertex]);
-            }
-        }
-        publish_heights(&player_scene, window, &playback.engine_heights);
-        let moved: Vec<_> = window
-            .vertices()
-            .filter(|&vertex| water.animated_vertices[vertex])
-            .collect();
-        for &vertex in &moved {
-            playback.grid[vertex][1] =
-                -wave_height(water, vertex, ticks, heights.heights[vertex]) / 20.0;
-        }
-        let WaterPlayback {
-            grid,
-            normals,
-            dirty_normals,
-            rgb,
-            camera,
-            ..
-        } = &mut *playback;
-        for vertex in window.vertices().filter(|&vertex| dirty_normals[vertex]) {
-            normals[vertex] = crate::lighting::grid_vertex_normal(grid, side, vertex);
-            rgb[vertex] = lighting.map_or([255.0; 3], |l| l.rgb(normals[vertex]));
-        }
-        if let Some((camera_from_local, scale)) = camera.view {
-            for &vertex in &moved {
-                camera.positions[vertex] = camera_point(camera_from_local, scale, grid[vertex]);
-            }
-        }
+        advance_wave_tick(
+            &mut playback,
+            water,
+            window,
+            ticks,
+            heights,
+            lighting,
+            &player_scene,
+        );
     } else if update_grid {
-        playback.camera.view = None;
-        if water.is_some()
-            && surface == Surface::Original
-            && (rebuild || playback.tick.is_none() || playback.surface != surface)
-        {
-            playback.normals = crate::lighting::grid_normals(&playback.base, side);
-        }
-        playback.tick = Some(ticks);
-        playback.surface = surface;
-        playback.engine_heights = engine_heights(water, window, ticks, &heights.heights);
-        publish_heights(&player_scene, window, &playback.engine_heights);
-        let mut grid = playback.base.clone();
-        if let (Surface::Original, Some(water)) = (surface, water) {
-            for (vertex, position) in grid.iter_mut().enumerate() {
-                if water.animated_vertices[vertex] && window.contains(vertex) {
-                    position[1] =
-                        -wave_height(water, vertex, ticks, heights.heights[vertex]) / 20.0;
-                }
-            }
-        }
-        let normals = crate::lighting::grid_normals(&grid, side);
-        if water.is_some() && surface == Surface::Original {
-            // Every changed face is admitted; unmarked vertex normals retain the base grid's values.
-            for (vertex, normal) in normals.into_iter().enumerate() {
-                if window.contains(vertex) && playback.dirty_normals[vertex] {
-                    playback.normals[vertex] = normal;
-                }
-            }
-        } else {
-            playback.normals = normals;
-        }
-        playback.rgb = playback
-            .normals
-            .iter()
-            .map(|&normal| lighting.map_or([255.0; 3], |l| l.rgb(normal)))
-            .collect();
-        playback.grid = grid;
+        rebuild_grid(
+            &mut playback,
+            water,
+            surface,
+            window,
+            ticks,
+            heights,
+            lighting,
+            rebuild,
+            &player_scene,
+        );
     }
     // Modern lighting draws the whole unprojected terrain, which can cast shadows and
     // be traced, instead of the original's per-frame camera-space preparation.
@@ -565,105 +496,254 @@ pub(crate) fn animate_water(
                 *mesh = original;
             }
         }
-        // Between full updates only the wave window changes: write just its vertices. The island
-        // terrain is one mesh of about 300k vertices, so recolouring and comparing all of them on
-        // every frame cost more than the waves.
         if wave_tick {
-            let moved: Vec<_> = terrain
-                .vertices
-                .iter()
-                .enumerate()
-                .filter(|&(_, &vertex)| window.wave_contains(vertex))
-                .collect();
-            fn current(
-                mesh: &Mesh,
-                attribute: bevy::mesh::MeshVertexAttribute,
-            ) -> Option<&[[f32; 3]]> {
-                match mesh.attribute(attribute) {
-                    Some(VertexAttributeValues::Float32x3(values)) => Some(values),
-                    _ => None,
-                }
-            }
-            let still = meshes.get(&terrain.animated).is_none_or(|mesh| {
-                let (Some(positions), Some(mesh_normals)) = (
-                    current(mesh, Mesh::ATTRIBUTE_POSITION),
-                    current(mesh, Mesh::ATTRIBUTE_NORMAL),
-                ) else {
-                    return true;
-                };
-                moved.iter().all(|&(index, &vertex)| {
-                    positions.get(index) == Some(&grid[vertex])
-                        && mesh_normals.get(index) == Some(&normals[vertex])
-                })
-            });
-            if moved.is_empty() || still {
-                continue;
-            }
-            let Some(mut mesh) = meshes.get_mut(&terrain.animated) else {
-                continue;
-            };
-            mesh.asset_usage =
-                crate::animation::private_mesh_usage(layers.get(terrain.entity).ok());
-            if let Ok(VertexAttributeValues::Float32x3(positions)) =
-                mesh.try_attribute_mut(Mesh::ATTRIBUTE_POSITION)
-            {
-                for &(index, &vertex) in &moved {
-                    positions[index] = grid[vertex];
-                }
-            }
-            if let Ok(VertexAttributeValues::Float32x3(mesh_normals)) =
-                mesh.try_attribute_mut(Mesh::ATTRIBUTE_NORMAL)
-            {
-                for &(index, &vertex) in &moved {
-                    mesh_normals[index] = normals[vertex];
-                }
-            }
-            if let Some(lighting) = lighting
-                && let Ok(VertexAttributeValues::Float32x4(colors)) =
-                    mesh.try_attribute_mut(Mesh::ATTRIBUTE_COLOR)
-            {
-                for &(index, &vertex) in &moved {
-                    colors[index] = lighting.color(normals[vertex]);
-                }
-            }
+            write_wave_window(
+                terrain,
+                &mut meshes,
+                &layers,
+                window,
+                grid,
+                normals,
+                lighting,
+            );
             continue;
         }
-        let colors = lighting.map(|lighting| {
-            terrain
-                .vertices
-                .iter()
-                .map(|&vertex| lighting.color(normals[vertex]))
-                .collect::<Vec<_>>()
-        });
-        // Most chunks hold no moving water. Writing one re-uploads it, and under ray tracing
-        // rebuilds its stand-ins and acceleration structure, so unchanged chunks are left alone.
-        if meshes.get(&terrain.animated).is_some_and(|mesh| {
-            unchanged(mesh, &terrain.vertices, grid, normals, colors.as_deref())
-        }) {
-            continue;
+        write_whole_mesh(terrain, &mut meshes, &layers, grid, normals, lighting);
+    }
+}
+
+/// Between full updates only the wave window changes: write just its vertices. The island
+/// terrain is one mesh of about 300k vertices, so recolouring and comparing all of them on
+/// every frame cost more than the waves.
+fn write_wave_window(
+    terrain: &TerrainMesh,
+    meshes: &mut Assets<Mesh>,
+    layers: &Query<&RenderLayers>,
+    window: crate::terrain::Window,
+    grid: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    lighting: Option<&cyrus_assets::environment::TerrainLighting>,
+) {
+    let moved: Vec<_> = terrain
+        .vertices
+        .iter()
+        .enumerate()
+        .filter(|&(_, &vertex)| window.wave_contains(vertex))
+        .collect();
+    fn current(mesh: &Mesh, attribute: bevy::mesh::MeshVertexAttribute) -> Option<&[[f32; 3]]> {
+        match mesh.attribute(attribute) {
+            Some(VertexAttributeValues::Float32x3(values)) => Some(values),
+            _ => None,
         }
-        let Some(mut mesh) = meshes.get_mut(&terrain.animated) else {
-            continue;
+    }
+    let still = meshes.get(&terrain.animated).is_none_or(|mesh| {
+        let (Some(positions), Some(mesh_normals)) = (
+            current(mesh, Mesh::ATTRIBUTE_POSITION),
+            current(mesh, Mesh::ATTRIBUTE_NORMAL),
+        ) else {
+            return true;
         };
-        mesh.asset_usage = crate::animation::private_mesh_usage(layers.get(terrain.entity).ok());
-        if let Some(colors) = colors {
-            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+        moved.iter().all(|&(index, &vertex)| {
+            positions.get(index) == Some(&grid[vertex])
+                && mesh_normals.get(index) == Some(&normals[vertex])
+        })
+    });
+    if moved.is_empty() || still {
+        return;
+    }
+    let Some(mut mesh) = meshes.get_mut(&terrain.animated) else {
+        return;
+    };
+    mesh.asset_usage = crate::animation::private_mesh_usage(layers.get(terrain.entity).ok());
+    if let Ok(VertexAttributeValues::Float32x3(positions)) =
+        mesh.try_attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for &(index, &vertex) in &moved {
+            positions[index] = grid[vertex];
         }
-        if let Ok(VertexAttributeValues::Float32x3(positions)) =
-            mesh.try_attribute_mut(Mesh::ATTRIBUTE_POSITION)
-        {
-            for (position, &vertex) in positions.iter_mut().zip(&terrain.vertices) {
-                *position = grid[vertex];
-            }
+    }
+    if let Ok(VertexAttributeValues::Float32x3(mesh_normals)) =
+        mesh.try_attribute_mut(Mesh::ATTRIBUTE_NORMAL)
+    {
+        for &(index, &vertex) in &moved {
+            mesh_normals[index] = normals[vertex];
         }
-        if let Ok(VertexAttributeValues::Float32x3(mesh_normals)) =
-            mesh.try_attribute_mut(Mesh::ATTRIBUTE_NORMAL)
+    }
+    if let Some(lighting) = lighting
+        && let Ok(VertexAttributeValues::Float32x4(colors)) =
+            mesh.try_attribute_mut(Mesh::ATTRIBUTE_COLOR)
+    {
+        for &(index, &vertex) in &moved {
+            colors[index] = lighting.color(normals[vertex]);
+        }
+    }
+}
+
+/// Writes a terrain mesh's positions, normals and colours from the grid, unless they already match.
+fn write_whole_mesh(
+    terrain: &TerrainMesh,
+    meshes: &mut Assets<Mesh>,
+    layers: &Query<&RenderLayers>,
+    grid: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    lighting: Option<&cyrus_assets::environment::TerrainLighting>,
+) {
+    let colors = lighting.map(|lighting| {
+        terrain
+            .vertices
+            .iter()
+            .map(|&vertex| lighting.color(normals[vertex]))
+            .collect::<Vec<_>>()
+    });
+    // Most chunks hold no moving water. Writing one re-uploads it, and under ray tracing
+    // rebuilds its stand-ins and acceleration structure, so unchanged chunks are left alone.
+    if meshes
+        .get(&terrain.animated)
+        .is_some_and(|mesh| unchanged(mesh, &terrain.vertices, grid, normals, colors.as_deref()))
+    {
+        return;
+    }
+    let Some(mut mesh) = meshes.get_mut(&terrain.animated) else {
+        return;
+    };
+    mesh.asset_usage = crate::animation::private_mesh_usage(layers.get(terrain.entity).ok());
+    if let Some(colors) = colors {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    }
+    if let Ok(VertexAttributeValues::Float32x3(positions)) =
+        mesh.try_attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for (position, &vertex) in positions.iter_mut().zip(&terrain.vertices) {
+            *position = grid[vertex];
+        }
+    }
+    if let Ok(VertexAttributeValues::Float32x3(mesh_normals)) =
+        mesh.try_attribute_mut(Mesh::ATTRIBUTE_NORMAL)
+    {
+        for (normal, &vertex) in mesh_normals.iter_mut().zip(&terrain.vertices) {
+            *normal = normals[vertex];
+        }
+    }
+}
+
+/// Puts the source meshes back on the terrain entities this playback animated.
+fn restore_source_meshes(
+    playback: &WaterPlayback,
+    entities: &mut Query<(Entity, &mut Mesh3d)>,
+    commands: &mut Commands,
+    meshes: &Assets<Mesh>,
+) {
+    for terrain in &playback.terrain {
+        if let Ok((_, mut mesh)) = entities.get_mut(terrain.entity)
+            && mesh.0 == terrain.animated
         {
-            for (normal, &vertex) in mesh_normals.iter_mut().zip(&terrain.vertices) {
-                *normal = normals[vertex];
+            mesh.0 = terrain.original.clone();
+            commands
+                .entity(terrain.entity)
+                .insert(Visibility::Inherited)
+                .remove::<crate::animation::PrivateMesh>();
+            if let Some(bounds) = meshes.get(&terrain.original).and_then(Mesh::get_aabb) {
+                commands.entity(terrain.entity).insert(bounds);
             }
         }
     }
+}
+
+/// A faithful wave tick inside an unchanged window moves only the window's animated vertices;
+/// everything else keeps the values the last complete update gave it.
+fn advance_wave_tick(
+    playback: &mut WaterPlayback,
+    water: &Water,
+    window: crate::terrain::Window,
+    ticks: u64,
+    heights: &cyrus_assets::environment::TerrainHeights,
+    lighting: Option<&cyrus_assets::environment::TerrainLighting>,
+    player_scene: &PlayerTerrain,
+) {
+    playback.tick = Some(ticks);
+    for vertex in window.faithful_vertices() {
+        if water.animated_vertices[vertex] {
+            playback.engine_heights[vertex] =
+                wave_height(water, vertex, ticks, heights.heights[vertex]);
+        }
+    }
+    publish_heights(player_scene, window, &playback.engine_heights);
+    let moved: Vec<_> = window
+        .vertices()
+        .filter(|&vertex| water.animated_vertices[vertex])
+        .collect();
+    for &vertex in &moved {
+        playback.grid[vertex][1] =
+            -wave_height(water, vertex, ticks, heights.heights[vertex]) / 20.0;
+    }
+    let WaterPlayback {
+        grid,
+        normals,
+        dirty_normals,
+        rgb,
+        camera,
+        ..
+    } = &mut *playback;
+    for vertex in window.vertices().filter(|&vertex| dirty_normals[vertex]) {
+        normals[vertex] = crate::lighting::grid_vertex_normal(grid, heights.side, vertex);
+        rgb[vertex] = lighting.map_or([255.0; 3], |l| l.rgb(normals[vertex]));
+    }
+    if let Some((camera_from_local, scale)) = camera.view {
+        for &vertex in &moved {
+            camera.positions[vertex] = camera_point(camera_from_local, scale, grid[vertex]);
+        }
+    }
+}
+
+/// A complete grid update: engine heights, the wave surface, normals and vertex colours.
+#[allow(clippy::too_many_arguments)] // One update shares the wave inputs, the window and the height consumer.
+fn rebuild_grid(
+    playback: &mut WaterPlayback,
+    water: Option<&Water>,
+    surface: Surface,
+    window: crate::terrain::Window,
+    ticks: u64,
+    heights: &cyrus_assets::environment::TerrainHeights,
+    lighting: Option<&cyrus_assets::environment::TerrainLighting>,
+    rebuild: bool,
+    player_scene: &PlayerTerrain,
+) {
+    playback.camera.view = None;
+    if water.is_some()
+        && surface == Surface::Original
+        && (rebuild || playback.tick.is_none() || playback.surface != surface)
+    {
+        playback.normals = crate::lighting::grid_normals(&playback.base, heights.side);
+    }
+    playback.tick = Some(ticks);
+    playback.surface = surface;
+    playback.engine_heights = engine_heights(water, window, ticks, &heights.heights);
+    publish_heights(player_scene, window, &playback.engine_heights);
+    let mut grid = playback.base.clone();
+    if let (Surface::Original, Some(water)) = (surface, water) {
+        for (vertex, position) in grid.iter_mut().enumerate() {
+            if water.animated_vertices[vertex] && window.contains(vertex) {
+                position[1] = -wave_height(water, vertex, ticks, heights.heights[vertex]) / 20.0;
+            }
+        }
+    }
+    let normals = crate::lighting::grid_normals(&grid, heights.side);
+    if water.is_some() && surface == Surface::Original {
+        // Every changed face is admitted; unmarked vertex normals retain the base grid's values.
+        for (vertex, normal) in normals.into_iter().enumerate() {
+            if window.contains(vertex) && playback.dirty_normals[vertex] {
+                playback.normals[vertex] = normal;
+            }
+        }
+    } else {
+        playback.normals = normals;
+    }
+    playback.rgb = playback
+        .normals
+        .iter()
+        .map(|&normal| lighting.map_or([255.0; 3], |l| l.rgb(normal)))
+        .collect();
+    playback.grid = grid;
 }
 
 /// Whether a world-space terrain chunk already holds these grid positions, normals and colours.

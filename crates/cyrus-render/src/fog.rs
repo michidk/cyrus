@@ -697,13 +697,7 @@ fn apply_scene_fog(
         let Some(base) = materials.get(&handle.0) else {
             continue;
         };
-        let terrain = std::iter::once(entity)
-            .chain(parents.iter_ancestors(entity))
-            .any(|ancestor| {
-                names
-                    .get(ancestor)
-                    .is_ok_and(|name| name.as_str() == "Terrain")
-            });
+        let terrain = is_under_terrain(entity, &parents, &names);
         if terrain && environment.terrain_lighting.is_some() {
             let material = terrain_cache
                 .entry(handle.0.id())
@@ -722,23 +716,7 @@ fn apply_scene_fog(
                 .insert(MeshMaterial3d(material));
             continue;
         }
-        let static_instance = std::iter::once(entity)
-            .chain(parents.iter_ancestors(entity))
-            .find_map(|ancestor| {
-                names.get(ancestor).ok().and_then(|name| {
-                    environment
-                        .prelighting
-                        .instances
-                        .get(name.as_str())
-                        .map(|instance| {
-                            (
-                                ancestor,
-                                0,
-                                crate::lighting::ModelLightingInstance::from(instance),
-                            )
-                        })
-                })
-            });
+        let static_instance = static_lighting_instance(entity, &parents, &names, environment);
         let actor_binding = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .find_map(|ancestor| {
@@ -749,16 +727,7 @@ fn apply_scene_fog(
             });
         // Static actor geometry can arrive before the logical binding. Keep its
         // source material until the entry checkpoint can be resolved.
-        let actor_geometry = std::iter::once(entity)
-            .chain(parents.iter_ancestors(entity))
-            .any(|ancestor| {
-                names.get(ancestor).is_ok_and(|name| {
-                    name.as_str()
-                        .strip_prefix("B_")
-                        .and_then(|name| name.split_once('_'))
-                        .is_some_and(|(index, _)| index.parse::<usize>().is_ok())
-                })
-            });
+        let actor_geometry = is_actor_geometry(entity, &parents, &names);
         if actor_geometry
             && actor_binding.is_none()
             && !environment.prelighting.instances.is_empty()
@@ -893,6 +862,61 @@ fn apply_scene_fog(
             .remove::<MeshMaterial3d<StandardMaterial>>()
             .insert(MeshMaterial3d(material));
     }
+}
+
+/// Whether the entity or one of its ancestors is the world's `Terrain` node.
+pub(crate) fn is_under_terrain(
+    entity: Entity,
+    parents: &Query<&ChildOf>,
+    names: &Query<&Name>,
+) -> bool {
+    std::iter::once(entity)
+        .chain(parents.iter_ancestors(entity))
+        .any(|ancestor| {
+            names
+                .get(ancestor)
+                .is_ok_and(|name| name.as_str() == "Terrain")
+        })
+}
+
+/// The prelit instance record of the nearest named ancestor, with the node that owns it.
+fn static_lighting_instance(
+    entity: Entity,
+    parents: &Query<&ChildOf>,
+    names: &Query<&Name>,
+    environment: &Environment,
+) -> Option<(Entity, u64, crate::lighting::ModelLightingInstance)> {
+    std::iter::once(entity)
+        .chain(parents.iter_ancestors(entity))
+        .find_map(|ancestor| {
+            names.get(ancestor).ok().and_then(|name| {
+                environment
+                    .prelighting
+                    .instances
+                    .get(name.as_str())
+                    .map(|instance| {
+                        (
+                            ancestor,
+                            0,
+                            crate::lighting::ModelLightingInstance::from(instance),
+                        )
+                    })
+            })
+        })
+}
+
+/// Whether the entity sits under an actor body node (`B_<index>_...`).
+fn is_actor_geometry(entity: Entity, parents: &Query<&ChildOf>, names: &Query<&Name>) -> bool {
+    std::iter::once(entity)
+        .chain(parents.iter_ancestors(entity))
+        .any(|ancestor| {
+            names.get(ancestor).is_ok_and(|name| {
+                name.as_str()
+                    .strip_prefix("B_")
+                    .and_then(|name| name.split_once('_'))
+                    .is_some_and(|(index, _)| index.parse::<usize>().is_ok())
+            })
+        })
 }
 
 /// Whether a model mesh's texture is water by SURFACE.INI, read from the glTF material name
