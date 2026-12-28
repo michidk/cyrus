@@ -220,7 +220,7 @@ impl ScriptWorld {
             &self.transient_collision_models(scene)?,
         )?;
         if !stable_recovery {
-            self.retained_candidates = candidates.clone();
+            self.transient.retained_candidates = candidates.clone();
         }
         Ok(OrdinaryCollisionQuery {
             actor: id,
@@ -1423,7 +1423,7 @@ impl ScriptWorld {
             .current
             .as_ref()
             .is_none_or(|model| model.animation.is_none())
-            || self.display_attachments.len() >= TRANSIENT_MODEL_CAPACITY
+            || self.transient.display_attachments.len() >= TRANSIENT_MODEL_CAPACITY
         {
             return Ok(());
         }
@@ -1457,7 +1457,7 @@ impl ScriptWorld {
         let model = definition.model.clone();
         let burning = control.torch_burning != 0;
         self.store_hand_words(id, &geometry)?;
-        self.display_attachments.push(DisplayAttachment {
+        self.transient.display_attachments.push(DisplayAttachment {
             actor: id,
             model,
             hilt: false,
@@ -1511,7 +1511,7 @@ impl ScriptWorld {
     /// The frame transient models placed by the hand and hilt display natives since the latest
     /// ordinary update began.
     pub fn display_attachments(&self) -> &[super::super::attachment::DisplayAttachment] {
-        &self.display_attachments
+        &self.transient.display_attachments
     }
 
     /// `DisplayHandModel` / `DisplayHiltModel`: place the named installed model on the actor's grip
@@ -1537,7 +1537,7 @@ impl ScriptWorld {
             "display model {name:?}: installed model {model} unavailable"
         );
         ensure!(
-            self.display_attachments.len() < TRANSIENT_MODEL_CAPACITY,
+            self.transient.display_attachments.len() < TRANSIENT_MODEL_CAPACITY,
             "display model {model}: the transient model pool is full"
         );
         let actor = &self.actors[self.resolve(id)?];
@@ -1567,7 +1567,7 @@ impl ScriptWorld {
             !hilt,
         )?;
         self.store_hand_words(id, &geometry)?;
-        self.display_attachments.push(DisplayAttachment {
+        self.transient.display_attachments.push(DisplayAttachment {
             actor: id,
             model,
             hilt,

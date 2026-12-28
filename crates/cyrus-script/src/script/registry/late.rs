@@ -87,7 +87,7 @@ impl ScriptWorld {
             self.world,
             id.index
         );
-        for pending in std::mem::take(&mut self.pending_surface_transitions) {
+        for pending in std::mem::take(&mut self.transient.pending_surface_transitions) {
             self.apply_surface_transition(id, pending, ticks, random, sounds)?;
         }
         Ok(())

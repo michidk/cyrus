@@ -39,6 +39,7 @@ mod property;
 mod ropes;
 mod script_control;
 mod selected_player;
+mod update_transients;
 mod walk_nodes;
 pub use camera_drive::{CameraDrive, CameraFrameSnapshot, CameraFrameState, PublishedCamera};
 pub use script_control::ScriptControl;
@@ -824,9 +825,7 @@ pub struct ScriptWorld {
     activation: super::ActivationState,
     globals: super::GameplayGlobals,
     task_calls: BTreeMap<(CodeOrigin, u32), Call>,
-    /// While a call routed to another actor runs, the actor that made it: the original's current
-    /// script actor, which `Offset` attaches. Transient.
-    routed_caller: Option<usize>,
+    transient: update_transients::UpdateTransients,
     player_state: selected_player::SelectedPlayer,
     observed: observations::Observations,
     combat: combat_tables::CombatTables,
@@ -847,23 +846,10 @@ pub struct ScriptWorld {
     ordinary_updates: u64,
     selected_wall_contacts: std::collections::VecDeque<u64>,
     actor_prelighting: Option<BTreeMap<usize, ActorPrelight>>,
-    /// The model candidate list of the latest ordinary candidate gather. The original keeps one
-    /// global list, so a receiver that gathers none reads its predecessor's; transient, never saved.
-    retained_candidates: cyrus_collision::candidates::CollisionCandidates,
-    /// Frame transient models the hand and hilt display natives placed; emptied at the start of
-    /// every ordinary update (the original's per-frame pool reset), never saved.
-    display_attachments: Vec<super::attachment::DisplayAttachment>,
     model_admission: Option<model::AdmissionState>,
     map_updates: super::map_updates::MapUpdates,
     /// Shared surface-query veto; absent until an assigning query establishes it.
     surface_veto: Option<bool>,
-    /// Water and lava transitions the selected player's forward probes noticed, in query order;
-    /// the caller that owns the random stream and sound sink runs them right after the probe.
-    pending_surface_transitions: Vec<SurfaceTransition>,
-    /// Whether the actor now updating was rolled back this update (the original's shared changed
-    /// flag): the stable-position or water rollback restored its pose. Cleared as each ordinary
-    /// update starts; never saved.
-    rolled_back: bool,
     /// The session flag the Home key toggles for the yeahbaby ground bypass; it is read by the
     /// ground probe only while the cheat is on and is not reset by turning the cheat off.
     ground_bypass_toggle: bool,
@@ -1531,7 +1517,7 @@ impl ScriptWorld {
         // Deferred probes belong to the outgoing selection, never its replacement.
         // Re-selecting the same role preserves its pending work.
         if self.selected_player_index() != Some(selected) {
-            self.pending_surface_transitions.clear();
+            self.transient.pending_surface_transitions.clear();
         }
         self.globals.player_swapped = swapped;
         if let Some(camera) = next_camera {

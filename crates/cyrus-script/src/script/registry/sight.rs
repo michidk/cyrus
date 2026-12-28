@@ -420,8 +420,8 @@ impl ScriptWorld {
             to,
             0x40000,
             scene,
-            &self.retained_candidates,
-            self.candidate_poses(&self.retained_candidates)?,
+            &self.transient.retained_candidates,
+            self.candidate_poses(&self.transient.retained_candidates)?,
         )
     }
 

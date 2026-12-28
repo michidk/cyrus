@@ -468,6 +468,7 @@ module where it is defined and regenerate.
 - `src/script/registry/test_support.rs` — Fixture access excluded from production builds.
 - `src/script/registry/torch.rs` — Torches: `LightTorch` and `UnlightTorch`, the burn countdown and the held-torch progression.
 - `src/script/registry/transition.rs` — Obstacle motion transitions follow preservation's ordinary forward wrapper.
+- `src/script/registry/update_transients.rs` — State a world keeps only while an ordinary update runs; none of it is saved.
 - `src/script/registry/vertical.rs` — Queued and falling vertical arithmetic retains the original byte timer.
 - `src/script/registry/walk_nodes.rs` — Walk-map navigation: node queries, assignment and reservations.
 - `src/script/registry/weapon.rs` — Authoritative combat entry and weapon transitions follow preservation's engine/animation.md.

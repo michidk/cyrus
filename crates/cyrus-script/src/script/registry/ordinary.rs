@@ -235,7 +235,7 @@ impl ScriptWorld {
         self.apply_system_switches(&inputs);
         self.ordinary_updates += 1;
         // The original empties the transient-model pool once per world frame before its updates.
-        self.display_attachments.clear();
+        self.transient.display_attachments.clear();
         self.prepare_ordinary_models(data, ticks, sounds)?;
         if self.model_resources_prepared() {
             self.prepare_actor_prelighting()?;
@@ -424,7 +424,7 @@ impl ScriptWorld {
                         )?;
                     }
                 }
-                self.rolled_back = false;
+                self.transient.rolled_back = false;
                 self.refresh_living_bounds(id)?;
                 let rollback = self.capture_ordinary_rollback(id, sounds)?;
                 {

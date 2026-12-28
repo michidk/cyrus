@@ -26,7 +26,12 @@ impl<'input> GameHost<'_, '_, 'input, '_> {
         direction: StepDirection,
     ) -> Result<bool> {
         let clear = self.registry.player_step_clear(id, ground, direction);
-        if !self.registry.pending_surface_transitions.is_empty() {
+        if !self
+            .registry
+            .transient
+            .pending_surface_transitions
+            .is_empty()
+        {
             let ticks = self.inputs.clock.nominal_ticks.unwrap_or(0);
             let random = self
                 .random
@@ -1863,9 +1868,9 @@ impl Host for GameHost<'_, '_, '_, '_> {
             )
         })?;
         let caller = std::mem::replace(&mut self.index, index);
-        let outer_caller = self.registry.routed_caller.replace(caller);
+        let outer_caller = self.registry.transient.routed_caller.replace(caller);
         let result = runtime.receive(call, strings, site, self, flags);
-        self.registry.routed_caller = outer_caller;
+        self.registry.transient.routed_caller = outer_caller;
         self.index = caller;
         self.registry.actors[index].runtime = Some(runtime);
         self.registry.refresh_retained_source_locals(index);

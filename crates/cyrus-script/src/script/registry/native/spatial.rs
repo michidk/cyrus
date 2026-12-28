@@ -596,7 +596,7 @@ impl GameHost<'_, '_, '_, '_> {
             let [x, y, z] = arguments else {
                 anyhow::bail!("Offset requires three arguments")
             };
-            let caller = self.registry.routed_caller.unwrap_or(self.index);
+            let caller = self.registry.transient.routed_caller.unwrap_or(self.index);
             self.registry.offset_actor(
                 caller,
                 self.index,

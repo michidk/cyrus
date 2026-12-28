@@ -1580,7 +1580,8 @@ impl ScriptWorld {
                 } else {
                     None
                 };
-                self.pending_surface_transitions
+                self.transient
+                    .pending_surface_transitions
                     .push(super::SurfaceTransition {
                         previous,
                         returned: surface,
