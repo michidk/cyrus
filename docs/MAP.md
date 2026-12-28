@@ -344,7 +344,9 @@ module where it is defined and regenerate.
 - `src/script/registry/activation.rs` — Ordinary activation reads current logical actors at each invocation.
 - `src/script/registry/actor_bounce.rs` — The ground probe's bounce handler for an actor that landed on a bouncing actor.
 - `src/script/registry/admission.rs` — Construct a fresh registry from validated script definitions and shell templates.
+- `src/script/registry/advance.rs` — Single-actor stepping, system switches and the admitted ordinary advance.
 - `src/script/registry/ai_progress.rs` — AI direct-destination progress composes facing, movement and retained clearance.
+- `src/script/registry/animation_binding.rs` — Animation binding and initialization of map and player actors.
 - `src/script/registry/attack.rs` — Receiver-owned attack execution through the four defense slots and shared animation owner.
 - `src/script/registry/attack_input.rs` — The selected player's armed attack input: per-key tap latches and the combo move start.
 - `src/script/registry/authored_pool.rs` — Authored allocations outlive the presence of a dispatch receiver.
@@ -385,6 +387,7 @@ module where it is defined and regenerate.
 - `src/script/registry/lineup.rs` — The selected player's side of the lineup natives: the helpers the movers call, over live state.
 - `src/script/registry/linked.rs` — Linked-position records: `Offset` and `UnOffset`, the `PlayerOffset` natives and the per-update
 - `src/script/registry/lunge_tests.rs` — Lunge and ordinary continuation retain classification at their own admission boundaries.
+- `src/script/registry/map_combat.rs` — Combat table lookups, combat and broadcast messages, and map combat maintenance.
 - `src/script/registry/map_marker.rs` — Console marker placement: the loaded map's own markers and the saved user markers.
 - `src/script/registry/model.rs` — Collision-facing model records follow preservation's current-model lifecycle.
 - `src/script/registry/native.rs` — Native-call families shared by the script host.
@@ -434,6 +437,7 @@ module where it is defined and regenerate.
 - `src/script/registry/original_execution.rs` — Original interpreter and native continuations share one validated ownership census.
 - `src/script/registry/original_family.rs` — Original family lookup tables retain vectors independently of native traversal.
 - `src/script/registry/original_presentation.rs` — Original retained light and flat controls bind without rerunning script natives.
+- `src/script/registry/original_restore.rs` — Original-save state applied to an initialized candidate world.
 - `src/script/registry/original_session.rs` — Original logical sessions are constructed from installed sources off-live.
 - `src/script/registry/original_world.rs` — Saved rope owners bind against an independently initialized rope allocation.
 - `src/script/registry/overlap.rs` — Selected ordinary actor spheres remain separate from body-query working shapes.
@@ -450,6 +454,7 @@ module where it is defined and regenerate.
 - `src/script/registry/quick_keys.rs` — The quick sword and quick health keys: the world loop's key handler for the selected player.
 - `src/script/registry/recovery.rs` — Ordinary collision rollback restores separately owned position and receiver state.
 - `src/script/registry/rope_host.rs` — The selected player on a rope: the attach test, the attached controls, the release and the
+- `src/script/registry/ropes.rs` — Retained rope preparation and per-update rope motion.
 - `src/script/registry/script_control.rs` — Runtime stage-suppression masks retain the complete script-control byte.
 - `src/script/registry/selected_player.rs` — Transient state of a world's selected player that hosts and mods set between updates.
 - `src/script/registry/selector_tests.rs` — Player selection follows the retained swap state.
@@ -464,6 +469,7 @@ module where it is defined and regenerate.
 - `src/script/registry/torch.rs` — Torches: `LightTorch` and `UnlightTorch`, the burn countdown and the held-torch progression.
 - `src/script/registry/transition.rs` — Obstacle motion transitions follow preservation's ordinary forward wrapper.
 - `src/script/registry/vertical.rs` — Queued and falling vertical arithmetic retains the original byte timer.
+- `src/script/registry/walk_nodes.rs` — Walk-map navigation: node queries, assignment and reservations.
 - `src/script/registry/weapon.rs` — Authoritative combat entry and weapon transitions follow preservation's engine/animation.md.
 - `src/script/replay_clock.rs` — Recorded cache refreshes at independently observed nonplayer decision boundaries.
 - `src/script/sound.rs` — Immediate script sound commands follow preservation's channel ownership rules.
