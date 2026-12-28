@@ -733,112 +733,34 @@ pub(super) fn drive(
     let previous = (menu.page, menu.selected, menu.capturing, menu.blink_on);
     let flying = input.5.as_deref().is_some_and(|suppressed| suppressed.0);
     if !moving && !menu.closing && !save_load.busy() && !flying {
-        if let Some(mut editor) = menu.description_editor.take() {
-            let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-            if keys.just_pressed(KeyCode::Escape) {
-                menu.dirty = true;
-            } else if keys.just_pressed(KeyCode::Enter)
-                && !shift
-                && let Some(request) = editor.request()
-            {
-                if let Err(error) = save_load.start(request) {
-                    menu.unavailable = Some(error);
-                }
-                menu.dirty = true;
-            } else {
-                if keys.just_pressed(KeyCode::Backspace) {
-                    if shift {
-                        editor.append("\r");
-                    } else {
-                        editor.text.pop();
-                    }
-                }
-                if keys.just_pressed(KeyCode::Enter) && shift {
-                    editor.append("\u{b}");
-                }
-                menu.description_editor = Some(editor);
-                menu.dirty = true;
-            }
-        } else if let Some(mut confirmation) = menu.delete_confirmation.take() {
+        if let Some(editor) = menu.description_editor.take() {
+            edit_description(&mut menu, editor, keys, &mut save_load);
+        } else if let Some(confirmation) = menu.delete_confirmation.take() {
             let logical = bindings.sample_with_mouse(keys, input.3.as_deref());
-            let result = confirmation.dialog.update(
+            confirm_delete(
+                &mut menu,
+                confirmation,
                 sample,
-                super::confirmation::ConfirmationInput {
-                    up: logical.forward,
-                    down: logical.backward,
-                    enter: keys.pressed(KeyCode::Enter),
-                    action_d: logical.action,
-                },
+                keys,
+                logical,
+                &mut save_load,
             );
-            match result {
-                Some(super::confirmation::ConfirmationChoice::Yes) => {
-                    if let Err(error) = save_load.start(super::SaveLoadRequest::Delete {
-                        slot: confirmation.slot.slot,
-                        revision: confirmation.slot.revision,
-                    }) {
-                        menu.unavailable = Some(error);
-                    }
-                }
-                Some(super::confirmation::ConfirmationChoice::No) => {}
-                None => menu.delete_confirmation = Some(confirmation),
-            }
-            menu.dirty = true;
         } else if menu.page.is_slot_list() && keys.just_pressed(KeyCode::Delete) {
-            let slot = menu
-                .selected
-                .and_then(|index| menu.slot_rows.get(&index))
-                .and_then(|row| menu.slots.get(*row))
-                .cloned();
-            if let Some(slot) = slot {
-                if slot.source != super::SaveSlotSource::Native {
-                    menu.unavailable =
-                        Some(format!("Original save slot {} is read-only.", slot.slot));
-                    menu.dirty = true;
-                    return;
-                }
-                menu.unavailable = menu.persistence_error.clone();
-                menu.delete_confirmation = Some(DeleteConfirmation {
-                    slot,
-                    dialog: super::confirmation::LastGameConfirmation::displayed(0, sample),
-                    background: dialog_backdrop(),
-                });
-                menu.dirty = true;
+            if !request_delete(&mut menu, sample) {
+                return;
             }
         } else if menu.page.is_slot_list() && keys.just_pressed(KeyCode::PageDown) {
             menu.change_list_page(1);
         } else if menu.page.is_slot_list() && keys.just_pressed(KeyCode::PageUp) {
             menu.change_list_page(-1);
         } else if menu.capturing.is_some() {
-            menu.blink_seconds += input.0.delta_secs();
-            // Blink cadence is presentation policy; the original toggles on menu updates.
-            if menu.blink_seconds >= 0.25 {
-                menu.blink_on = !menu.blink_on;
-                menu.blink_seconds %= 0.25;
-            }
-            if keys.just_pressed(KeyCode::Escape) {
-                menu.capturing = None;
-            } else {
-                let captured = Input::captured(Devices {
-                    keys: Some(keys),
-                    mouse: input.3.as_deref(),
-                    joystick: input.4.as_deref(),
-                });
-                if let Some(captured) = captured {
-                    if captured.reserved() {
-                        menu.unavailable = Some("That key is reserved.".into());
-                        output.2.write(flat_sound(18));
-                    } else if let (Some(mut preferences), Some(capturing)) =
-                        (menu.preferences.clone(), menu.capturing)
-                    {
-                        preferences.rebind((capturing - 710) as usize, captured.into());
-                        if persist(&mut menu, preferences, &mut preferences_state) {
-                            menu.capturing = None;
-                            apply_bindings(&menu, &mut bindings);
-                            output.2.write(flat_sound(13));
-                        }
-                    }
-                }
-            }
+            capture_binding(
+                &mut menu,
+                &input,
+                &mut preferences_state,
+                &mut bindings,
+                &mut output.2,
+            );
         } else if keys.just_released(KeyCode::Escape) {
             if menu.page != MenuPageId::Main {
                 let target = menu.page.parent();
@@ -930,6 +852,139 @@ pub(super) fn drive(
 
 /// Dispatch an eligible installed action after motion, modal and storage admission.
 /// True means New Game handed control to the movie/world pipeline.
+/// One update of the open save description editor: Escape cancels, Enter saves, Shift+Enter and
+/// Shift+Backspace insert the two line controls.
+fn edit_description(
+    menu: &mut MenuState,
+    mut editor: super::save_load::DescriptionEditor,
+    keys: &ButtonInput<KeyCode>,
+    save_load: &mut super::SaveLoadHost,
+) {
+    let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    if keys.just_pressed(KeyCode::Escape) {
+        menu.dirty = true;
+    } else if keys.just_pressed(KeyCode::Enter)
+        && !shift
+        && let Some(request) = editor.request()
+    {
+        if let Err(error) = save_load.start(request) {
+            menu.unavailable = Some(error);
+        }
+        menu.dirty = true;
+    } else {
+        if keys.just_pressed(KeyCode::Backspace) {
+            if shift {
+                editor.append("\r");
+            } else {
+                editor.text.pop();
+            }
+        }
+        if keys.just_pressed(KeyCode::Enter) && shift {
+            editor.append("\u{b}");
+        }
+        menu.description_editor = Some(editor);
+        menu.dirty = true;
+    }
+}
+
+/// One update of the delete confirmation; a Yes starts the deletion.
+fn confirm_delete(
+    menu: &mut MenuState,
+    mut confirmation: DeleteConfirmation,
+    sample: u32,
+    keys: &ButtonInput<KeyCode>,
+    logical: cyrus_script::player::input::PlayerInput,
+    save_load: &mut super::SaveLoadHost,
+) {
+    let result = confirmation.dialog.update(
+        sample,
+        super::confirmation::ConfirmationInput {
+            up: logical.forward,
+            down: logical.backward,
+            enter: keys.pressed(KeyCode::Enter),
+            action_d: logical.action,
+        },
+    );
+    match result {
+        Some(super::confirmation::ConfirmationChoice::Yes) => {
+            if let Err(error) = save_load.start(super::SaveLoadRequest::Delete {
+                slot: confirmation.slot.slot,
+                revision: confirmation.slot.revision,
+            }) {
+                menu.unavailable = Some(error);
+            }
+        }
+        Some(super::confirmation::ConfirmationChoice::No) => {}
+        None => menu.delete_confirmation = Some(confirmation),
+    }
+    menu.dirty = true;
+}
+
+/// Open the delete confirmation for the selected slot. False when the slot is a read-only
+/// original save, which ends this menu update.
+fn request_delete(menu: &mut MenuState, sample: u32) -> bool {
+    let slot = menu
+        .selected
+        .and_then(|index| menu.slot_rows.get(&index))
+        .and_then(|row| menu.slots.get(*row))
+        .cloned();
+    if let Some(slot) = slot {
+        if slot.source != super::SaveSlotSource::Native {
+            menu.unavailable = Some(format!("Original save slot {} is read-only.", slot.slot));
+            menu.dirty = true;
+            return false;
+        }
+        menu.unavailable = menu.persistence_error.clone();
+        menu.delete_confirmation = Some(DeleteConfirmation {
+            slot,
+            dialog: super::confirmation::LastGameConfirmation::displayed(0, sample),
+            background: dialog_backdrop(),
+        });
+        menu.dirty = true;
+    }
+    true
+}
+
+/// One update of a Controls capture: blink the caption and bind the first captured input.
+fn capture_binding(
+    menu: &mut MenuState,
+    (time, keys, _, mouse, joystick, _): &Inputs,
+    store: &mut cyrus_game::preferences::Preferences,
+    bindings: &mut cyrus_script::player::input::PlayerBindings,
+    sounds: &mut MessageWriter<SoundCue>,
+) {
+    menu.blink_seconds += time.delta_secs();
+    // Blink cadence is presentation policy; the original toggles on menu updates.
+    if menu.blink_seconds >= 0.25 {
+        menu.blink_on = !menu.blink_on;
+        menu.blink_seconds %= 0.25;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        menu.capturing = None;
+    } else {
+        let captured = Input::captured(Devices {
+            keys: Some(keys),
+            mouse: mouse.as_deref(),
+            joystick: joystick.as_deref(),
+        });
+        if let Some(captured) = captured {
+            if captured.reserved() {
+                menu.unavailable = Some("That key is reserved.".into());
+                sounds.write(flat_sound(18));
+            } else if let (Some(mut preferences), Some(capturing)) =
+                (menu.preferences.clone(), menu.capturing)
+            {
+                preferences.rebind((capturing - 710) as usize, captured.into());
+                if persist(menu, preferences, store) {
+                    menu.capturing = None;
+                    apply_bindings(menu, bindings);
+                    sounds.write(flat_sound(13));
+                }
+            }
+        }
+    }
+}
+
 fn activate(
     menu: &mut MenuState,
     book: &MenuAsset,

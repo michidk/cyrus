@@ -1891,6 +1891,25 @@ fn initialize_entry(
     Ok(())
 }
 
+/// The engine switches of one ordinary update: the shared cheat states and the sound reset.
+fn ordinary_switches(
+    cheats: Option<&cyrus_game::cheats::Cheats>,
+    sound_reset: Option<bool>,
+) -> EngineSwitches {
+    EngineSwitches {
+        death_suppressed: cheats.and_then(|cheats| cheats.death_suppressed().ok()),
+        torch_retained: cheats.and_then(|cheats| cheats.torch_retained().ok()),
+        actor_update_skipped: cheats.and_then(|cheats| cheats.actor_update_skipped().ok()),
+        task_system: cheats.and_then(|cheats| cheats.task_system().ok()),
+        animation_system: cheats.and_then(|cheats| cheats.animation_system().ok()),
+        animation_running: cheats.and_then(|cheats| cheats.animation_running().ok()),
+        ground_bypass: cheats.and_then(|cheats| cheats.ground_bypass().ok()),
+        magic_carpet: cheats.and_then(|cheats| cheats.magic_carpet().ok()),
+        player_collision_skipped: cheats.and_then(|cheats| cheats.player_collision_skipped().ok()),
+        sound_reset,
+    }
+}
+
 /// Run the game-owned ordinary stages with synchronous audio feedback. Missing
 /// reset state remains unsupported; a host must not substitute a guessed flag.
 pub fn run_ordinary(
@@ -2013,6 +2032,9 @@ pub fn run_ordinary(
             emit,
         )
     };
+    let player_scene = scene_request
+        .as_ref()
+        .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0)));
     if phase == OrdinaryPhase::ModelPresentation {
         // Ordinary world scheduling runs outside the separate shell-script context.
         if let Err(error) = world.flush_map_updates(view.position, false) {
@@ -2020,9 +2042,6 @@ pub fn run_ordinary(
             return;
         }
         let preparation = (|| -> anyhow::Result<()> {
-            let player_scene = scene_request
-                .as_ref()
-                .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0)));
             initialize_entry(
                 world,
                 data,
@@ -2154,23 +2173,19 @@ pub fn run_ordinary(
         input
             .as_deref()
             .zip(toggles.as_deref())
-            .map(|(held, toggles)| match &modern {
-                Some((held, steer)) => super::player::PlayerControllerInput {
+            .map(|(held, toggles)| {
+                let (held, walk_mode, steer) = match &modern {
+                    Some((held, steer)) => (held, false, *steer),
+                    None => (held, toggles.walk_mode, None),
+                };
+                super::player::PlayerControllerInput {
                     held,
-                    walk_mode: false,
+                    walk_mode,
                     auto_defend: toggles.auto_defend,
-                    steer: *steer,
+                    steer,
                     claim,
                     probes: probes.as_deref(),
-                },
-                None => super::player::PlayerControllerInput {
-                    held,
-                    walk_mode: toggles.walk_mode,
-                    auto_defend: toggles.auto_defend,
-                    steer: None,
-                    claim,
-                    probes: probes.as_deref(),
-                },
+                }
             })
     } else {
         None
@@ -2178,8 +2193,7 @@ pub fn run_ordinary(
     let drive_scene = camera_drive
         .as_deref()
         .filter(|drive| drive.enabled)
-        .and(scene_request.as_ref())
-        .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0)));
+        .and(player_scene);
     let drive_view = [view.position[0] >> 8, view.position[2] >> 8];
     let mut camera_frame = camera_frame;
     let terrain_arc = camera_frame
@@ -2225,9 +2239,7 @@ pub fn run_ordinary(
         data,
         [view.position[0] >> 8, view.position[2] >> 8],
         OrdinaryInputs {
-            scene: scene_request
-                .as_ref()
-                .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0))),
+            scene: player_scene,
             scripts: ScriptInputs {
                 hud: hud.as_deref(),
                 player: PlayerInputs {
@@ -2238,34 +2250,7 @@ pub fn run_ordinary(
                     player_controller,
                 },
                 shell_execution: Some(false),
-                switches: EngineSwitches {
-                    death_suppressed: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.death_suppressed().ok()),
-                    torch_retained: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.torch_retained().ok()),
-                    actor_update_skipped: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.actor_update_skipped().ok()),
-                    task_system: cheats.as_ref().and_then(|cheats| cheats.task_system().ok()),
-                    animation_system: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.animation_system().ok()),
-                    animation_running: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.animation_running().ok()),
-                    ground_bypass: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.ground_bypass().ok()),
-                    magic_carpet: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.magic_carpet().ok()),
-                    player_collision_skipped: cheats
-                        .as_ref()
-                        .and_then(|cheats| cheats.player_collision_skipped().ok()),
-                    sound_reset,
-                },
+                switches: ordinary_switches(cheats.as_deref(), sound_reset),
                 clock: ScriptClock {
                     combat_clock_sample: Some(raw_sample),
                     decision_clock: decision_clock
