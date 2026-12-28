@@ -25,3 +25,8 @@ cyrus-assets = { workspace = true, features = ["parsers"] }
 cyrus-soup.workspace = true
 redguard-preservation.workspace = true
 rodio = { version = "=0.22.2", default-features = false }
+
+# CI exports this binary by name as the original-runtime regression executable.
+[[test]]
+name = "original_runtime"
+path = "tests/it/main.rs"
