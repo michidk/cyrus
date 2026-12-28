@@ -62,6 +62,12 @@ observations. The original-slot driver's default readiness path intentionally
 runs ordinary preparation; exact acquisition must complete its measured bodies
 before invoking that driver.
 
+Native scene publication refreshes previously requested animation and script
+assets before requesting the prepared world's handles. Cold animation and script
+assets load without a redundant forced reload. Revisiting a world still reloads
+its freshly exported files through the same validating loaders. Presentation
+asset refresh, including labeled scene assets, is unchanged.
+
 ## Usage
 
 ```sh
