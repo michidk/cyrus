@@ -63,6 +63,11 @@ def invalidate_native(root, snapshot, target):
             if unit.name.rsplit("-", 1)[0] in packages and unit.is_dir():
                 shutil.rmtree(unit)
                 invalidated += 1
+    for package in packages:
+        for fingerprint in (target / "debug" / "build" / package).glob("*/fingerprint"):
+            if fingerprint.is_dir():
+                shutil.rmtree(fingerprint)
+                invalidated += 1
     print(f"invalidated {invalidated} local native freshness records; artifacts retained")
 
 

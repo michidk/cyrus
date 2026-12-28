@@ -65,6 +65,25 @@ class BuildProvenance(unittest.TestCase):
         result = self.run_command("snapshot", "record.json", succeeds=False)
         self.assertIn("build input symlink", result.stderr)
 
+    def test_native_invalidation_handles_both_cargo_layouts_without_removing_artifacts(self):
+        (self.root / "crates/Cargo.toml").write_text('[package]\nname = "cyrus-assets"\n')
+        target = self.root / "target/debug"
+        local = [target / ".fingerprint/cyrus-assets-1234",
+                 target / "build/cyrus-assets/1234/fingerprint"]
+        retained = [target / ".fingerprint/serde-1234",
+                    target / "build/serde/1234/fingerprint",
+                    target / "build/cyrus-assets/1234/out"]
+        for directory in local + retained:
+            directory.mkdir(parents=True)
+            (directory / "record").write_text("retain compiled output")
+        self.run_command("snapshot", "record.json")
+        result = self.run_command("invalidate-native", "record.json", str(target.parent))
+        self.assertIn("invalidated 2 local native freshness records", result.stdout)
+        for directory in local:
+            self.assertFalse(directory.exists())
+        for directory in retained:
+            self.assertEqual((directory / "record").read_text(), "retain compiled output")
+
 
 if __name__ == "__main__":
     unittest.main()
