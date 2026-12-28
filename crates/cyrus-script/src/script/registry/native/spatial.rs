@@ -11,424 +11,453 @@ impl GameHost<'_, '_, '_, '_> {
         arguments: &[Argument],
         id: ScriptActorId,
     ) -> Result<Option<CallResult>> {
-        if function == Native::ResetRotation {
-            anyhow::ensure!(
-                arguments.len() == 3,
-                "ResetRotation requires three arguments"
-            );
-            let mut axes = [false; 3];
-            for (axis, argument) in arguments.iter().enumerate() {
-                axes[axis] = argument.integer()? != 0;
+        match function {
+            Native::ResetRotation => self.native_reset_rotation(arguments)?,
+            Native::SetStartPosition => self.native_set_start_position(arguments)?,
+            Native::FixSlaveAngle => self.native_fix_slave_angle(arguments)?,
+            Native::AttachMe => self.native_attach_me(arguments)?,
+            Native::DetachMe => self.native_detach_me(arguments)?,
+            Native::SetObjectLocation => self.native_set_object_location(arguments)?,
+            Native::SetPosition | Native::SetLocation => {
+                self.native_set_position(function, arguments)?
             }
+            Native::PlayerSnap => self.native_player_snap(arguments)?,
+            Native::OffsetLocation => self.native_offset_location(arguments)?,
+            Native::SetRotation => self.native_set_rotation(arguments)?,
+            Native::ResetPosition => self.native_reset_position(arguments, id)?,
+            Native::PointAt => self.native_point_at(arguments)?,
+            Native::MoveAboveMe => self.native_move_above_me(arguments, id)?,
+            Native::MovePlayerAboveMe => self.native_move_player_above_me(arguments, id)?,
+            _ => return Ok(None),
+        }
+        Ok(Some(CallResult::Complete(0)))
+    }
+
+    /// `ResetRotation`.
+    fn native_reset_rotation(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(
+            arguments.len() == 3,
+            "ResetRotation requires three arguments"
+        );
+        let mut axes = [false; 3];
+        for (axis, argument) in arguments.iter().enumerate() {
+            axes[axis] = argument.integer()? != 0;
+        }
+        self.registry
+            .spatial
+            .as_mut()
+            .context("ResetRotation: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .reset_rotation(axes)?;
+        Ok(())
+    }
+
+    /// SetStartPosition(x, y, z) restores the flagged local-position axes from the saved start and
+    /// returns zero; unlike ResetPosition it leaves the position history, view origin and
+    /// transform alone.
+    fn native_set_start_position(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(
+            arguments.len() == 3,
+            "SetStartPosition requires three arguments"
+        );
+        let mut axes = [false; 3];
+        for (axis, argument) in arguments.iter().enumerate() {
+            axes[axis] = argument.integer()? != 0;
+        }
+        if axes.contains(&true) {
             self.registry
                 .spatial
                 .as_mut()
-                .context("ResetRotation: spatial state not prepared")?
+                .context("SetStartPosition: spatial state not prepared")?
                 .actor_mut(self.index)?
-                .reset_rotation(axes)?;
-            return Ok(Some(CallResult::Complete(0)));
+                .restore_start_position(axes)?;
         }
+        Ok(())
+    }
 
-        // SetStartPosition(x, y, z) restores the flagged local-position axes from the saved start and
-        // returns zero; unlike ResetPosition it leaves the position history, view origin and
-        // transform alone.
-        if function == Native::SetStartPosition {
-            anyhow::ensure!(
-                arguments.len() == 3,
-                "SetStartPosition requires three arguments"
-            );
-            let mut axes = [false; 3];
-            for (axis, argument) in arguments.iter().enumerate() {
-                axes[axis] = argument.integer()? != 0;
-            }
-            if axes.contains(&true) {
-                self.registry
-                    .spatial
-                    .as_mut()
-                    .context("SetStartPosition: spatial state not prepared")?
-                    .actor_mut(self.index)?
-                    .restore_start_position(axes)?;
-            }
-            return Ok(Some(CallResult::Complete(0)));
+    /// FixSlaveAngle(axis, angle) writes one local angle component of a slave from its master
+    /// group's angle and returns zero.
+    fn native_fix_slave_angle(&mut self, arguments: &[Argument]) -> Result<()> {
+        let [axis, angle] = arguments else {
+            anyhow::bail!("FixSlaveAngle requires two arguments")
+        };
+        let (axis, angle) = (axis.integer()?, angle.integer()?);
+        let id = self.registry.id(self.index)?;
+        self.registry.fix_slave_angle(id, axis, angle)?;
+        Ok(())
+    }
+
+    /// `AttachMe`.
+    fn native_attach_me(&mut self, arguments: &[Argument]) -> Result<()> {
+        let [group] = arguments else {
+            anyhow::bail!("AttachMe requires one argument")
+        };
+        let group = group.integer()?;
+        let attributes = &self.registry.actors[self.index].attributes;
+        if group == 0
+            || group == i32::from(attributes[Attribute::Slave])
+            || group == i32::from(attributes[Attribute::Master])
+        {
+            return Ok(());
         }
-
-        // FixSlaveAngle(axis, angle) writes one local angle component of a slave from its master
-        // group's angle and returns zero.
-        if function == Native::FixSlaveAngle {
-            let [axis, angle] = arguments else {
-                anyhow::bail!("FixSlaveAngle requires two arguments")
-            };
-            let (axis, angle) = (axis.integer()?, angle.integer()?);
-            let id = self.registry.id(self.index)?;
-            self.registry.fix_slave_angle(id, axis, angle)?;
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        if function == Native::AttachMe {
-            let [group] = arguments else {
-                anyhow::bail!("AttachMe requires one argument")
-            };
-            let group = group.integer()?;
-            let attributes = &self.registry.actors[self.index].attributes;
-            if group == 0
-                || group == i32::from(attributes[Attribute::Slave])
-                || group == i32::from(attributes[Attribute::Master])
-            {
-                return Ok(Some(CallResult::Complete(0)));
-            }
-            anyhow::ensure!(
-                attributes[Attribute::Master] == 0,
-                "AttachMe: master receiver {} requires separate ordinary and master family records",
-                self.index
-            );
-            let spatial = self
-                .registry
-                .spatial
-                .as_mut()
-                .context("AttachMe: spatial state not prepared")?;
-            if attributes[Attribute::Slave] != 0
-                && spatial.actor_mut(self.index)?.detach_from_family()?
-            {
-                self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
-                self.registry.map_updates.register(self.index)?;
-            }
-            let mut targets =
-                self.registry
-                    .actors
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, actor)| {
-                        (i32::from(actor.attributes[Attribute::Master]) == group).then_some(index)
-                    });
-            if let Some(target) = targets.next() {
-                anyhow::ensure!(
-                    targets.next().is_none(),
-                    "AttachMe: group {group} has multiple masters; family traversal order unavailable"
-                );
-                let no_rotation =
-                    self.registry.actors[self.index].attributes[Attribute::NoSlaveRot] != 0;
-                spatial.attach_ordinary(self.index, target, no_rotation)?;
-                self.registry.actors[self.index].attributes[Attribute::Slave] = group as u8;
-            }
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        // DetachMe: an unattached receiver is unchanged; an attached master only loses its slave
-        // byte; an attached non-master leaves its family, keeps its effective pose as its local
-        // pose, loses its slave byte and registers a map update. A receiver with no family record
-        // is unchanged. Returns zero.
-        if function == Native::DetachMe {
-            anyhow::ensure!(arguments.is_empty(), "DetachMe requires no arguments");
-            let attributes = &self.registry.actors[self.index].attributes;
-            if attributes[Attribute::Slave] == 0 {
-                return Ok(Some(CallResult::Complete(0)));
-            }
-            if attributes[Attribute::Master] != 0 {
-                self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
-                return Ok(Some(CallResult::Complete(0)));
-            }
-            let detached = self
-                .registry
-                .spatial
-                .as_mut()
-                .context("DetachMe: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .detach_from_family()?;
-            if detached {
-                self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
-                self.registry.map_updates.register(self.index)?;
-            }
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        // SetPosition(x, y, z) and SetLocation(location) write the local position and its
-        // history unchanged, move the selected player's shared reference triple (cyrus's
-        // published camera position, **Inferred** as for ResetPosition) by the same displacement
-        // and register the actor for the deferred map update; SetRotation(x, y, z) masks and
-        // writes the angles and rebuilds the matrix without registering. All return zero.
-        // SetObjectLocation(location, x, y, z): the selected location's coordinates are copied into
-        // the local position on the axes whose flag is nonzero; the receiver is registered for the
-        // deferred map update even when every flag is zero. Returns zero.
-        if function == Native::SetObjectLocation {
-            let [location, x, y, z] = arguments else {
-                anyhow::bail!("SetObjectLocation requires four arguments")
-            };
-            let flags = [x.integer()?, y.integer()?, z.integer()?];
-            self.registry
-                .spatial
-                .as_mut()
-                .context("SetObjectLocation: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .set_location_axes(location.integer()?, flags)?;
+        anyhow::ensure!(
+            attributes[Attribute::Master] == 0,
+            "AttachMe: master receiver {} requires separate ordinary and master family records",
+            self.index
+        );
+        let spatial = self
+            .registry
+            .spatial
+            .as_mut()
+            .context("AttachMe: spatial state not prepared")?;
+        if attributes[Attribute::Slave] != 0
+            && spatial.actor_mut(self.index)?.detach_from_family()?
+        {
+            self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
             self.registry.map_updates.register(self.index)?;
-            return Ok(Some(CallResult::Complete(0)));
         }
-
-        if function == Native::SetPosition || function == Native::SetLocation {
-            let (name, expected) = if function == Native::SetPosition {
-                ("SetPosition", 3)
-            } else {
-                ("SetLocation", 1)
-            };
+        let mut targets = self
+            .registry
+            .actors
+            .iter()
+            .enumerate()
+            .filter_map(|(index, actor)| {
+                (i32::from(actor.attributes[Attribute::Master]) == group).then_some(index)
+            });
+        if let Some(target) = targets.next() {
             anyhow::ensure!(
-                arguments.len() == expected,
-                "{name} requires {expected} argument{}",
-                if expected == 1 { "" } else { "s" }
+                targets.next().is_none(),
+                "AttachMe: group {group} has multiple masters; family traversal order unavailable"
             );
-            let spatial = self
+            let no_rotation =
+                self.registry.actors[self.index].attributes[Attribute::NoSlaveRot] != 0;
+            spatial.attach_ordinary(self.index, target, no_rotation)?;
+            self.registry.actors[self.index].attributes[Attribute::Slave] = group as u8;
+        }
+        Ok(())
+    }
+
+    /// DetachMe: an unattached receiver is unchanged; an attached master only loses its slave
+    /// byte; an attached non-master leaves its family, keeps its effective pose as its local
+    /// pose, loses its slave byte and registers a map update. A receiver with no family record
+    /// is unchanged. Returns zero.
+    fn native_detach_me(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(arguments.is_empty(), "DetachMe requires no arguments");
+        let attributes = &self.registry.actors[self.index].attributes;
+        if attributes[Attribute::Slave] == 0 {
+            return Ok(());
+        }
+        if attributes[Attribute::Master] != 0 {
+            self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
+            return Ok(());
+        }
+        let detached = self
+            .registry
+            .spatial
+            .as_mut()
+            .context("DetachMe: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .detach_from_family()?;
+        if detached {
+            self.registry.actors[self.index].attributes[Attribute::Slave] = 0;
+            self.registry.map_updates.register(self.index)?;
+        }
+        Ok(())
+    }
+
+    /// SetPosition(x, y, z) and SetLocation(location) write the local position and its
+    /// history unchanged, move the selected player's shared reference triple (cyrus's
+    /// published camera position, **Inferred** as for ResetPosition) by the same displacement
+    /// and register the actor for the deferred map update; SetRotation(x, y, z) masks and
+    /// writes the angles and rebuilds the matrix without registering. All return zero.
+    /// SetObjectLocation(location, x, y, z): the selected location's coordinates are copied into
+    /// the local position on the axes whose flag is nonzero; the receiver is registered for the
+    /// deferred map update even when every flag is zero. Returns zero.
+    fn native_set_object_location(&mut self, arguments: &[Argument]) -> Result<()> {
+        let [location, x, y, z] = arguments else {
+            anyhow::bail!("SetObjectLocation requires four arguments")
+        };
+        let flags = [x.integer()?, y.integer()?, z.integer()?];
+        self.registry
+            .spatial
+            .as_mut()
+            .context("SetObjectLocation: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .set_location_axes(location.integer()?, flags)?;
+        self.registry.map_updates.register(self.index)?;
+        Ok(())
+    }
+
+    /// `SetPosition`.
+    fn native_set_position(&mut self, function: Native, arguments: &[Argument]) -> Result<()> {
+        let (name, expected) = if function == Native::SetPosition {
+            ("SetPosition", 3)
+        } else {
+            ("SetLocation", 1)
+        };
+        anyhow::ensure!(
+            arguments.len() == expected,
+            "{name} requires {expected} argument{}",
+            if expected == 1 { "" } else { "s" }
+        );
+        let spatial = self
+            .registry
+            .spatial
+            .as_mut()
+            .with_context(|| format!("{name}: spatial state not prepared"))?
+            .actor_mut(self.index)?;
+        let position = if function == Native::SetPosition {
+            [
+                arguments[0].integer()?,
+                arguments[1].integer()?,
+                arguments[2].integer()?,
+            ]
+        } else {
+            spatial.location_position(arguments[0].integer()?)?
+        };
+        let change = spatial.set_position(position);
+        if self.registry.selected_player_index() == Some(self.index)
+            && let Some(camera) = self.registry.camera.state.as_mut()
+        {
+            for (axis, delta) in change.into_iter().enumerate() {
+                camera.current.position[axis] = camera.current.position[axis].wrapping_add(delta);
+            }
+        }
+        self.registry.map_updates.register(self.index)?;
+        Ok(())
+    }
+
+    /// PlayerSnap(angle, x_offset, z_offset): the selected player's local X and Z are copied
+    /// directly from the receiver's. The arguments only feed a temporary rotation whose result
+    /// the original discards; Y, heading and both history fields stay, nothing is registered
+    /// and no position-update or collision service runs. Returns zero.
+    fn native_player_snap(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(arguments.len() == 3, "PlayerSnap requires 3 arguments");
+        for argument in arguments {
+            argument.integer()?;
+        }
+        let player = self
+            .registry
+            .selected_player_index()
+            .context("PlayerSnap: selected player unavailable")?;
+        let spatial = self
+            .registry
+            .spatial
+            .as_mut()
+            .context("PlayerSnap: spatial state not prepared")?;
+        let source = spatial.actor(self.index)?.local.position;
+        let target = &mut spatial.actor_mut(player)?.local.position;
+        target[0] = source[0];
+        target[2] = source[2];
+        Ok(())
+    }
+
+    /// `OffsetLocation`.
+    fn native_offset_location(&mut self, arguments: &[Argument]) -> Result<()> {
+        let [source, x, y, z] = arguments else {
+            anyhow::bail!("OffsetLocation requires four arguments")
+        };
+        let source = source.actor().context("OffsetLocation source")?;
+        let offset = [x.integer()?, y.integer()?, z.integer()?];
+        let base = self
+            .registry
+            .query_position(source)
+            .context("OffsetLocation source position")?;
+        let receiver = self.registry.id(self.index)?;
+        // Receiver resolution precedes transformation even though its result is discarded.
+        self.registry
+            .query_position(receiver)
+            .context("OffsetLocation receiver position")?;
+        let transformed = self
+            .registry
+            .spatial(source)?
+            .query_pose()?
+            .matrix
+            .transform(offset)
+            .context("OffsetLocation source matrix")?;
+        self.registry
+            .spatial
+            .as_mut()
+            .context("OffsetLocation: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .local
+            .position = std::array::from_fn(|axis| base[axis].wrapping_add(transformed[axis]));
+        Ok(())
+    }
+
+    /// `SetRotation`.
+    fn native_set_rotation(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(arguments.len() == 3, "SetRotation requires 3 arguments");
+        let angles = [
+            arguments[0].integer()?,
+            arguments[1].integer()?,
+            arguments[2].integer()?,
+        ];
+        self.registry
+            .spatial
+            .as_mut()
+            .context("SetRotation: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .set_rotation(angles)?;
+        Ok(())
+    }
+
+    /// `ResetPosition`.
+    fn native_reset_position(&mut self, arguments: &[Argument], id: ScriptActorId) -> Result<()> {
+        anyhow::ensure!(
+            arguments.len() == 3,
+            "ResetPosition requires three arguments"
+        );
+        let mut axes = [false; 3];
+        for (axis, argument) in arguments.iter().enumerate() {
+            axes[axis] = argument.integer()? != 0;
+        }
+        let change = self
+            .registry
+            .spatial
+            .as_mut()
+            .context("ResetPosition: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .reset_position(axes)?;
+        // The original moves its view-origin global, which cyrus keeps as the published
+        // camera position, by the selected player's change (**Inferred** mapping).
+        if self.registry.selected_player_index() == Some(self.index)
+            && let Some(camera) = self.registry.camera.state.as_mut()
+        {
+            for (axis, delta) in change.into_iter().enumerate() {
+                camera.current.position[axis] = camera.current.position[axis].wrapping_add(delta);
+            }
+        }
+        if self.registry.spatial(id)?.parent.is_none() {
+            self.registry.refresh_transform(id)?;
+        }
+        Ok(())
+    }
+
+    /// PointAt turns the receiver to face the shared native-command source actor: the negated shared query bearing of the truncated stored model coordinate
+    /// differences, written straight to the receiver's yaw without a matrix refresh.
+    fn native_point_at(&mut self, arguments: &[Argument]) -> Result<()> {
+        anyhow::ensure!(arguments.is_empty(), "PointAt requires no arguments");
+        let target = self.native_source_model_position("PointAt")?;
+        let stored = |index: usize, role: &str| {
+            self.registry.actors[index]
+                .model
+                .position
+                .with_context(|| format!("PointAt: {role} stored model position unavailable"))
+        };
+        let own = stored(self.index, "receiver")?;
+        // Extended-precision differences truncate toward zero; an unrepresentable one converts
+        // to the integer-indefinite value.
+        let truncate = |axis: usize| {
+            let difference = (f64::from(target[axis]) - f64::from(own[axis])).trunc();
+            if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&difference) {
+                difference as i32
+            } else {
+                i32::MIN
+            }
+        };
+        // The original negates its bearing helper's angle; `query_bearing` is that helper negated.
+        let yaw = crate::script::spatial::query_bearing(truncate(0), truncate(2));
+        self.registry
+            .spatial
+            .as_mut()
+            .context("PointAt: spatial state not prepared")?
+            .actor_mut(self.index)?
+            .local
+            .angles[1] = i32::from(yaw);
+        Ok(())
+    }
+
+    /// MoveAboveMe places the receiver relative to the shared native-command source actor: the source
+    /// position plus the offset turned by the source's matrix, lowered by the receiver's
+    /// vertical extent and raised by the installed standing height. The selected player is
+    /// placed through the pending placement; any other receiver is written directly and
+    /// registered in the changed-actor list.
+    fn native_move_above_me(&mut self, arguments: &[Argument], id: ScriptActorId) -> Result<()> {
+        anyhow::ensure!(arguments.len() == 4, "MoveAboveMe requires four arguments");
+        anyhow::ensure!(
+            self.native_source_attribute("MoveAboveMe", Attribute::Slave)? == 0,
+            "MoveAboveMe world {}: original diagnostic 137: slave source",
+            self.registry.world
+        );
+        let offset = [
+            arguments[0].integer()?,
+            arguments[1].integer()?,
+            arguments[2].integer()?,
+        ];
+        let angle = arguments[3].integer()?;
+        let standing_height = self
+            .inputs
+            .player_collision
+            .map(|source| source.scene.settings.standing_height)
+            .or(self.registry.standing_height)
+            .context("MoveAboveMe: standing height unavailable")?;
+        let rotated = self
+            .native_source_local("MoveAboveMe")?
+            .matrix
+            .transform(offset)?;
+        let base = self.native_source_position("MoveAboveMe")?;
+        let extent = self.registry.ordinary_collision_shape(id)?.positive_extent[1];
+        let mut target: [i32; 3] =
+            std::array::from_fn(|axis| base[axis].wrapping_add(rotated[axis]));
+        target[1] = target[1]
+            .wrapping_sub(extent.wrapping_shl(8))
+            .wrapping_add(standing_height.wrapping_shl(8));
+        if self.registry.selected_player_index() == Some(self.index) {
+            self.registry.player_state.pending_placement = Some((target, wrap(angle) as u16));
+        } else {
+            let receiver = self
                 .registry
                 .spatial
                 .as_mut()
-                .with_context(|| format!("{name}: spatial state not prepared"))?
+                .context("MoveAboveMe: spatial state not prepared")?
                 .actor_mut(self.index)?;
-            let position = if function == Native::SetPosition {
-                [
-                    arguments[0].integer()?,
-                    arguments[1].integer()?,
-                    arguments[2].integer()?,
-                ]
-            } else {
-                spatial.location_position(arguments[0].integer()?)?
-            };
-            let change = spatial.set_position(position);
-            if self.registry.selected_player_index() == Some(self.index)
-                && let Some(camera) = self.registry.camera.state.as_mut()
-            {
-                for (axis, delta) in change.into_iter().enumerate() {
-                    camera.current.position[axis] =
-                        camera.current.position[axis].wrapping_add(delta);
-                }
-            }
+            receiver.local.position = target;
+            receiver.local.angles[1] = angle & 2047;
             self.registry.map_updates.register(self.index)?;
-            return Ok(Some(CallResult::Complete(0)));
         }
+        Ok(())
+    }
 
-        // PlayerSnap(angle, x_offset, z_offset): the selected player's local X and Z are copied
-        // directly from the receiver's. The arguments only feed a temporary rotation whose result
-        // the original discards; Y, heading and both history fields stay, nothing is registered
-        // and no position-update or collision service runs. Returns zero.
-        if function == Native::PlayerSnap {
-            anyhow::ensure!(arguments.len() == 3, "PlayerSnap requires 3 arguments");
-            for argument in arguments {
-                argument.integer()?;
-            }
-            let player = self
-                .registry
-                .selected_player_index()
-                .context("PlayerSnap: selected player unavailable")?;
-            let spatial = self
-                .registry
-                .spatial
-                .as_mut()
-                .context("PlayerSnap: spatial state not prepared")?;
-            let source = spatial.actor(self.index)?.local.position;
-            let target = &mut spatial.actor_mut(player)?.local.position;
-            target[0] = source[0];
-            target[2] = source[2];
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        if function == Native::OffsetLocation {
-            let [source, x, y, z] = arguments else {
-                anyhow::bail!("OffsetLocation requires four arguments")
-            };
-            let source = source.actor().context("OffsetLocation source")?;
-            let offset = [x.integer()?, y.integer()?, z.integer()?];
-            let base = self
-                .registry
-                .query_position(source)
-                .context("OffsetLocation source position")?;
-            let receiver = self.registry.id(self.index)?;
-            // Receiver resolution precedes transformation even though its result is discarded.
-            self.registry
-                .query_position(receiver)
-                .context("OffsetLocation receiver position")?;
-            let transformed = self
-                .registry
-                .spatial(source)?
-                .query_pose()?
-                .matrix
-                .transform(offset)
-                .context("OffsetLocation source matrix")?;
-            self.registry
-                .spatial
-                .as_mut()
-                .context("OffsetLocation: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .local
-                .position = std::array::from_fn(|axis| base[axis].wrapping_add(transformed[axis]));
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        if function == Native::SetRotation {
-            anyhow::ensure!(arguments.len() == 3, "SetRotation requires 3 arguments");
-            let angles = [
-                arguments[0].integer()?,
-                arguments[1].integer()?,
-                arguments[2].integer()?,
-            ];
-            self.registry
-                .spatial
-                .as_mut()
-                .context("SetRotation: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .set_rotation(angles)?;
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        if function == Native::ResetPosition {
-            anyhow::ensure!(
-                arguments.len() == 3,
-                "ResetPosition requires three arguments"
-            );
-            let mut axes = [false; 3];
-            for (axis, argument) in arguments.iter().enumerate() {
-                axes[axis] = argument.integer()? != 0;
-            }
-            let change = self
-                .registry
-                .spatial
-                .as_mut()
-                .context("ResetPosition: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .reset_position(axes)?;
-            // The original moves its view-origin global, which cyrus keeps as the published
-            // camera position, by the selected player's change (**Inferred** mapping).
-            if self.registry.selected_player_index() == Some(self.index)
-                && let Some(camera) = self.registry.camera.state.as_mut()
-            {
-                for (axis, delta) in change.into_iter().enumerate() {
-                    camera.current.position[axis] =
-                        camera.current.position[axis].wrapping_add(delta);
-                }
-            }
-            if self.registry.spatial(id)?.parent.is_none() {
-                self.registry.refresh_transform(id)?;
-            }
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        // PointAt turns the receiver to face the shared native-command source actor: the negated shared query bearing of the truncated stored model coordinate
-        // differences, written straight to the receiver's yaw without a matrix refresh.
-        if function == Native::PointAt {
-            anyhow::ensure!(arguments.is_empty(), "PointAt requires no arguments");
-            let target = self.native_source_model_position("PointAt")?;
-            let stored = |index: usize, role: &str| {
-                self.registry.actors[index]
-                    .model
-                    .position
-                    .with_context(|| format!("PointAt: {role} stored model position unavailable"))
-            };
-            let own = stored(self.index, "receiver")?;
-            // Extended-precision differences truncate toward zero; an unrepresentable one converts
-            // to the integer-indefinite value.
-            let truncate = |axis: usize| {
-                let difference = (f64::from(target[axis]) - f64::from(own[axis])).trunc();
-                if (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&difference) {
-                    difference as i32
-                } else {
-                    i32::MIN
-                }
-            };
-            // The original negates its bearing helper's angle; `query_bearing` is that helper negated.
-            let yaw = crate::script::spatial::query_bearing(truncate(0), truncate(2));
-            self.registry
-                .spatial
-                .as_mut()
-                .context("PointAt: spatial state not prepared")?
-                .actor_mut(self.index)?
-                .local
-                .angles[1] = i32::from(yaw);
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        // MoveAboveMe places the receiver relative to the shared native-command source actor: the source
-        // position plus the offset turned by the source's matrix, lowered by the receiver's
-        // vertical extent and raised by the installed standing height. The selected player is
-        // placed through the pending placement; any other receiver is written directly and
-        // registered in the changed-actor list.
-        if function == Native::MoveAboveMe {
-            anyhow::ensure!(arguments.len() == 4, "MoveAboveMe requires four arguments");
-            anyhow::ensure!(
-                self.native_source_attribute("MoveAboveMe", Attribute::Slave)? == 0,
-                "MoveAboveMe world {}: original diagnostic 137: slave source",
-                self.registry.world
-            );
-            let offset = [
-                arguments[0].integer()?,
-                arguments[1].integer()?,
-                arguments[2].integer()?,
-            ];
-            let angle = arguments[3].integer()?;
-            let standing_height = self
-                .inputs
-                .player_collision
-                .map(|source| source.scene.settings.standing_height)
-                .or(self.registry.standing_height)
-                .context("MoveAboveMe: standing height unavailable")?;
-            let rotated = self
-                .native_source_local("MoveAboveMe")?
-                .matrix
-                .transform(offset)?;
-            let base = self.native_source_position("MoveAboveMe")?;
-            let extent = self.registry.ordinary_collision_shape(id)?.positive_extent[1];
-            let mut target: [i32; 3] =
-                std::array::from_fn(|axis| base[axis].wrapping_add(rotated[axis]));
-            target[1] = target[1]
-                .wrapping_sub(extent.wrapping_shl(8))
-                .wrapping_add(standing_height.wrapping_shl(8));
-            if self.registry.selected_player_index() == Some(self.index) {
-                self.registry.player_state.pending_placement = Some((target, wrap(angle) as u16));
-            } else {
-                let receiver = self
-                    .registry
-                    .spatial
-                    .as_mut()
-                    .context("MoveAboveMe: spatial state not prepared")?
-                    .actor_mut(self.index)?;
-                receiver.local.position = target;
-                receiver.local.angles[1] = angle & 2047;
-                self.registry.map_updates.register(self.index)?;
-            }
-            return Ok(Some(CallResult::Complete(0)));
-        }
-
-        if function == Native::MovePlayerAboveMe {
-            anyhow::ensure!(
-                arguments.len() == 4,
-                "MovePlayerAboveMe requires four arguments"
-            );
-            let offset = [
-                arguments[0].integer()?,
-                arguments[1].integer()?,
-                arguments[2].integer()?,
-            ];
-            let yaw = arguments[3].integer()?;
-            let player = self
-                .registry
-                .selected_player()
-                .context("MovePlayerAboveMe: selected player unavailable")?;
-            let standing_height = self
-                .registry
-                .standing_height
-                .context("MovePlayerAboveMe: standing height unavailable")?;
-            // The offset turns with the receiver, the player stands on the result, and its
-            // vertical extent and the standing height lower the stored Y.
-            let rotated = self.registry.spatial(id)?.local.matrix.transform(offset)?;
-            let base = self.registry.query_position(id)?;
-            let extent = self
-                .registry
-                .ordinary_collision_shape(player)?
-                .positive_extent[1];
-            let mut position: [i32; 3] =
-                std::array::from_fn(|axis| base[axis].wrapping_add(rotated[axis]));
-            position[1] = position[1]
-                .wrapping_sub(extent.wrapping_shl(8))
-                .wrapping_sub(standing_height.wrapping_shl(8));
-            self.registry.player_state.pending_placement = Some((position, wrap(yaw) as u16));
-            return Ok(Some(CallResult::Complete(0)));
-        }
-        Ok(None)
+    /// `MovePlayerAboveMe`.
+    fn native_move_player_above_me(
+        &mut self,
+        arguments: &[Argument],
+        id: ScriptActorId,
+    ) -> Result<()> {
+        anyhow::ensure!(
+            arguments.len() == 4,
+            "MovePlayerAboveMe requires four arguments"
+        );
+        let offset = [
+            arguments[0].integer()?,
+            arguments[1].integer()?,
+            arguments[2].integer()?,
+        ];
+        let yaw = arguments[3].integer()?;
+        let player = self
+            .registry
+            .selected_player()
+            .context("MovePlayerAboveMe: selected player unavailable")?;
+        let standing_height = self
+            .registry
+            .standing_height
+            .context("MovePlayerAboveMe: standing height unavailable")?;
+        // The offset turns with the receiver, the player stands on the result, and its
+        // vertical extent and the standing height lower the stored Y.
+        let rotated = self.registry.spatial(id)?.local.matrix.transform(offset)?;
+        let base = self.registry.query_position(id)?;
+        let extent = self
+            .registry
+            .ordinary_collision_shape(player)?
+            .positive_extent[1];
+        let mut position: [i32; 3] =
+            std::array::from_fn(|axis| base[axis].wrapping_add(rotated[axis]));
+        position[1] = position[1]
+            .wrapping_sub(extent.wrapping_shl(8))
+            .wrapping_sub(standing_height.wrapping_shl(8));
+        self.registry.player_state.pending_placement = Some((position, wrap(yaw) as u16));
+        Ok(())
     }
 
     pub(in crate::script::registry) fn call_reload_rotation(
