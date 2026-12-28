@@ -22,10 +22,11 @@ if [ -z "${REDGUARD_DIR+x}" ] && [ -d redguard ]; then
     export REDGUARD_DIR="$(cd redguard && pwd -P)"
 fi
 if [[ "$stage" == all || "$stage" == check || "$stage" == lints ]]; then
-    for test in dev/scripts/tests/test-*.py; do
-        echo "gates: $test"
-        python3 -B "$test"
-    done
+    # The script tests are independent: run them side by side and print each one's output whole.
+    printf '%s\0' dev/scripts/tests/test-*.py | xargs -0 -n 1 -P "$(getconf _NPROCESSORS_ONLN)" bash -c '
+        out=$(python3 -B "$1" 2>&1) && status=0 || status=$?
+        printf "gates: %s\n%s\n" "$1" "$out"
+        [[ $status == 0 ]] || exit 255' _
     node --test dev/scripts/tests/*.mjs
     python3 -B dev/scripts/check-preservation-release.py
 fi

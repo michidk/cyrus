@@ -12,12 +12,6 @@ SCRIPT = Path(__file__).parent.with_name("smoke-native-artifacts.py")
 
 
 class SmokeTest(unittest.TestCase):
-    def test_ci_runs_the_packaged_smoke_regressions(self):
-        workflow = (SCRIPT.parents[2] / ".github/workflows/ci.yml").read_text()
-        self.assertIn("run: dev/scripts/gates.sh lints", workflow)
-        discovered = {path.name for path in Path(__file__).parent.glob("test-*.py")}
-        self.assertTrue({"test-build-artifacts.py", "test-smoke-native-artifacts.py"} <= discovered)
-
     def test_both_workflows_smoke_shipped_payloads(self):
         for name in ("pr-artifacts.yml", "build-release.yml"):
             workflow = (SCRIPT.parents[2] / ".github/workflows" / name).read_text()

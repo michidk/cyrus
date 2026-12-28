@@ -145,7 +145,7 @@ exit 17
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("new script discovered", result.stdout)
         failed = self.run_gate(stage="check", script_fail=True)
-        self.assertEqual(failed.returncode, 19)
+        self.assertNotEqual(failed.returncode, 0)
         self.assertNotIn("cargo fmt", failed.stdout)
 
     def test_ci_test_stage_retains_all_features_and_artifact_messages(self):
