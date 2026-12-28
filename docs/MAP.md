@@ -342,7 +342,9 @@ module where it is defined and regenerate.
 - `src/script/quick_keys.rs` — The quick sword and quick health keys, sampled from the installed key bindings.
 - `src/script/registry.rs` — Logical script instances retain authored object order and reject stale world identities.
 - `src/script/registry/activation.rs` — Ordinary activation reads current logical actors at each invocation.
+- `src/script/registry/actor.rs` — Script actors: the per-actor record, its control state, AI record and action words.
 - `src/script/registry/actor_bounce.rs` — The ground probe's bounce handler for an actor that landed on a bouncing actor.
+- `src/script/registry/actor_transforms.rs` — Actor surface, sliding, spatial snapshots and transform refresh.
 - `src/script/registry/admission.rs` — Construct a fresh registry from validated script definitions and shell templates.
 - `src/script/registry/advance.rs` — Single-actor stepping, system switches and the admitted ordinary advance.
 - `src/script/registry/ai_progress.rs` — AI direct-destination progress composes facing, movement and retained clearance.
@@ -373,10 +375,13 @@ module where it is defined and regenerate.
 - `src/script/registry/flat.rs` — Retained actor flat records follow the original's per-actor flat sprite controls.
 - `src/script/registry/follow.rs` — Supporting actor motion runs after collision and before ordinary axis locks.
 - `src/script/registry/game_host.rs` — The SOUP host one actor's program runs against: native calls, property and flag access.
+- `src/script/registry/global_flags.rs` — Global script flags: reads, snapshots and assignment.
 - `src/script/registry/ground.rs` — Ordinary ground queries retain model ownership and selected-player fallback history.
 - `src/script/registry/hazard.rs` — The nonplayer step hazard test follows the original's destination surface classification.
 - `src/script/registry/health.rs` — Selected-player health services retain distinct publication and death ordering.
 - `src/script/registry/identity.rs` — Generation, bounds and retirement checks for logical actor handles.
+- `src/script/registry/inputs.rs` — Borrowed inputs, services and clocks a script update receives from its caller.
+- `src/script/registry/inspection.rs` — Read-only inspection of the script world for the control port and tests.
 - `src/script/registry/item_use.rs` — `UseItem`: the selected player uses an owned item, which starts the item's use script as a shell.
 - `src/script/registry/late.rs` — Automatic late collision composes retained candidates and logical actor response.
 - `src/script/registry/leap.rs` — The leap that a route link flagged `0x4000` starts, from preservation's SOUP.md phase twelve.
@@ -389,6 +394,7 @@ module where it is defined and regenerate.
 - `src/script/registry/lunge_tests.rs` — Lunge and ordinary continuation retain classification at their own admission boundaries.
 - `src/script/registry/map_combat.rs` — Combat table lookups, combat and broadcast messages, and map combat maintenance.
 - `src/script/registry/map_marker.rs` — Console marker placement: the loaded map's own markers and the saved user markers.
+- `src/script/registry/map_updates.rs` — Map marker preparation and the deferred map-update queue.
 - `src/script/registry/model.rs` — Collision-facing model records follow preservation's current-model lifecycle.
 - `src/script/registry/native.rs` — Native-call families shared by the script host.
 - `src/script/registry/native/action.rs` — Action native-call dispatch.
@@ -463,6 +469,7 @@ module where it is defined and regenerate.
 - `src/script/registry/sight.rs` — Line of sight between two actors follows preservation's combat decision "In sight" rules.
 - `src/script/registry/slope.rs` — Ordinary slope response follows preservation's player engine rules.
 - `src/script/registry/spacing.rs` — Fight spacing reads and mutates the receiver's shared movement state.
+- `src/script/registry/spatial_queries.rs` — Actor position queries and the selected player's initial spatial state.
 - `src/script/registry/task_host.rs` — Shared native task services and completion effects for calls and polls.
 - `src/script/registry/terrain_sink.rs` — The terrain sink check that opens the ordinary ground-support probe.
 - `src/script/registry/test_support.rs` — Fixture access excluded from production builds.
