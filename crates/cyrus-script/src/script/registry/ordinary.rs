@@ -278,14 +278,7 @@ impl ScriptWorld {
         sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
         budget: usize,
     ) -> anyhow::Result<()> {
-        let OrdinaryFrame {
-            data,
-            view,
-            inputs,
-            scene,
-            ticks,
-            scale,
-        } = *frame;
+        let inputs = frame.inputs;
         for &id in selected {
             if matches!(
                 self.actors[id.index].source,
@@ -305,600 +298,10 @@ impl ScriptWorld {
                 }
                 continue;
             }
-            if self.selected_player_index() == Some(id.index) {
-                self.globals.clear_player_contacts();
-            }
-            // Eligibility follows the retained selected-player role, even when
-            // this host update has no controller sample. A missing controller
-            // suppresses only player movement input; it must not suppress the
-            // selected actor's ordinary hook, combat, or script stages.
-            let selected_role = self.selected_player_index() == Some(id.index);
-            let selected_player = selected_role && inputs.player.player_controller.is_some();
-            if inputs.switches.actor_update_skipped.unwrap_or(false)
-                && !selected_role
-                && self
-                    .camera
-                    .state
-                    .as_ref()
-                    .is_none_or(|camera| camera.camera_actor != id)
-            {
+            if !self.admit_ordinary_actor(id, inputs) {
                 continue;
             }
-            let actor = &mut self.actors[id.index];
-            actor.sync_falling_motion();
-            if actor.placement().is_none() && !selected_player {
-                continue;
-            }
-            if actor.failure().is_some() || actor.unavailable().is_some() {
-                continue;
-            }
-            let Some(control) = actor.control.as_mut() else {
-                continue;
-            };
-            // KillMe leaves map actors allocated, but the ordinary loop no longer updates them.
-            // Resurrect clears this flag before the next admission.
-            if control.killed {
-                continue;
-            }
-            if actor.attributes[Attribute::Slave] != 0
-                && if actor.attributes[Attribute::Master] == 0 {
-                    self.updates.disable_slaves
-                } else {
-                    self.updates.disable_master_slaves
-                }
-            {
-                control.object_update_excluded = true;
-            }
-            if control.object_update_excluded
-                || control
-                    .script_control
-                    .contains(ScriptControl::OBJECT_DISABLED)
-            {
-                continue;
-            }
-            self.globals.locomotion_called = 0;
-            self.globals.ground_prevalidation_used = false;
-            let result = (|| -> anyhow::Result<()> {
-                self.advance_torch_burn(id, inputs, ticks, sounds)?;
-                if selected_player {
-                    if !self.actors[id.index].model.prepared {
-                        self.prepare_player_model_resources(id, data)?;
-                    }
-                    self.begin_player_movement_update(id, ticks)?;
-                }
-                self.snapshot_spatial(id)?;
-                if let Some(animation) = self.actors[id.index].animation.as_mut() {
-                    let frame = animation.frame;
-                    animation.playback.set_last_frame(frame);
-                }
-                if !self.actors[id.index]
-                    .control
-                    .as_ref()
-                    .is_some_and(|control| control.living_state.is_actor_bounce())
-                {
-                    self.actors[id.index].model.support = Default::default();
-                }
-                self.actors[id.index]
-                    .control
-                    .as_mut()
-                    .expect("admitted ordinary control")
-                    .advance_action_transition_counter(ticks);
-                self.finish_ledge_climb(id, ticks, sounds)?;
-                let control = self.actors[id.index]
-                    .control
-                    .as_mut()
-                    .expect("admitted ordinary control");
-                if control.extra_time != 255 {
-                    control.extra_time = u32::from(control.extra_time).saturating_sub(ticks) as u8;
-                }
-                if !self.actors[id.index]
-                    .control
-                    .as_ref()
-                    .is_some_and(|control| control.hidden)
-                {
-                    self.actors[id.index].maintain_light(ticks, random)?;
-                    self.actors[id.index].maintain_flat(ticks);
-                }
-                // A selected role admitted for a timer/inspection pass has no input-owned
-                // movement sample. Keep its ordinary script stages eligible, but do not advance
-                // the authored animation state as though a live player update occurred.
-                if self.actors[id.index].animation.is_some()
-                    && (!selected_role || inputs.player.player_controller.is_some())
-                {
-                    if !self.select_selected_death_animation_default(id, ticks, sounds)? {
-                        let items_ready = inputs
-                            .hud
-                            .map(super::super::ScriptHud::inventory_ready)
-                            .transpose()?
-                            .unwrap_or(false);
-                        self.select_map_animation_default(id, items_ready, ticks, sounds)?;
-                    }
-                    if self.updates.animation_system {
-                        self.advance_admitted(
-                            id,
-                            ScriptStage::Animation,
-                            inputs,
-                            Some(sounds),
-                            Some(random),
-                            budget,
-                        )?;
-                    }
-                }
-                self.transient.rolled_back = false;
-                self.refresh_living_bounds(id)?;
-                let rollback = self.capture_ordinary_rollback(id, sounds)?;
-                {
-                    let backward = self.actors[id.index]
-                        .control
-                        .as_ref()
-                        .is_some_and(|control| {
-                            let motion = if control.queued_motion != JumpMotion::NONE {
-                                control.queued_motion
-                            } else {
-                                control.falling_state
-                            };
-                            motion.kind() == JumpMotion::BACKWARD && !control.rope_attached
-                        });
-                    let backward_query = if backward {
-                        scene
-                            .map(|scene| {
-                                self.prepare_ordinary_collision_query(
-                                    id, scene, data, view, selected,
-                                )
-                            })
-                            .transpose()?
-                    } else {
-                        None
-                    };
-                    let query = backward_query.as_ref().zip(scene).map(|(prepared, scene)| {
-                        super::obstacle::OrdinaryObstacleQuery {
-                            scene,
-                            animations: data,
-                            prepared,
-                            vertical_offset: 0,
-                            respond: false,
-                        }
-                    });
-                    self.run_pre_script_displacement(id, scale, inputs, query)?;
-                }
-                let player_timing = crate::clock::ClockStep {
-                    frame_scale: scale,
-                    nominal_ticks: ticks,
-                    fine_ticks: 0,
-                };
-                // The input update runs every frame, including while a script task owns the player.
-                if selected_player && let Some(controller) = inputs.player.player_controller {
-                    let settings = &scene
-                        .ok_or_else(|| anyhow::anyhow!("player input scene unavailable"))?
-                        .settings;
-                    let (increment, limit) = if self.player_turn_uses_fight_values(id, inputs)? {
-                        let attributes = &self.actors[id.index].attributes;
-                        (
-                            u32::from(attributes[Attribute::FightTurnAccel]),
-                            u32::from(attributes[Attribute::FightTurnSpeed]),
-                        )
-                    } else {
-                        (settings.turn_speed, settings.turn_max_speed)
-                    };
-                    if let Some(target) = controller.steer {
-                        let heading = self.spatial(id)?.local.wrapped_angles()[1];
-                        // Modern steering turns at four times the held-key limit.
-                        self.globals.turn.steer(
-                            heading,
-                            target,
-                            limit * 4,
-                            player_timing.frame_scale,
-                        );
-                    } else {
-                        self.globals.turn.update(
-                            [controller.held.left, controller.held.right],
-                            increment,
-                            limit,
-                        );
-                    }
-                }
-                // The selected player on a rope skips the movement and collision stages below.
-                let mut on_rope = selected_player
-                    && self.control_player_rope(
-                        id,
-                        data,
-                        inputs
-                            .player
-                            .player_controller
-                            .map(|controller| controller.held),
-                        i32::try_from(scale).unwrap_or(i32::MAX),
-                        ticks,
-                        scene.map(|scene| super::rope_host::RopeProbe {
-                            scene,
-                            view,
-                            actors: selected,
-                        }),
-                        sounds,
-                    )?;
-                // Animated ground response uses Collide; static models use the fall attributes.
-                // A selected player without a controller sample still owns the
-                // ordinary script stages, but has no movement or collision query
-                // this update. Require scene data whenever collision work is
-                // actually admitted (all nonplayers and controller-driven input).
-                let collision = if (self.ordinary_collision_admitted(id, data)?
-                    || self.actors[id.index].attributes[Attribute::Collide] != 0)
-                    && (!selected_player || inputs.player.player_controller.is_some())
-                    && !on_rope
-                {
-                    let scene = scene
-                        .ok_or_else(|| anyhow::anyhow!("ordinary collision scene unavailable"))?;
-                    Some(self.prepare_ordinary_collision_query(id, scene, data, view, selected)?)
-                } else {
-                    None
-                };
-                let inputs = ScriptInputs {
-                    locomotion_geometry: collision
-                        .as_ref()
-                        .zip(scene)
-                        .map(|(prepared, scene)| -> anyhow::Result<_> {
-                            Ok(super::LocomotionGeometry {
-                                ground: super::ground::OrdinaryGroundQuery {
-                                    scene,
-                                    animations: data,
-                                    prepared,
-                                    distance: scene.settings.post_collide_height,
-                                    sidedness: false,
-                                },
-                                environment: super::transition::ObstacleEnvironment {
-                                    selected_player: self
-                                        .selected_player_index()
-                                        .map(|index| self.id(index))
-                                        .transpose()?,
-                                    auto_grab: false,
-                                    item_system_ready: inputs
-                                        .hud
-                                        .map(super::super::ScriptHud::inventory_ready)
-                                        .transpose()?
-                                        .unwrap_or(false),
-                                    shell_execution: inputs.shell_execution.unwrap_or(false),
-                                    ticks,
-                                },
-                            })
-                        })
-                        .transpose()?,
-                    player_collision: scene.map(|scene| super::PlayerCollisionSource {
-                        scene,
-                        animations: data,
-                        view,
-                        actors: selected,
-                    }),
-                    ..inputs
-                };
-                let player_query =
-                    if selected_player && inputs.player.player_controller.is_some() && !on_rope {
-                        let scene = scene
-                            .ok_or_else(|| anyhow::anyhow!("player collision scene unavailable"))?;
-                        Some(super::ground::OrdinaryGroundQuery {
-                            scene,
-                            animations: data,
-                            prepared: collision.as_ref().ok_or_else(|| {
-                                anyhow::anyhow!("player collision candidates unavailable")
-                            })?,
-                            distance: scene.settings.post_collide_height,
-                            sidedness: false,
-                        })
-                    } else {
-                        None
-                    };
-                let mut claimed_facing = None;
-                if let Some(query) = player_query {
-                    let controlled = self.advance_player_controller(
-                        id,
-                        query,
-                        player_timing,
-                        inputs,
-                        random,
-                        sounds,
-                    )?;
-                    let requests = std::mem::take(&mut self.player_state.requests);
-                    if controlled {
-                        self.apply_player_requests(id, requests, ticks, sounds)?;
-                        claimed_facing = inputs
-                            .player
-                            .player_controller
-                            .and_then(|input| input.claim)
-                            .map(|mut claim| {
-                                // Explicit face requests retain their priority over the claim.
-                                claim.heading = requests.heading.unwrap_or(claim.heading);
-                                claim
-                            });
-                    }
-                } else if !(selected_role && inputs.player.player_controller.is_none()) && !on_rope
-                {
-                    // A host update without a player-controller sample is a
-                    // preparation/timer pass. Do not drive the selected
-                    // player's input-owned native hook from that pass; the
-                    // production host always supplies the controller for live
-                    // player updates, while inspection callers intentionally
-                    // omit it.
-                    self.advance_admitted(
-                        id,
-                        ScriptStage::OrdinaryHook,
-                        inputs,
-                        Some(sounds),
-                        Some(random),
-                        budget,
-                    )?;
-                }
-                if selected_player && !on_rope {
-                    on_rope = self.admit_player_rope(
-                        id,
-                        data,
-                        inputs
-                            .player
-                            .player_controller
-                            .map(|controller| controller.held),
-                        ticks,
-                        scene.map(|scene| super::rope_host::RopeProbe {
-                            scene,
-                            view,
-                            actors: selected,
-                        }),
-                        sounds,
-                    )?;
-                }
-                let actor = &self.actors[id.index];
-                if self.updates.task_system
-                    && !actor
-                        .runtime
-                        .as_ref()
-                        .is_some_and(cyrus_soup::Runtime::has_unpaused_task)
-                {
-                    let shell = inputs
-                        .shell_execution
-                        .or_else(|| inputs.activation.map(|input| input.shell_execution))
-                        .unwrap_or(false);
-                    let transition = if let Some(input) = inputs.activation {
-                        input.item_system_ready
-                            && !shell
-                            && input.actors.get(&input.player.index).is_some_and(|player| {
-                                let animation = self
-                                    .actors
-                                    .get(input.player.index)
-                                    .and_then(super::ScriptActor::bound_animation_group)
-                                    .map(|group| super::super::ActivationAnimation { group })
-                                    .or(player.animation);
-                                let (_, drawing, sheathing) =
-                                    super::super::activation::weapon_predicates(
-                                        player.state,
-                                        animation,
-                                        player.weapon_assigned,
-                                        player.weapon_drawn,
-                                        0,
-                                        input.item_system_ready,
-                                        shell,
-                                    );
-                                drawing || sheathing
-                            })
-                    } else if !shell
-                        && inputs
-                            .hud
-                            .map(super::super::ScriptHud::inventory_ready)
-                            .transpose()?
-                            .unwrap_or(false)
-                    {
-                        self.selected_player_index()
-                            .map(|index| &self.actors[index])
-                            .and_then(|actor| {
-                                actor.control.as_ref().map(|control| (actor, control))
-                            })
-                            .is_some_and(|(actor, control)| {
-                                let (_, drawing, sheathing) =
-                                    super::super::activation::weapon_predicates(
-                                        control.living_state,
-                                        actor.bound_animation_group().map(|group| {
-                                            super::super::ActivationAnimation { group }
-                                        }),
-                                        control.combat_death_default.is_some(),
-                                        control.weapon_drawn,
-                                        actor.attributes[Attribute::HoldingWeapon],
-                                        true,
-                                        shell,
-                                    );
-                                drawing || sheathing
-                            })
-                    } else {
-                        false
-                    };
-                    self.maintain_map_combat(id, ticks, transition, inputs, Some(random), sounds)?;
-                }
-                self.advance_admitted(
-                    id,
-                    ScriptStage::OrdinaryMain,
-                    inputs,
-                    Some(sounds),
-                    Some(random),
-                    budget,
-                )?;
-                if let Some(query) = player_query {
-                    self.advance_player_walking(id, query, player_timing, true, sounds)?;
-                    self.flush_surface_transitions(
-                        id,
-                        player_timing.nominal_ticks,
-                        random,
-                        sounds,
-                    )?;
-                }
-                // Forward running, backward walking, sidesteps, armed circling and slide groups retain animation-owned
-                // movement: after release, and after the slope response clears the sliding byte
-                // while a slide group is still playing (preservation PR #310, player.md "Slide-group
-                // movement"). The called flags prevent a second step
-                // after controller movement. Backward walking also bridges alignment
-                // arrival thresholds (preservation engine/SOUP.md, "Movement continuation").
-                let player_continuation = selected_role
-                    && self.actors[id.index]
-                        .animation
-                        .as_ref()
-                        .and_then(|animation| animation.playback.current_group())
-                        .is_some_and(|group| {
-                            matches!(
-                                group,
-                                AnimationGroup::RUN
-                                    | AnimationGroup::WALK_BACKWARD
-                                    | AnimationGroup::WALK_BACKWARD_TORCH
-                                    | AnimationGroup::STEP_LEFT
-                                    | AnimationGroup::STEP_LEFT_TORCH
-                                    | AnimationGroup::STEP_RIGHT
-                                    | AnimationGroup::STEP_RIGHT_TORCH
-                                    | AnimationGroup::FIGHT_CIRCLE_LEFT
-                                    | AnimationGroup::FIGHT_CIRCLE_RIGHT
-                                    | AnimationGroup::SLIDE
-                                    | AnimationGroup::SLIDE_FORWARD_TORCH
-                                    | AnimationGroup::SLIDE_BACKWARD
-                                    | AnimationGroup::SLIDE_BACKWARD_TORCH
-                            )
-                        });
-                if !selected_role || player_continuation {
-                    // The walk continues in its movement group when this update requested no movement.
-                    let query = inputs.locomotion_geometry.map(|geometry| {
-                        super::obstacle::OrdinaryObstacleQuery {
-                            scene: geometry.ground.scene,
-                            animations: geometry.ground.animations,
-                            prepared: geometry.ground.prepared,
-                            vertical_offset: 0,
-                            respond: false,
-                        }
-                    });
-                    self.continue_ordinary_motion(id, inputs, query, sounds)?;
-                }
-                if (self.ordinary_collision_admitted(id, data)?
-                    || self.actors[id.index].attributes[Attribute::Collide] != 0)
-                    && !on_rope
-                {
-                    let scene = anyhow::Context::context(
-                        scene,
-                        "ordinary late collision scene unavailable",
-                    )?;
-                    // A script that enabled collision this update gets its candidates now.
-                    let late_collision;
-                    let collision = match collision.as_ref() {
-                        Some(collision) => collision,
-                        None => {
-                            late_collision = self.prepare_ordinary_collision_query(
-                                id, scene, data, view, selected,
-                            )?;
-                            &late_collision
-                        }
-                    };
-                    anyhow::Context::context(
-                        self.resolve_ordinary_late_collision(
-                            id,
-                            super::ground::OrdinaryGroundQuery {
-                                scene,
-                                animations: data,
-                                prepared: collision,
-                                distance: scene.settings.post_collide_height,
-                                sidedness: false,
-                            },
-                            super::late::OrdinaryLateInputs {
-                                script: inputs,
-                                ticks,
-                                fine_ticks: inputs.clock.fine_ticks,
-                                step_fps: inputs.clock.step_fps,
-                                weapon: inputs
-                                    .hud
-                                    .zip(inputs.shell_execution)
-                                    .zip(self.selected_player_index())
-                                    .map(|((hud, shell_execution), index)| {
-                                        Ok::<_, anyhow::Error>(super::weapon::WeaponInputs {
-                                            selected_player: self.id(index)?,
-                                            item_system_ready: hud.inventory_ready()?,
-                                            shell_execution,
-                                        })
-                                    })
-                                    .transpose()?,
-                            },
-                            &rollback,
-                            super::recovery::OrdinaryStableRecoveryInputs {
-                                scene,
-                                animations: data,
-                                view,
-                                actors: selected,
-                                random,
-                            },
-                            sounds,
-                        ),
-                        "ordinary late collision response",
-                    )?;
-                    // An armed or combat-stance nonplayer steers away from walls after its
-                    // collision passes.
-                    if !selected_player {
-                        let actor = &self.actors[id.index];
-                        let control = actor.control.as_ref().expect("admitted control");
-                        let armed = super::super::activation::weapon_predicates(
-                            control.living_state,
-                            actor.animation.as_ref().map(|animation| {
-                                super::super::ActivationAnimation {
-                                    group: animation.playback.current_group(),
-                                }
-                            }),
-                            control.combat.is_some(),
-                            control.weapon_drawn,
-                            actor.attributes[Attribute::HoldingWeapon],
-                            inputs
-                                .hud
-                                .map(super::super::ScriptHud::inventory_ready)
-                                .transpose()?
-                                .unwrap_or(false),
-                            inputs.shell_execution.unwrap_or(false),
-                        )
-                        .0;
-                        let stance = control
-                            .combat
-                            .as_ref()
-                            .is_some_and(super::avoid::in_combat_stance);
-                        if armed || stance {
-                            self.avoid_walls(
-                                id,
-                                super::ground::OrdinaryGroundQuery {
-                                    scene,
-                                    animations: data,
-                                    prepared: collision,
-                                    distance: scene.settings.post_collide_height,
-                                    sidedness: false,
-                                },
-                                ticks,
-                                scale,
-                            )?;
-                        }
-                    }
-                }
-                super::super::locomotion::finish_step_counters(
-                    &mut self.actors[id.index]
-                        .control
-                        .as_mut()
-                        .expect("admitted control")
-                        .move_counter,
-                    self.globals.locomotion_called,
-                );
-                // The selected player's carried destination is admitted against geometry.
-                if !on_rope {
-                    self.follow_ordinary_support(
-                        id,
-                        selected_role.then_some(id),
-                        scene.map(|scene| super::follow::FollowAdmission {
-                            scene,
-                            animations: data,
-                            view,
-                            actors: selected,
-                        }),
-                    )?;
-                }
-                if let Some(claim) = claimed_facing {
-                    self.restore_claimed_facing(id, claim)?;
-                }
-                self.restore_axis_locks(id)?;
-                self.retain_ordinary_water_position(id)?;
-                if selected_player {
-                    self.finish_player_movement_update(id)?;
-                }
-                Ok(())
-            })();
+            let result = self.update_ordinary_actor(frame, selected, id, random, sounds, budget);
             // The first failure is the cause; later frames of a failed actor only repeat it.
             if let Err(error) = result
                 && self.actors[id.index].update_failure.is_none()
@@ -912,6 +315,690 @@ impl ScriptWorld {
             }
         }
 
+        Ok(())
+    }
+
+    /// Whether the ordinary loop updates this actor now; also resets the per-actor update flags.
+    fn admit_ordinary_actor(&mut self, id: ScriptActorId, inputs: ScriptInputs<'_>) -> bool {
+        if self.selected_player_index() == Some(id.index) {
+            self.globals.clear_player_contacts();
+        }
+        // Eligibility follows the retained selected-player role, even when
+        // this host update has no controller sample. A missing controller
+        // suppresses only player movement input; it must not suppress the
+        // selected actor's ordinary hook, combat, or script stages.
+        let selected_role = self.selected_player_index() == Some(id.index);
+        let selected_player = selected_role && inputs.player.player_controller.is_some();
+        if inputs.switches.actor_update_skipped.unwrap_or(false)
+            && !selected_role
+            && self
+                .camera
+                .state
+                .as_ref()
+                .is_none_or(|camera| camera.camera_actor != id)
+        {
+            return false;
+        }
+        let actor = &mut self.actors[id.index];
+        actor.sync_falling_motion();
+        if actor.placement().is_none() && !selected_player {
+            return false;
+        }
+        if actor.failure().is_some() || actor.unavailable().is_some() {
+            return false;
+        }
+        let Some(control) = actor.control.as_mut() else {
+            return false;
+        };
+        // KillMe leaves map actors allocated, but the ordinary loop no longer updates them.
+        // Resurrect clears this flag before the next admission.
+        if control.killed {
+            return false;
+        }
+        if actor.attributes[Attribute::Slave] != 0
+            && if actor.attributes[Attribute::Master] == 0 {
+                self.updates.disable_slaves
+            } else {
+                self.updates.disable_master_slaves
+            }
+        {
+            control.object_update_excluded = true;
+        }
+        if control.object_update_excluded
+            || control
+                .script_control
+                .contains(ScriptControl::OBJECT_DISABLED)
+        {
+            return false;
+        }
+        self.globals.locomotion_called = 0;
+        self.globals.ground_prevalidation_used = false;
+        true
+    }
+
+    /// One admitted actor's ordinary update: bookkeeping, animation, input, script stages, movement and collision.
+    fn update_ordinary_actor(
+        &mut self,
+        frame: &OrdinaryFrame<'_>,
+        selected: &[ScriptActorId],
+        id: ScriptActorId,
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+        budget: usize,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            scene,
+            ticks,
+            scale,
+        } = *frame;
+        let selected_role = self.selected_player_index() == Some(id.index);
+        let selected_player = selected_role && inputs.player.player_controller.is_some();
+        self.begin_ordinary_actor_update(id, frame, selected_player, random, sounds)?;
+        // A selected role admitted for a timer/inspection pass has no input-owned
+        // movement sample. Keep its ordinary script stages eligible, but do not advance
+        // the authored animation state as though a live player update occurred.
+        if self.actors[id.index].animation.is_some()
+            && (!selected_role || inputs.player.player_controller.is_some())
+        {
+            self.advance_ordinary_animation(id, frame, random, sounds, budget)?;
+        }
+        self.transient.rolled_back = false;
+        self.refresh_living_bounds(id)?;
+        let rollback = self.capture_ordinary_rollback(id, sounds)?;
+        self.displace_before_scripts(id, frame, selected)?;
+        let player_timing = crate::clock::ClockStep {
+            frame_scale: scale,
+            nominal_ticks: ticks,
+            fine_ticks: 0,
+        };
+        // The input update runs every frame, including while a script task owns the player.
+        if selected_player {
+            self.update_player_turn(id, frame)?;
+        }
+        // The selected player on a rope skips the movement and collision stages below.
+        let mut on_rope = selected_player
+            && self.control_player_rope(
+                id,
+                data,
+                inputs
+                    .player
+                    .player_controller
+                    .map(|controller| controller.held),
+                i32::try_from(scale).unwrap_or(i32::MAX),
+                ticks,
+                scene.map(|scene| super::rope_host::RopeProbe {
+                    scene,
+                    view,
+                    actors: selected,
+                }),
+                sounds,
+            )?;
+        // Animated ground response uses Collide; static models use the fall attributes.
+        // A selected player without a controller sample still owns the
+        // ordinary script stages, but has no movement or collision query
+        // this update. Require scene data whenever collision work is
+        // actually admitted (all nonplayers and controller-driven input).
+        let collision = if (self.ordinary_collision_admitted(id, data)?
+            || self.actors[id.index].attributes[Attribute::Collide] != 0)
+            && (!selected_player || inputs.player.player_controller.is_some())
+            && !on_rope
+        {
+            let scene =
+                scene.ok_or_else(|| anyhow::anyhow!("ordinary collision scene unavailable"))?;
+            Some(self.prepare_ordinary_collision_query(id, scene, data, view, selected)?)
+        } else {
+            None
+        };
+        let inputs = ScriptInputs {
+            locomotion_geometry: collision
+                .as_ref()
+                .zip(scene)
+                .map(|(prepared, scene)| -> anyhow::Result<_> {
+                    Ok(super::LocomotionGeometry {
+                        ground: super::ground::OrdinaryGroundQuery {
+                            scene,
+                            animations: data,
+                            prepared,
+                            distance: scene.settings.post_collide_height,
+                            sidedness: false,
+                        },
+                        environment: super::transition::ObstacleEnvironment {
+                            selected_player: self
+                                .selected_player_index()
+                                .map(|index| self.id(index))
+                                .transpose()?,
+                            auto_grab: false,
+                            item_system_ready: inputs
+                                .hud
+                                .map(super::super::ScriptHud::inventory_ready)
+                                .transpose()?
+                                .unwrap_or(false),
+                            shell_execution: inputs.shell_execution.unwrap_or(false),
+                            ticks,
+                        },
+                    })
+                })
+                .transpose()?,
+            player_collision: scene.map(|scene| super::PlayerCollisionSource {
+                scene,
+                animations: data,
+                view,
+                actors: selected,
+            }),
+            ..inputs
+        };
+        let player_query =
+            if selected_player && inputs.player.player_controller.is_some() && !on_rope {
+                let scene =
+                    scene.ok_or_else(|| anyhow::anyhow!("player collision scene unavailable"))?;
+                Some(super::ground::OrdinaryGroundQuery {
+                    scene,
+                    animations: data,
+                    prepared: collision.as_ref().ok_or_else(|| {
+                        anyhow::anyhow!("player collision candidates unavailable")
+                    })?,
+                    distance: scene.settings.post_collide_height,
+                    sidedness: false,
+                })
+            } else {
+                None
+            };
+        let mut claimed_facing = None;
+        if let Some(query) = player_query {
+            let controlled =
+                self.advance_player_controller(id, query, player_timing, inputs, random, sounds)?;
+            let requests = std::mem::take(&mut self.player_state.requests);
+            if controlled {
+                self.apply_player_requests(id, requests, ticks, sounds)?;
+                claimed_facing = inputs
+                    .player
+                    .player_controller
+                    .and_then(|input| input.claim)
+                    .map(|mut claim| {
+                        // Explicit face requests retain their priority over the claim.
+                        claim.heading = requests.heading.unwrap_or(claim.heading);
+                        claim
+                    });
+            }
+        } else if !(selected_role && inputs.player.player_controller.is_none()) && !on_rope {
+            // A host update without a player-controller sample is a
+            // preparation/timer pass. Do not drive the selected
+            // player's input-owned native hook from that pass; the
+            // production host always supplies the controller for live
+            // player updates, while inspection callers intentionally
+            // omit it.
+            self.advance_admitted(
+                id,
+                ScriptStage::OrdinaryHook,
+                inputs,
+                Some(sounds),
+                Some(random),
+                budget,
+            )?;
+        }
+        if selected_player && !on_rope {
+            on_rope = self.admit_player_rope(
+                id,
+                data,
+                inputs
+                    .player
+                    .player_controller
+                    .map(|controller| controller.held),
+                ticks,
+                scene.map(|scene| super::rope_host::RopeProbe {
+                    scene,
+                    view,
+                    actors: selected,
+                }),
+                sounds,
+            )?;
+        }
+        let actor = &self.actors[id.index];
+        if self.updates.task_system
+            && !actor
+                .runtime
+                .as_ref()
+                .is_some_and(cyrus_soup::Runtime::has_unpaused_task)
+        {
+            let transition = self.weapon_transition_in_progress(inputs)?;
+            self.maintain_map_combat(id, ticks, transition, inputs, Some(random), sounds)?;
+        }
+        self.advance_admitted(
+            id,
+            ScriptStage::OrdinaryMain,
+            inputs,
+            Some(sounds),
+            Some(random),
+            budget,
+        )?;
+        if let Some(query) = player_query {
+            self.advance_player_walking(id, query, player_timing, true, sounds)?;
+            self.flush_surface_transitions(id, player_timing.nominal_ticks, random, sounds)?;
+        }
+        // Forward running, backward walking, sidesteps, armed circling and slide groups retain animation-owned
+        // movement: after release, and after the slope response clears the sliding byte
+        // while a slide group is still playing (preservation PR #310, player.md "Slide-group
+        // movement"). The called flags prevent a second step
+        // after controller movement. Backward walking also bridges alignment
+        // arrival thresholds (preservation engine/SOUP.md, "Movement continuation").
+        let player_continuation = selected_role && self.plays_movement_owned_group(id);
+        if !selected_role || player_continuation {
+            // The walk continues in its movement group when this update requested no movement.
+            let query =
+                inputs
+                    .locomotion_geometry
+                    .map(|geometry| super::obstacle::OrdinaryObstacleQuery {
+                        scene: geometry.ground.scene,
+                        animations: geometry.ground.animations,
+                        prepared: geometry.ground.prepared,
+                        vertical_offset: 0,
+                        respond: false,
+                    });
+            self.continue_ordinary_motion(id, inputs, query, sounds)?;
+        }
+        if (self.ordinary_collision_admitted(id, data)?
+            || self.actors[id.index].attributes[Attribute::Collide] != 0)
+            && !on_rope
+        {
+            let scene =
+                anyhow::Context::context(scene, "ordinary late collision scene unavailable")?;
+            // A script that enabled collision this update gets its candidates now.
+            let late_collision;
+            let collision = match collision.as_ref() {
+                Some(collision) => collision,
+                None => {
+                    late_collision =
+                        self.prepare_ordinary_collision_query(id, scene, data, view, selected)?;
+                    &late_collision
+                }
+            };
+            anyhow::Context::context(
+                self.resolve_ordinary_late_collision(
+                    id,
+                    super::ground::OrdinaryGroundQuery {
+                        scene,
+                        animations: data,
+                        prepared: collision,
+                        distance: scene.settings.post_collide_height,
+                        sidedness: false,
+                    },
+                    super::late::OrdinaryLateInputs {
+                        script: inputs,
+                        ticks,
+                        fine_ticks: inputs.clock.fine_ticks,
+                        step_fps: inputs.clock.step_fps,
+                        weapon: inputs
+                            .hud
+                            .zip(inputs.shell_execution)
+                            .zip(self.selected_player_index())
+                            .map(|((hud, shell_execution), index)| {
+                                Ok::<_, anyhow::Error>(super::weapon::WeaponInputs {
+                                    selected_player: self.id(index)?,
+                                    item_system_ready: hud.inventory_ready()?,
+                                    shell_execution,
+                                })
+                            })
+                            .transpose()?,
+                    },
+                    &rollback,
+                    super::recovery::OrdinaryStableRecoveryInputs {
+                        scene,
+                        animations: data,
+                        view,
+                        actors: selected,
+                        random,
+                    },
+                    sounds,
+                ),
+                "ordinary late collision response",
+            )?;
+            if !selected_player {
+                self.avoid_walls_when_armed(
+                    id,
+                    super::ground::OrdinaryGroundQuery {
+                        scene,
+                        animations: data,
+                        prepared: collision,
+                        distance: scene.settings.post_collide_height,
+                        sidedness: false,
+                    },
+                    inputs,
+                    ticks,
+                    scale,
+                )?;
+            }
+        }
+        super::super::locomotion::finish_step_counters(
+            &mut self.actors[id.index]
+                .control
+                .as_mut()
+                .expect("admitted control")
+                .move_counter,
+            self.globals.locomotion_called,
+        );
+        // The selected player's carried destination is admitted against geometry.
+        if !on_rope {
+            self.follow_ordinary_support(
+                id,
+                selected_role.then_some(id),
+                scene.map(|scene| super::follow::FollowAdmission {
+                    scene,
+                    animations: data,
+                    view,
+                    actors: selected,
+                }),
+            )?;
+        }
+        if let Some(claim) = claimed_facing {
+            self.restore_claimed_facing(id, claim)?;
+        }
+        self.restore_axis_locks(id)?;
+        self.retain_ordinary_water_position(id)?;
+        if selected_player {
+            self.finish_player_movement_update(id)?;
+        }
+        Ok(())
+    }
+
+    /// An armed or combat-stance nonplayer steers away from walls after its collision passes.
+    fn avoid_walls_when_armed(
+        &mut self,
+        id: ScriptActorId,
+        query: super::ground::OrdinaryGroundQuery<'_>,
+        inputs: ScriptInputs<'_>,
+        ticks: u32,
+        scale: u32,
+    ) -> anyhow::Result<()> {
+        let actor = &self.actors[id.index];
+        let control = actor.control.as_ref().expect("admitted control");
+        let armed = super::super::activation::weapon_predicates(
+            control.living_state,
+            actor
+                .animation
+                .as_ref()
+                .map(|animation| super::super::ActivationAnimation {
+                    group: animation.playback.current_group(),
+                }),
+            control.combat.is_some(),
+            control.weapon_drawn,
+            actor.attributes[Attribute::HoldingWeapon],
+            inputs
+                .hud
+                .map(super::super::ScriptHud::inventory_ready)
+                .transpose()?
+                .unwrap_or(false),
+            inputs.shell_execution.unwrap_or(false),
+        )
+        .0;
+        let stance = control
+            .combat
+            .as_ref()
+            .is_some_and(super::avoid::in_combat_stance);
+        if armed || stance {
+            self.avoid_walls(id, query, ticks, scale)?;
+        }
+        Ok(())
+    }
+
+    /// The actor's current animation group keeps moving it after the movement request ends.
+    fn plays_movement_owned_group(&self, id: ScriptActorId) -> bool {
+        self.actors[id.index]
+            .animation
+            .as_ref()
+            .and_then(|animation| animation.playback.current_group())
+            .is_some_and(|group| {
+                matches!(
+                    group,
+                    AnimationGroup::RUN
+                        | AnimationGroup::WALK_BACKWARD
+                        | AnimationGroup::WALK_BACKWARD_TORCH
+                        | AnimationGroup::STEP_LEFT
+                        | AnimationGroup::STEP_LEFT_TORCH
+                        | AnimationGroup::STEP_RIGHT
+                        | AnimationGroup::STEP_RIGHT_TORCH
+                        | AnimationGroup::FIGHT_CIRCLE_LEFT
+                        | AnimationGroup::FIGHT_CIRCLE_RIGHT
+                        | AnimationGroup::SLIDE
+                        | AnimationGroup::SLIDE_FORWARD_TORCH
+                        | AnimationGroup::SLIDE_BACKWARD
+                        | AnimationGroup::SLIDE_BACKWARD_TORCH
+                )
+            })
+    }
+
+    /// The selected player is drawing or sheathing a weapon, which holds map combat maintenance.
+    fn weapon_transition_in_progress(&self, inputs: ScriptInputs<'_>) -> anyhow::Result<bool> {
+        let shell = inputs
+            .shell_execution
+            .or_else(|| inputs.activation.map(|input| input.shell_execution))
+            .unwrap_or(false);
+        let transition = if let Some(input) = inputs.activation {
+            input.item_system_ready
+                && !shell
+                && input.actors.get(&input.player.index).is_some_and(|player| {
+                    let animation = self
+                        .actors
+                        .get(input.player.index)
+                        .and_then(super::ScriptActor::bound_animation_group)
+                        .map(|group| super::super::ActivationAnimation { group })
+                        .or(player.animation);
+                    let (_, drawing, sheathing) = super::super::activation::weapon_predicates(
+                        player.state,
+                        animation,
+                        player.weapon_assigned,
+                        player.weapon_drawn,
+                        0,
+                        input.item_system_ready,
+                        shell,
+                    );
+                    drawing || sheathing
+                })
+        } else if !shell
+            && inputs
+                .hud
+                .map(super::super::ScriptHud::inventory_ready)
+                .transpose()?
+                .unwrap_or(false)
+        {
+            self.selected_player_index()
+                .map(|index| &self.actors[index])
+                .and_then(|actor| actor.control.as_ref().map(|control| (actor, control)))
+                .is_some_and(|(actor, control)| {
+                    let (_, drawing, sheathing) = super::super::activation::weapon_predicates(
+                        control.living_state,
+                        actor
+                            .bound_animation_group()
+                            .map(|group| super::super::ActivationAnimation { group }),
+                        control.combat_death_default.is_some(),
+                        control.weapon_drawn,
+                        actor.attributes[Attribute::HoldingWeapon],
+                        true,
+                        shell,
+                    );
+                    drawing || sheathing
+                })
+        } else {
+            false
+        };
+        Ok(transition)
+    }
+
+    /// Advances the selected player's turn rate from the held keys or the steering target.
+    fn update_player_turn(
+        &mut self,
+        id: ScriptActorId,
+        frame: &OrdinaryFrame<'_>,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            inputs,
+            scene,
+            scale,
+            ..
+        } = *frame;
+        let Some(controller) = inputs.player.player_controller else {
+            return Ok(());
+        };
+        let settings = &scene
+            .ok_or_else(|| anyhow::anyhow!("player input scene unavailable"))?
+            .settings;
+        let (increment, limit) = if self.player_turn_uses_fight_values(id, inputs)? {
+            let attributes = &self.actors[id.index].attributes;
+            (
+                u32::from(attributes[Attribute::FightTurnAccel]),
+                u32::from(attributes[Attribute::FightTurnSpeed]),
+            )
+        } else {
+            (settings.turn_speed, settings.turn_max_speed)
+        };
+        if let Some(target) = controller.steer {
+            let heading = self.spatial(id)?.local.wrapped_angles()[1];
+            // Modern steering turns at four times the held-key limit.
+            self.globals.turn.steer(heading, target, limit * 4, scale);
+        } else {
+            self.globals.turn.update(
+                [controller.held.left, controller.held.right],
+                increment,
+                limit,
+            );
+        }
+        Ok(())
+    }
+
+    /// Runs the displacement that precedes the script stages; a backward jump gets its obstacle candidates first.
+    fn displace_before_scripts(
+        &mut self,
+        id: ScriptActorId,
+        frame: &OrdinaryFrame<'_>,
+        selected: &[ScriptActorId],
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            scene,
+            scale,
+            ..
+        } = *frame;
+        let backward = self.actors[id.index]
+            .control
+            .as_ref()
+            .is_some_and(|control| {
+                let motion = if control.queued_motion != JumpMotion::NONE {
+                    control.queued_motion
+                } else {
+                    control.falling_state
+                };
+                motion.kind() == JumpMotion::BACKWARD && !control.rope_attached
+            });
+        let backward_query = if backward {
+            scene
+                .map(|scene| self.prepare_ordinary_collision_query(id, scene, data, view, selected))
+                .transpose()?
+        } else {
+            None
+        };
+        let query = backward_query.as_ref().zip(scene).map(|(prepared, scene)| {
+            super::obstacle::OrdinaryObstacleQuery {
+                scene,
+                animations: data,
+                prepared,
+                vertical_offset: 0,
+                respond: false,
+            }
+        });
+        self.run_pre_script_displacement(id, scale, inputs, query)?;
+        Ok(())
+    }
+
+    /// Selects the actor's default animation and runs its animation stage.
+    fn advance_ordinary_animation(
+        &mut self,
+        id: ScriptActorId,
+        frame: &OrdinaryFrame<'_>,
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+        budget: usize,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame { inputs, ticks, .. } = *frame;
+        if !self.select_selected_death_animation_default(id, ticks, sounds)? {
+            let items_ready = inputs
+                .hud
+                .map(super::super::ScriptHud::inventory_ready)
+                .transpose()?
+                .unwrap_or(false);
+            self.select_map_animation_default(id, items_ready, ticks, sounds)?;
+        }
+        if self.updates.animation_system {
+            self.advance_admitted(
+                id,
+                ScriptStage::Animation,
+                inputs,
+                Some(sounds),
+                Some(random),
+                budget,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Per-update bookkeeping an admitted actor does before its animation and script stages.
+    fn begin_ordinary_actor_update(
+        &mut self,
+        id: ScriptActorId,
+        frame: &OrdinaryFrame<'_>,
+        selected_player: bool,
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            data,
+            inputs,
+            ticks,
+            ..
+        } = *frame;
+        self.advance_torch_burn(id, inputs, ticks, sounds)?;
+        if selected_player {
+            if !self.actors[id.index].model.prepared {
+                self.prepare_player_model_resources(id, data)?;
+            }
+            self.begin_player_movement_update(id, ticks)?;
+        }
+        self.snapshot_spatial(id)?;
+        if let Some(animation) = self.actors[id.index].animation.as_mut() {
+            let frame = animation.frame;
+            animation.playback.set_last_frame(frame);
+        }
+        if !self.actors[id.index]
+            .control
+            .as_ref()
+            .is_some_and(|control| control.living_state.is_actor_bounce())
+        {
+            self.actors[id.index].model.support = Default::default();
+        }
+        self.actors[id.index]
+            .control
+            .as_mut()
+            .expect("admitted ordinary control")
+            .advance_action_transition_counter(ticks);
+        self.finish_ledge_climb(id, ticks, sounds)?;
+        let control = self.actors[id.index]
+            .control
+            .as_mut()
+            .expect("admitted ordinary control");
+        if control.extra_time != 255 {
+            control.extra_time = u32::from(control.extra_time).saturating_sub(ticks) as u8;
+        }
+        if !self.actors[id.index]
+            .control
+            .as_ref()
+            .is_some_and(|control| control.hidden)
+        {
+            self.actors[id.index].maintain_light(ticks, random)?;
+            self.actors[id.index].maintain_flat(ticks);
+        }
         Ok(())
     }
 
