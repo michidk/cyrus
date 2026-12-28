@@ -196,6 +196,12 @@ fn finish(
                 pending.name,
                 pending.started.elapsed()
             );
+            for extension in ["animations", "scripts"] {
+                let path = format!("cache://{}.{extension}", pending.name);
+                if assets.get_path_id(path.clone()).is_some() {
+                    assets.reload(path);
+                }
+            }
             let mut prepared = PreparedWorld::from_cache(pending.name.clone(), &assets);
             for path in [
                 &prepared.player_path,
@@ -204,8 +210,6 @@ fn finish(
             ] {
                 assets.reload(path.clone());
             }
-            assets.reload(format!("cache://{}.animations", pending.name));
-            assets.reload(format!("cache://{}.scripts", pending.name));
             prepared.world = Some(world);
             commands.insert_resource(prepared);
         }
@@ -220,6 +224,137 @@ fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::asset::{AssetLoader, LoadContext, io::Reader};
+    use cyrus_assets::animation::{AnimationLoader, Animations};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    #[derive(TypePath)]
+    struct CountingAnimationLoader(Arc<AtomicUsize>);
+
+    impl AssetLoader for CountingAnimationLoader {
+        type Asset = Animations;
+        type Settings = ();
+        type Error = anyhow::Error;
+
+        async fn load(
+            &self,
+            reader: &mut dyn Reader,
+            settings: &(),
+            context: &mut LoadContext<'_>,
+        ) -> anyhow::Result<Animations> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            AnimationLoader.load(reader, settings, context).await
+        }
+
+        fn extensions(&self) -> &[&str] {
+            &["animations"]
+        }
+    }
+
+    fn publish_preparation(app: &mut App, world: u32) {
+        let (sender, receiver) = mpsc::channel();
+        sender.send(Message::Done(Ok(world))).unwrap();
+        app.insert_resource(Preparation {
+            name: "TEST".into(),
+            result: Mutex::new(receiver),
+            started: std::time::Instant::now(),
+        });
+        app.update();
+    }
+
+    fn wait_for_animation(app: &mut App, world: u32) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut settled = None;
+        loop {
+            app.update();
+            let prepared = app.world().resource::<PreparedWorld>();
+            let loaded = app
+                .world()
+                .resource::<Assets<Animations>>()
+                .get(&prepared.animations)
+                .is_some_and(|animation| animation.world == world);
+            if loaded {
+                let ready = settled.get_or_insert_with(std::time::Instant::now);
+                if ready.elapsed() >= std::time::Duration::from_millis(100) {
+                    return;
+                }
+            } else {
+                settled = None;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "animation did not settle"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn publication_loads_cold_animation_once_and_refreshes_existing_handle() {
+        use bevy::asset::io::{
+            AssetSourceBuilder,
+            memory::{Dir, MemoryAssetReader},
+        };
+        let directory = Dir::default();
+        let write_animation = |world| {
+            directory.insert_asset_text(
+                std::path::Path::new("TEST.animations"),
+                &serde_json::json!({"version":2,"world":world,"metadata":{"actors":[]},
+                    "sections":{},"models":{},"unsupported":{}})
+                .to_string(),
+            );
+        };
+        write_animation(17);
+        let source = directory.clone();
+        let loads = Arc::new(AtomicUsize::new(0));
+        let mut app = App::new();
+        app.register_asset_source(
+            "cache",
+            AssetSourceBuilder::new(move || {
+                Box::new(MemoryAssetReader {
+                    root: source.clone(),
+                })
+            }),
+        )
+        .add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Animations>()
+        .init_asset::<cyrus_assets::script::Scripts>()
+        .register_asset_loader(CountingAnimationLoader(loads.clone()))
+        .insert_resource(SceneRequest("TEST".into()))
+        .add_systems(Update, finish);
+        app.finish();
+        app.cleanup();
+        publish_preparation(&mut app, 17);
+        wait_for_animation(&mut app, 17);
+        assert_eq!(
+            loads.load(Ordering::SeqCst),
+            1,
+            "cold publication decoded twice"
+        );
+        let original = app.world().resource::<PreparedWorld>().animations.clone();
+        write_animation(18);
+        publish_preparation(&mut app, 18);
+        wait_for_animation(&mut app, 18);
+        assert_eq!(loads.load(Ordering::SeqCst), 2);
+        assert_eq!(app.world().resource::<PreparedWorld>().animations, original);
+        directory.insert_asset_text(std::path::Path::new("TEST.animations"),
+            r#"{"version":1,"world":18,"metadata":{"actors":[]},"sections":{},"models":{},"unsupported":{}}"#);
+        publish_preparation(&mut app, 18);
+        let server = app.world().resource::<AssetServer>().clone();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !server.load_state(original.id()).is_failed() {
+            app.update();
+            assert!(
+                std::time::Instant::now() < deadline,
+                "invalid animation was not rejected"
+            );
+            std::thread::yield_now();
+        }
+    }
+
     #[test]
     fn menu_request_waits_for_loading_before_starting_preparation() {
         let mut app = App::new();

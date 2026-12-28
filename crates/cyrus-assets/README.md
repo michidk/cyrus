@@ -92,6 +92,11 @@ Startup preparation stores one unlabelled `startup/title.png` and the installed
 low font and palette-derived tints in `startup/labels.title`. Runtime presentation
 paints version and status text; export removes the three legacy labelled variants.
 
+Native file-range and local-path lookups use an ASCII-case-insensitive index
+constructed from each fresh source scan. The manifest's ordering, spelling and
+first matching entry are preserved, including case-colliding names. Range bounds,
+patched input handling and read-only installation access are unchanged.
+
 ## Testing
 
 ```sh
