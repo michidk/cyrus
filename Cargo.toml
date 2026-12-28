@@ -8,7 +8,6 @@ default-members = ["crates/cyrus-assets", "crates/cyrus-mods", "crates/cyrus-wor
 [workspace.package]
 version = "1.14.3"
 edition = "2024"
-repository = "https://github.com/michidk/cyrus"
 
 [workspace.dependencies]
 bevy = { version = "0.20", default-features = false, features = ["std", "async_executor", "multi_threaded", "serialize"] }

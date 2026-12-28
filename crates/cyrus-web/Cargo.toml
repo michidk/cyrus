@@ -11,7 +11,6 @@ path = "src/main.rs"
 test = true
 
 [dependencies]
-cyrus-control.workspace = true
 cyrus-console = { workspace = true, features = ["cpf"] }
 cyrus-audio.workspace = true
 cyrus-app = { path = "../cyrus-app" }
@@ -30,6 +29,7 @@ cyrus-game.workspace = true
 cyrus-script.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+cyrus-control.workspace = true
 getrandom = { version = "0.4", features = ["wasm_js"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
