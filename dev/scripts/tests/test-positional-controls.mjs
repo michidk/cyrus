@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {expected,checkPcm,checkLevels} from './test-positional-pcm.mjs';
+import {expected,checkPcm,checkLevels} from '../live-tests/test-positional-pcm.mjs';
 const stage={phase:0,stop:false,position:[512*256,0,512*256],listener:[0,0,0],yaw:0,sound_distance:64,master:255,bits:16,source_rms:.4};
 assert.deepEqual(expected(stage),[41/128,86/128]);
 const left=Array(8192).fill(.4*41/128),right=Array(8192).fill(.4*86/128),zero=Array(8192).fill(0);

@@ -26,7 +26,7 @@ if [[ "$stage" == all || "$stage" == check || "$stage" == lints ]]; then
         echo "gates: $test"
         python3 -B "$test"
     done
-    node --test dev/scripts/tests/*.test.mjs dev/scripts/tests/test-local-install.mjs dev/scripts/tests/test-game-assets.mjs
+    node --test dev/scripts/tests/*.mjs
     python3 -B dev/scripts/check-preservation-release.py
 fi
 if [[ "$stage" == check ]]; then

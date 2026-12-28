@@ -113,7 +113,7 @@ game data and stay under ignored local state.
 | `replacement_lifecycle` | Animation replacement through the deferred binding queue | `run-animation-replacement-browser.py` |
 
 Install-free controls run directly, for example
-`node dev/scripts/live-tests/test-positional-controls.mjs`,
+`node dev/scripts/tests/test-positional-controls.mjs`,
 `python3 -B dev/scripts/tests/test-surface-audio.py` and
 `node dev/scripts/live-tests/test-browser-music-output.mjs CDP_URL` against a Chromium
 DevTools endpoint.

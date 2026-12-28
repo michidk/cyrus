@@ -228,7 +228,7 @@ The browser parses them in a worker and generates selected previews in memory.
 The game and viewer share `target/web`, the loader, Cache Storage, and the
 selected read-only install service. Both prepare assets in browser memory.
 Digest-addressed original-file ranges reuse Cache Storage when the explicit range agrees with the HTTP Range header. Other
-Range requests bypass this cache. Run `bun dev/scripts/live-tests/test-original-range-cache.mjs`
+Range requests bypass this cache. Run `bun dev/scripts/tests/test-original-range-cache.mjs`
 to check reuse, source/range isolation and response validation.
 Set `CARGO_TARGET_DIR` to build the wasm outside the checkout (for example on a
 volume that is not cleaned); the web root stays in `target/web`.
@@ -2828,13 +2828,13 @@ The complete installed driver runs with
 It uses real Escape input, records book readiness and game-clock continuation,
 and verifies the executed browser artifacts against the sealed build record.
 Use a secure origin or a loopback origin for AudioWorklet support. Its negative controls run with
-`node dev/scripts/live-tests/test-browser-sound-reset.mjs`. These checks do not establish
+`node dev/scripts/tests/test-browser-sound-reset.mjs`. These checks do not establish
 original output latency or physical-device parity.
 
 The sample graph observer records setup failures in `__sessionSamples.error`
 and leaves production buffer starts intact. An observer error rejects the capture;
 it does not permit substituting submitted buffers for actual output. Run
-`node --test dev/scripts/live-tests/test-session-sample-graph.mjs` for missing-worklet,
+`node --test dev/scripts/tests/test-session-sample-graph.mjs` for missing-worklet,
 synchronous/asynchronous setup and production-start failure controls.
 `node dev/scripts/live-tests/test-browser-sample-graph.mjs CDP_URL SECURE_OR_LOOPBACK_PAGE`
 checks a generated tone against actual render quanta, then removes the observer's
@@ -2989,7 +2989,7 @@ The driver reads all references before connecting, retains exact copies and sour
 hashes in the evidence directory, and analyzes those copies. Runtime cache
 invalidation cannot remove a reference after recording. Missing sources fail
 before browser work; existing evidence is never overwritten. Run
-`node dev/scripts/live-tests/test-book-audio-references.mjs` for retention failure controls.
+`node dev/scripts/tests/test-book-audio-references.mjs` for retention failure controls.
 
 `book-audio-normalize.py` accepts the same monitor/output/reference paths plus
 `--input-seconds`, the acknowledged input epoch measured from the recording's
@@ -3391,7 +3391,7 @@ Already mixed buffers may drain after retirement. A software WebAudio graph is
 not physical-speaker parity. The dialogue ownership assertions follow
 preservation's [dialogue and teardown rules](https://github.com/michidk/redguard-preservation/blob/main/docs/engine/sound.md).
 
-Run `node --test dev/scripts/live-tests/test-browser-authored-speech.mjs` for stale-owner,
+Run `node --test dev/scripts/tests/test-browser-authored-speech.mjs` for stale-owner,
 retained-sample, stale-presentation, generation and insecure-origin failure controls.
 
 Pass `--driver music` to the same launcher for installed world-entry CD acceptance.

@@ -92,7 +92,7 @@ exit 17
             # synthetic checkout with a mocked Cargo command and install.
             tests = Path(__file__).resolve().parent
             (scripts / "tests").mkdir()
-            checks = list(tests.glob("test-*.py")) + list(tests.glob("*.test.mjs")) + [tests / "test-local-install.mjs", tests / "test-game-assets.mjs"]
+            checks = list(tests.glob("test-*.py")) + list(tests.glob("*.mjs"))
             for check in checks:
                 (scripts / "tests" / check.name).write_text("")
             (scripts / "check-preservation-release.py").write_text("")

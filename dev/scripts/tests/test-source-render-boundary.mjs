@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {renderBoundaries} from './test-browser-source-render-boundary.mjs';
+import {renderBoundaries} from '../live-tests/test-browser-source-render-boundary.mjs';
 const call = {name:'TimeStamp',ts:10,pid:1,tid:1,args:{data:{message:'source:1'}}};
 const handler = {name:'AudioHandler::ProcessIfNecessary',ts:20,dur:10,pid:1,tid:2,
   args:{'node type':'AudioBufferSourceNode',this:'source-handler'}};
