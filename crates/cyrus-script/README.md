@@ -85,6 +85,10 @@ locomotion. Steering mods also supply their configured raw direction through
 Script-owned dialogue discards orbit input; it does not defer a camera turn
 until player control returns.
 
+The logbook hotkey leaves gameplay active when the accepted journal has no
+entries. Nonempty journals still enter the reader and retain its exit-key
+release lock; journal-load errors remain visible without suspending gameplay.
+
 ## Usage
 
 Hosts add `GamePlugin`, which installs the `cyrus-game` state (application

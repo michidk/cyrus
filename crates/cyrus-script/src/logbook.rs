@@ -287,7 +287,8 @@ fn drive(
             .context("logbook: HUD state unavailable")
             .and_then(|hud| reader_book(hud));
         match result {
-            Ok(book) => {
+            Ok(None) => screen.error = None,
+            Ok(Some(book)) => {
                 screen.error = None;
                 if let Some(time) = virtual_time.as_mut()
                     && !time.is_paused()
@@ -436,8 +437,12 @@ fn drive(
     }
 }
 
-fn reader_book(hud: &crate::script::ScriptHud) -> Result<Logbook> {
-    reader_entries(&hud.entries()?)
+fn reader_book(hud: &crate::script::ScriptHud) -> Result<Option<Logbook>> {
+    let entries = hud.entries()?;
+    if entries.is_empty() {
+        return Ok(None);
+    }
+    reader_entries(&entries).map(Some)
 }
 
 fn reader_entries(entries: &[String]) -> Result<Logbook> {
@@ -527,6 +532,160 @@ mod screen_tests {
         Input::try_from(key).unwrap()
     }
     use bevy::prelude::*;
+
+    struct JournalStore(&'static str);
+
+    impl cyrus_game::preferences::PreferenceStore for JournalStore {
+        fn load(
+            &self,
+            key: cyrus_game::preferences::PreferenceKey,
+        ) -> anyhow::Result<Option<String>> {
+            Ok(
+                matches!(key, cyrus_game::preferences::PreferenceKey::Logbook)
+                    .then(|| self.0.to_owned()),
+            )
+        }
+
+        fn save(&self, _: cyrus_game::preferences::PreferenceKey, _: &str) -> anyhow::Result<()> {
+            anyhow::bail!("opening the logbook must not write preferences")
+        }
+    }
+
+    fn opening_app(journal: &'static str) -> App {
+        let preferences = cyrus_game::preferences::Preferences::new(JournalStore(journal));
+        let hud = crate::script::ScriptHud::default();
+        hud.configure(
+            &cyrus_assets::hud::HudAsset {
+                labels: Default::default(),
+                images: vec![],
+                candle_mode: 0,
+                candle: [0; 2],
+                candle_size: [0; 2],
+                pickup: [0; 2],
+                prompt: [0; 2],
+                override_ticks: 0,
+                compass: [0; 2],
+                compass_size: [0; 2],
+                world_compass: Default::default(),
+                powerup_slots: [[0; 2]; 2],
+                powerup_sizes: vec![],
+                logbook: [0; 2],
+                logbook_size: [0; 2],
+                walk_mode: false,
+                auto_defend: false,
+                notices: Default::default(),
+                inventory: Default::default(),
+                start_items: vec![],
+                items: vec![],
+                selected: None,
+                bindings: [0; 15],
+                font: Default::default(),
+                text_style: [0; 2].into(),
+                player_text_style: [0; 2].into(),
+                used_text_style: [0; 2].into(),
+                torch_time: None,
+                inventory_screen: Default::default(),
+                island_map: Default::default(),
+            },
+            &preferences,
+        );
+        let mut app = App::new();
+        app.insert_resource(State::new(cyrus_game::AppState::InGame))
+            .insert_resource(Time::<Real>::default())
+            .insert_resource(Time::<Virtual>::default())
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_message::<bevy::input::keyboard::KeyboardInput>()
+            .insert_resource(preferences)
+            .insert_resource(hud)
+            .insert_resource(LogbookScreen {
+                ready: true,
+                ..Default::default()
+            })
+            .insert_resource(
+                [(Action::Log, key(KeyCode::KeyL))]
+                    .into_iter()
+                    .collect::<PlayerBindings>(),
+            )
+            .add_systems(Update, drive);
+        app
+    }
+
+    #[test]
+    fn empty_logbook_press_and_release_never_suspend_gameplay() {
+        let mut app = opening_app("[]");
+        app.world_mut().resource_mut::<LogbookScreen>().error = Some("previous load error".into());
+        for pressed in [true, true, false, false, true, false] {
+            {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.clear();
+                if pressed {
+                    keys.press(KeyCode::KeyL);
+                } else {
+                    keys.release(KeyCode::KeyL);
+                }
+            }
+            app.update();
+            let screen = app.world().resource::<LogbookScreen>();
+            assert!(!screen.open && !screen.suspended());
+            assert!(screen.book.is_none() && screen.checkpoint.is_none());
+            assert!(screen.error.is_none());
+            assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+            assert!(
+                app.world()
+                    .resource::<crate::script::ScriptHud>()
+                    .entries()
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn nonempty_logbook_still_opens_and_pauses_without_changing_entries() {
+        let mut app = opening_app(r#"["9,Entry"]"#);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyL);
+        app.update();
+        let screen = app.world().resource::<LogbookScreen>();
+        assert!(screen.open && screen.suspended());
+        assert_eq!(screen.book.as_ref().unwrap().lines()[0].text, "Entry");
+        assert!(screen.error.is_none());
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+        assert_eq!(
+            app.world()
+                .resource::<crate::script::ScriptHud>()
+                .entries()
+                .unwrap(),
+            ["9,Entry"]
+        );
+    }
+
+    #[test]
+    fn stored_empty_record_is_not_treated_as_missing_journal() {
+        let mut app = opening_app(r#"[""]"#);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyL);
+        app.update();
+        let screen = app.world().resource::<LogbookScreen>();
+        assert!(screen.open && screen.suspended());
+        assert!(screen.book.as_ref().unwrap().lines().is_empty());
+        assert!(app.world().resource::<Time<Virtual>>().is_paused());
+    }
+
+    #[test]
+    fn malformed_logbook_reports_error_without_suspending_gameplay() {
+        let mut app = opening_app("not journal JSON");
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyL);
+        app.update();
+        let screen = app.world().resource::<LogbookScreen>();
+        assert!(!screen.open && !screen.suspended());
+        assert!(screen.error.as_ref().unwrap().contains("local logbook"));
+        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+    }
 
     fn event(key_code: KeyCode, text: Option<&str>) -> bevy::input::keyboard::KeyboardInput {
         bevy::input::keyboard::KeyboardInput {
