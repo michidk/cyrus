@@ -20,6 +20,7 @@ use cyrus_script::{
 use cyrus_session::*;
 use rgpre::import::savegame::{SaveGame, SaveSlot, load_save_slot};
 use std::{collections::BTreeMap, path::Path};
+#[path = "original_runtime_support/mod.rs"]
 mod original_runtime_support;
 use original_runtime_support::*;
 
