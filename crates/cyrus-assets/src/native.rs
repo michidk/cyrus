@@ -17,6 +17,7 @@ pub mod geometry;
 
 pub struct Files {
     manifest: Manifest,
+    manifest_index: BTreeMap<String, usize>,
     paths: BTreeMap<String, PathBuf>,
     /// Files an active mod's `[[ini-patch]]` changed, by manifest path: served from memory, so the
     /// install and the overlay folders stay as they are.
@@ -103,8 +104,15 @@ impl Files {
                 digest: hash.finalize().to_hex().to_string(),
             });
         }
+        let mut manifest_index = BTreeMap::new();
+        for (index, file) in files.iter().enumerate() {
+            manifest_index
+                .entry(file.path.to_ascii_lowercase())
+                .or_insert(index);
+        }
         Ok(Self {
             manifest: Manifest { files },
+            manifest_index,
             paths,
             patched,
         })
@@ -235,10 +243,16 @@ fn overlay_folders(paths: &mut BTreeMap<String, PathBuf>, overlays: &[PathBuf]) 
 }
 
 impl Files {
+    fn file_info(&self, path: &str) -> Option<&FileInfo> {
+        self.manifest_index
+            .get(&path.to_ascii_lowercase())
+            .map(|index| &self.manifest.files[*index])
+    }
+
     /// The file on disk behind a manifest path (case-insensitive), including disc and overlay files.
     pub fn local(&self, path: &str) -> Option<&Path> {
         self.paths
-            .get(&self.manifest.find(path)?.path)
+            .get(&self.file_info(path)?.path)
             .map(PathBuf::as_path)
     }
 }
@@ -249,8 +263,7 @@ impl ReadAssets for Files {
     }
     fn read_range(&self, path: &str, start: u64, length: usize) -> Result<Vec<u8>> {
         let info = self
-            .manifest
-            .find(path)
+            .file_info(path)
             .with_context(|| format!("unknown original file {path}"))?;
         ensure!(
             start <= info.bytes && length as u64 <= info.bytes - start,
@@ -447,6 +460,80 @@ mod tests {
         let path = root.join(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn range_reads_preserve_case_resolution_bounds_and_fresh_scans() {
+        let root = std::env::temp_dir().join(format!("cyrus-range-lookup-{}", std::process::id()));
+        write(&root, "maps/Mixed.RGM", b"abcdef");
+        let install = GameInstall { root: root.clone() };
+        let source = Files::scan_with(&install, false, &[], &[], None).unwrap();
+        assert_eq!(source.read_range("MAPS/mIxEd.rgm", 2, 3).unwrap(), b"cde");
+        assert_eq!(
+            source.local("MAPS/mIxEd.rgm"),
+            Some(root.join("maps/Mixed.RGM").as_path())
+        );
+        assert!(
+            source
+                .read_range("maps/mixed.rgm", 6, 0)
+                .unwrap()
+                .is_empty()
+        );
+        for (start, length) in [(7, 0), (6, 1), (u64::MAX, usize::MAX)] {
+            let error = source
+                .read_range("maps/mixed.rgm", start, length)
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("maps/mixed.rgm: range outside original file")
+            );
+        }
+        write(&root, "maps/NEW.RGM", b"new");
+        assert!(source.read_range("maps/new.rgm", 0, 3).is_err());
+        let fresh = Files::scan_with(&install, false, &[], &[], None).unwrap();
+        assert_eq!(fresh.read_range("maps/new.rgm", 0, 3).unwrap(), b"new");
+        std::fs::write(root.join("maps/Mixed.RGM"), b"a").unwrap();
+        assert!(source.read_range("maps/mixed.rgm", 0, 6).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn range_reads_keep_the_first_case_insensitive_manifest_match() {
+        let root = std::env::temp_dir().join(format!("cyrus-range-case-{}", std::process::id()));
+        write(&root, "maps/A.RGM", b"first");
+        write(&root, "maps/a.rgm", b"other");
+        let install = GameInstall { root: root.clone() };
+        let source = Files::scan_with(&install, false, &[], &[], None).unwrap();
+        assert_eq!(
+            source.manifest.find("MAPS/a.RGM").unwrap().path,
+            "maps/A.RGM"
+        );
+        assert_eq!(source.read_range("MAPS/a.RGM", 0, 5).unwrap(), b"first");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[ignore = "manual isolated range lookup measurement"]
+    fn range_lookup_measurement() {
+        let root = std::env::temp_dir().join(format!("cyrus-range-timing-{}", std::process::id()));
+        for index in 0..2048 {
+            write(&root, &format!("maps/{index:04}.RGM"), b"range data");
+        }
+        let install = GameInstall { root: root.clone() };
+        let source = Files::scan_with(&install, false, &[], &[], None).unwrap();
+        for sample in 0..3 {
+            let started = std::time::Instant::now();
+            for _ in 0..4096 {
+                assert_eq!(source.read_range("MAPS/2047.rgm", 1, 4).unwrap(), b"ange");
+            }
+            eprintln!(
+                "range lookup sample={sample} files=2048 reads=4096 elapsed={:?}",
+                started.elapsed()
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
