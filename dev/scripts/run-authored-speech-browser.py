@@ -81,7 +81,7 @@ def main():
                 base = f'http://127.0.0.1:{args.http_port}/'
                 if args.driver == 'ambient':
                     fixture = json.loads(args.fixture.read_text())
-                    command = ['node', str(ROOT / 'dev/scripts/test-ambient-admission-browser.mjs'),
+                    command = ['node', str(ROOT / 'dev/scripts/live-tests/test-ambient-admission-browser.mjs'),
                         f'http://127.0.0.1:{args.cdp_port}', base, base + 'original/',
                         str(args.output.resolve()), fixture['emitter'], str(fixture['effect']),
                         fixture.get('scene', 'ISLAND'), fixture.get('destination', 'START'),

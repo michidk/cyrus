@@ -152,7 +152,7 @@ readbacks, run `python3 dev/scripts/tests/test-held-torch-light.py before.png af
 (with Pillow) to assert positive brightening on the wall crop.
 
 Check the shared sky direction calculation in a running headless WebGL2 browser
-with `node dev/scripts/test-sky-direction.mjs http://127.0.0.1:9222`.
+with `node dev/scripts/live-tests/test-sky-direction.mjs http://127.0.0.1:9222`.
 The test compiles the shader's calculation and reads float framebuffer results
 for signed-zero, cardinal and oblique directions. It needs the browser float
 color-buffer extension and rejects shader compilation or WebGL errors.

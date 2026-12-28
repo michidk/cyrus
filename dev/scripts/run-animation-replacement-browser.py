@@ -73,7 +73,7 @@ def main():
             run('docker', 'exec', '-d', name, 'socat',
                 f'TCP-LISTEN:{args.http_port},bind=127.0.0.1,reuseaddr,fork',
                 f'TCP:host.docker.internal:{args.http_port}')
-            subprocess.run(['node', 'dev/scripts/test-animation-replacement-browser.mjs',
+            subprocess.run(['node', 'dev/scripts/live-tests/test-animation-replacement-browser.mjs',
                             f'http://127.0.0.1:{args.cdp_port}', f'http://127.0.0.1:{args.http_port}/',
                             str(rig / 'web/replacement_lifecycle_bg.wasm'), str(rig / 'browser-result.json')],
                            check=True, timeout=110)

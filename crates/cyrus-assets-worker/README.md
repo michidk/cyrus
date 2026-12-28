@@ -30,8 +30,8 @@ The JavaScript side is [`dev/web/asset-worker.js`](../../dev/web/asset-worker.js
 (`just web-build`, `just viewer-web-build`). Against the built package:
 
 ```sh
-node dev/scripts/test-assets-worker.mjs    # no install needed
-node dev/scripts/test-local-worker.mjs     # local read/error contracts, network forbidden
+node dev/scripts/live-tests/test-assets-worker.mjs    # no install needed
+node dev/scripts/live-tests/test-local-worker.mjs     # local read/error contracts, network forbidden
 node dev/scripts/tests/test-local-install.mjs    # folder mapping and validation
-node dev/scripts/test-game-worker.mjs      # needs an install: game exports and CD movie reads
+node dev/scripts/live-tests/test-game-worker.mjs      # needs an install: game exports and CD movie reads
 ```

@@ -122,10 +122,10 @@ just run-web --install /path/to/Redguard        # serve it with a read-only inst
 
 Installed browser acceptance drivers live in `dev/scripts/` and take a Chrome
 DevTools URL, the page URL, an install URL and an output directory, for example
-`node dev/scripts/test-browser-startup.mjs CDP PAGE INSTALL OUTPUT introduction`
+`node dev/scripts/live-tests/test-browser-startup.mjs CDP PAGE INSTALL OUTPUT introduction`
 (also `autosave`, `menu`), `test-browser-movie-handoff.mjs` and
 `test-browser-world-entry.mjs`. Run `testSessionStorage()` and `testSessionSlots()`
-from `dev/scripts/test-session-storage.mjs` in a browser with real IndexedDB.
+from `dev/scripts/live-tests/test-session-storage.mjs` in a browser with real IndexedDB.
 The startup driver defaults to checking the book; `introduction` requests New Game explicitly.
 The `listener_publication` example is an isolated camera/audio scene
 (`cargo build -p cyrus-web --example listener_publication`).

@@ -157,7 +157,7 @@ python3 dev/scripts/tests/test-dial-acceptance.py
 python3 dev/scripts/tests/test-torch-acceptance.py
 ```
 
-`node dev/scripts/test-browser-provenance.mjs` checks browser byte observation
+`node dev/scripts/live-tests/test-browser-provenance.mjs` checks browser byte observation
 against a dedicated Chromium endpoint (`CYRUS_PROVENANCE_CDP`,
 `CYRUS_PROVENANCE_HOST`) without game files.
 

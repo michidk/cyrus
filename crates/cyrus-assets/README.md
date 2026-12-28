@@ -103,7 +103,7 @@ Examples (all need `--features native` and an install; keep output under local r
 - `soup_inventory` prints a JSON census of SOUP instructions and native calls
   across every world.
 - `movie_window -- INSTALL OUTPUT [MOVIE_INDEX] [FRAME_COUNT] [FIRST_FRAME]`
-  exports a decoded cinematic window for `dev/scripts/test-browser-movie-seek.mjs`.
+  exports a decoded cinematic window for `dev/scripts/live-tests/test-browser-movie-seek.mjs`.
 - `software_sky -- INSTALL WORLD DRAW HEADING PITCH SCREEN_SCALE OUTPUT.png`
   renders one software sky frame.
 
