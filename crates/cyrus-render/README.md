@@ -76,6 +76,10 @@ cameras, so Modern depth effects and ambient occlusion remain available after
 session replacement. Modern terrain snapshots also retain texture admission
 without a projected view, matching the ordinary unprojected terrain path.
 
+Inventory composition commands tolerate a camera retired by session replacement
+before deferred commands flush. Replacement cameras receive the current open or
+closed inventory state on the next preparation update.
+
 The sky retires when its requested environment asset is unavailable and rebuilds
 from that asset when it becomes available again, including under the same handle.
 

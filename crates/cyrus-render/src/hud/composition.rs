@@ -113,7 +113,7 @@ fn prepare_layers(
             .is_some_and(|next| matches!(*next, NextState::Pending(cyrus_game::AppState::Menu)));
     if !active {
         for camera in &cameras {
-            commands.entity(camera).remove::<InventoryLayers>();
+            commands.entity(camera).try_remove::<InventoryLayers>();
         }
         return;
     }
@@ -185,7 +185,7 @@ fn prepare_layers(
     }
     *visibility = Visibility::Hidden;
     for camera in &cameras {
-        commands.entity(camera).insert(handles.clone());
+        commands.entity(camera).try_insert(handles.clone());
     }
 }
 
@@ -292,6 +292,48 @@ fn composite(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inventory_commands_tolerate_camera_replacement_before_flush() {
+        use bevy::ecs::{
+            error::{FallbackErrorHandler, panic},
+            system::{IntoSystem, System},
+        };
+
+        for open in [false, true] {
+            let mut app = App::new();
+            app.init_resource::<Assets<Image>>()
+                .insert_resource(FallbackErrorHandler(panic))
+                .insert_resource(State::new(cyrus_game::AppState::InGame))
+                .insert_resource(NextState::<cyrus_game::AppState>::Unchanged);
+            let mut screen = cyrus_script::inventory_screen::InventoryScreen::default();
+            screen.open = open;
+            app.insert_resource(screen);
+            app.world_mut()
+                .spawn((InventoryOverlay, Visibility::Inherited))
+                .with_children(|parent| {
+                    parent.spawn(Node::default());
+                });
+            let retired = app.world_mut().spawn(crate::camera::ViewCamera).id();
+            let mut system = IntoSystem::into_system(prepare_layers);
+            system.initialize(app.world_mut());
+            system
+                .run_without_applying_deferred((), app.world_mut())
+                .unwrap();
+
+            app.world_mut().despawn(retired);
+            let replacement = app.world_mut().spawn(crate::camera::ViewCamera).id();
+            system.apply_deferred(app.world_mut());
+            assert!(app.world().get::<InventoryLayers>(replacement).is_none());
+
+            system.run((), app.world_mut()).unwrap();
+            assert_eq!(
+                app.world().get::<InventoryLayers>(replacement).is_some(),
+                open
+            );
+        }
+    }
+
     #[test]
     fn inventory_uploads_encoded_shadow_then_removes_composition_when_closed() {
         let mut app = App::new();
