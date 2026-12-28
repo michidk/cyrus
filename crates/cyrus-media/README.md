@@ -29,7 +29,7 @@ cargo test -p cyrus-media
 ```
 
 Installed streaming contracts live in
-[`cyrus-assets/tests/movie_stream.rs`](../cyrus-assets/tests/movie_stream.rs).
+[`cyrus-assets/tests/it/movie_stream.rs`](../cyrus-assets/tests/it/movie_stream.rs).
 
 For a bounded picture oracle from a local movie file, decode an inclusive frame
 window (1-based) to raw RGBA plus metadata in a new output directory; the input

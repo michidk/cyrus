@@ -5,7 +5,7 @@ use cyrus_script::script::{
     ScriptSound, ScriptStage, ScriptWorld,
 };
 
-mod support;
+use crate::support;
 use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use support::cache;

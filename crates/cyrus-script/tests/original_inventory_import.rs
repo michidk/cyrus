@@ -120,6 +120,7 @@ fn malformed_original_inventory_leaves_native_state_unchanged() -> Result<()> {
     Ok(())
 }
 
+#[path = "it/support/mod.rs"]
 mod support;
 
 fn run_item_native(

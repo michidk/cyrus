@@ -7,7 +7,7 @@ use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
 
-mod support;
+use crate::support;
 use support::cache;
 
 fn fixture(

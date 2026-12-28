@@ -1,7 +1,6 @@
 //! Logical actors execute independently of geometry through explicit public stages.
 
-use cyrus_script::script::test_support::{GameplayGlobalsTestExt, ScriptWorldTestExt};
-mod support;
+use crate::support;
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::TauntType;
 use cyrus_assets::script::*;
@@ -16,6 +15,7 @@ use cyrus_script::script::LivingState;
 use cyrus_script::script::MotionDirection;
 use cyrus_script::script::PointPhase;
 use cyrus_script::script::StepDirection;
+use cyrus_script::script::test_support::{GameplayGlobalsTestExt, ScriptWorldTestExt};
 use cyrus_script::script::{ExecutorState, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{AnimationGroup, Argument, CallResult, Host, Target, Thread};

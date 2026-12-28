@@ -1,7 +1,7 @@
 //! Execute the production shader blend without a GPU or installed game.
 
 fn blend(sky_weight: f32, confidence: f32, reflectance: f32) -> f32 {
-    let shader = include_str!("../src/fog/modern_lighting/modern_post.wesl");
+    let shader = include_str!("../../src/fog/modern_lighting/modern_post.wesl");
     let start = shader.find("fn reflection_blend(").unwrap();
     let end = start + shader[start..].find("\n}").unwrap() + 2;
     let shader = wesl::CompileResult {

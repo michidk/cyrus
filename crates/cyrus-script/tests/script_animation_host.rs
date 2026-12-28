@@ -1,4 +1,5 @@
 //! Shared actor host contracts use synthetic scripts and explicit stage timing.
+#[path = "it/support/mod.rs"]
 mod support;
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::surface::Surface;

@@ -160,6 +160,6 @@ color-buffer extension and rejects shader compilation or WebGL errors.
 Modern screen-space water reflections fade uncertain scene hits into the visible
 sky, or retain the lit surface when the reflected environment is outside the
 view. They do not substitute a bright horizon colour under covered views.
-`tests/water_reflection_blend.rs` executes the production shader blend with the
+`tests/it/water_reflection_blend.rs` executes the production shader blend with the
 WESL CPU evaluator, without a GPU or game install, checking missing geometry,
 visible sky, confidence continuity and disabled reflection.

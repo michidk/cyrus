@@ -1,5 +1,5 @@
 //! Deep sidesteps retain classification before edge and lateral admission.
-mod support;
+use crate::support;
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
 use cyrus_script::script::MotionDirection;

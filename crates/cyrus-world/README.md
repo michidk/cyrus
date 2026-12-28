@@ -54,5 +54,5 @@ cargo test -p cyrus-world
 ```
 
 The tests in `tests/` cover animation, transitions, persistence, lifecycle and
-transforms. All but the exported-model check in `tests/animation.rs` need no
+transforms. All but the exported-model check in `tests/it/animation.rs` need no
 install; that one reports a skip without it.

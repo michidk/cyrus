@@ -1,7 +1,5 @@
 //! Script properties are read and written through public script property dispatch.
 
-mod support;
-
 #[path = "script_properties/action_flag.rs"]
 mod action_flag;
 #[path = "script_properties/action_time.rs"]

@@ -1,5 +1,5 @@
 //! Circle continuation admits lateral support before classification and motion.
-mod support;
+use crate::support;
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
 use cyrus_script::script::MotionDirection;

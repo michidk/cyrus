@@ -138,7 +138,7 @@ and `run_ordinary`; a missing host service returns a contextual error.
 
 ```sh
 cargo test -p cyrus-script --lib
-cargo test -p cyrus-script --test script_registry   # or any file in tests/
+cargo test -p cyrus-script --test it script_registry   # or any module in tests/it/
 just verify script                                  # tests and clippy for this crate
 ```
 

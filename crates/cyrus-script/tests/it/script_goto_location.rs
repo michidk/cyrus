@@ -5,7 +5,7 @@ use cyrus_soup::program::*;
 use cyrus_soup::{Attribute, Thread};
 use std::collections::BTreeMap;
 
-mod support;
+use crate::support;
 use support::cache;
 
 fn fixture(location: i32, delay: u8, speed: u8, shape: bool) -> ScriptWorld {

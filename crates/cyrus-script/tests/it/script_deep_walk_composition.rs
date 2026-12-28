@@ -1,5 +1,5 @@
 //! Deep walking checks its edge before classification and support.
-mod support;
+use crate::support;
 use cyrus_assets::script::PlacementType;
 use cyrus_assets::script::*;
 use cyrus_assets::surface::Surface;

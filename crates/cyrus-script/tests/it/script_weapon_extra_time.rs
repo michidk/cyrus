@@ -4,7 +4,7 @@ use cyrus_script::script::{ScriptClock, ScriptInputs, ScriptStage, ScriptWorld};
 use cyrus_soup::program::*;
 use cyrus_soup::{AnimationGroup, Attribute, Thread};
 
-mod support;
+use crate::support;
 use support::cache;
 
 fn assignment(destination: Place, first: Value) -> Operation {
