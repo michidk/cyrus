@@ -30,17 +30,31 @@ pub(crate) fn world_options_from_ini(
         .collect()
 }
 
+/// Fresh logical source records retained from the complete world export.
+/// Generated media remain in the output destination. These records are
+/// request-owned, not a cache of a previous installation scan.
+pub struct SceneSources {
+    /// Script programs and installed world settings written to the scripts sidecar.
+    pub scripts: crate::script::Scripts,
+    /// Validated model frames and metadata written to the animations sidecar.
+    pub animations: crate::animation::Animations,
+    /// Validated player inputs and collision geometry written to the player sidecar.
+    pub player: crate::player::SceneData,
+    /// Installed environment and effects written to the environment sidecar.
+    pub environment: crate::environment::Environment,
+}
+
 pub(crate) fn scene(
     source: &dyn ReadAssets,
     name: &str,
     out: &Path,
     output: &mut dyn Output,
-) -> Result<()> {
+) -> Result<SceneSources> {
     source.progress(0, 6, "World geometry");
     let mut world = crate::runtime::geometry::world(source, name)?;
     let entry = &world.entry;
     source.progress(1, 6, "Animations");
-    let weapons = crate::animation_export::prepare(
+    let prepared = crate::animation_export::prepare(
         &world.rgm,
         &world.models,
         &world.registry,
@@ -58,11 +72,11 @@ pub(crate) fn scene(
         &mut world.textures,
         out,
         output,
-        &weapons,
+        &prepared.weapons,
     )?;
     crate::runtime::geometry::report_textures(source, &world.textures);
     source.progress(3, 6, "Environment");
-    crate::environment_export::prepare(
+    let environment = crate::environment_export::prepare(
         source,
         entry,
         world.terrain.as_deref(),
@@ -72,11 +86,16 @@ pub(crate) fn scene(
         output,
     )?;
     source.progress(4, 6, "Player inputs");
-    crate::player_export::prepare(source, &world, &radii, out, output)?;
+    let player = crate::player_export::prepare(source, &world, &radii, out, output)?;
     source.progress(5, 6, "Scene file");
     output.publish(out, &world.glb)?;
     source.progress(6, 6, "World ready");
-    Ok(())
+    Ok(SceneSources {
+        scripts: prepared.scripts,
+        animations: prepared.animations,
+        player,
+        environment,
+    })
 }
 
 /// Prepare the group owning a requested cache path. All returned paths stay cache-relative.

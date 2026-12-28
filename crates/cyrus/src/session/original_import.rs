@@ -188,7 +188,7 @@ impl InstalledWorld {
             "original import world {id}: installed scene {name:?} identity differs"
         );
         let cache = cyrus_config::cache_dir();
-        cyrus_assets::scene::export_scene_reporting(
+        let prepared = cyrus_assets::scene::export_scene_sources_reporting(
             install,
             name,
             &cache.join(format!("{name}.glb")),
@@ -199,14 +199,11 @@ impl InstalledWorld {
                 );
             },
         )?;
-        let read = |extension| {
-            std::fs::read(cache.join(format!("{name}.{extension}")))
-                .with_context(|| format!("original import world {id} installed {extension}"))
-        };
-        let scripts = serde_json::from_slice(&read("scripts")?)?;
-        let animations: Animations = serde_json::from_slice(&read("animations")?)?;
-        let player = PlayerScene::decode(&read("player")?)?;
-        let environment = serde_json::from_slice(&read("environment")?)?;
+        let scripts = prepared.scripts;
+        let animations = prepared.animations;
+        let player = PlayerScene::from_data(prepared.player)
+            .with_context(|| format!("original import world {id} installed player"))?;
+        let environment = prepared.environment;
         log::debug!(
             "original import world {id}: decoded at {:?}",
             started.elapsed()
@@ -285,6 +282,15 @@ mod tests {
         for name in ["START", "DRINT"] {
             let id = cyrus_assets::scene::world_index(&install, name)?;
             let worlds = BTreeMap::from([(id, InstalledWorld::load(id, name, &install)?)]);
+            let cache = cyrus_config::cache_dir();
+            let legacy_scripts: Scripts =
+                serde_json::from_slice(&std::fs::read(cache.join(format!("{name}.scripts")))?)?;
+            let legacy_animations: Animations =
+                serde_json::from_slice(&std::fs::read(cache.join(format!("{name}.animations")))?)?;
+            let legacy_player =
+                PlayerScene::decode(&std::fs::read(cache.join(format!("{name}.player")))?)?;
+            let legacy_environment: Environment =
+                serde_json::from_slice(&std::fs::read(cache.join(format!("{name}.environment")))?)?;
             let ids = BTreeSet::from([id]);
             assert!(worlds[&id].identity_prefix.get().is_none());
             for effects in [BTreeSet::new(), ids.clone()] {
@@ -303,18 +309,21 @@ mod tests {
                     source.effects.is_some(),
                     started.elapsed()
                 );
-                let player_identity = source
-                    .player
-                    .and_then(|player| player.source_identity.as_deref());
+                let player_identity = legacy_player.source_identity.as_deref();
                 let mut legacy = blake3::Hasher::new();
                 legacy.update(&serde_json::to_vec(&(
-                    source.scripts,
-                    source.animations,
-                    source.collision,
+                    &legacy_scripts,
+                    &legacy_animations,
+                    &legacy_player.collision,
                     player_identity,
                 ))?);
                 if let Some(effects) = source.effects {
-                    legacy.update(&serde_json::to_vec(effects)?);
+                    let legacy_effects = legacy_environment.effects.as_ref().unwrap();
+                    assert_eq!(
+                        serde_json::to_vec(effects)?,
+                        serde_json::to_vec(legacy_effects)?
+                    );
+                    legacy.update(&serde_json::to_vec(legacy_effects)?);
                 }
                 assert_eq!(identity, legacy.finalize().to_hex().to_string());
                 let owner = &worlds[&id];

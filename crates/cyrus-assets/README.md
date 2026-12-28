@@ -38,6 +38,13 @@ sparse-range or fault-injection sources can wrap it where appropriate.
 Retail New Game uses world zero and marker zero, independently of the configured startup
 destination, and reads that world's transition artwork from WORLD.INI.
 
+Native `scene::export_scene_sources_reporting` performs the complete fresh export
+and returns its prepared scripts, animations, player inputs and environment. It still
+publishes all sidecars and generated media; stale disk sidecars never supply these
+request-owned records. Existing export-only APIs keep their unit-returning contract.
+Only JSON metadata takes the legacy decimal decode step, preserving source
+fingerprints without reparsing large typed frame, collision and environment arrays.
+
 `docs/MAP.md` lists every module. HUD font styles retain the installed colour scale
 and independent main/shadow alpha; legacy alpha-only records retain full colour.
 

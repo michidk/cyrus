@@ -23,6 +23,11 @@ worlds through native-document preparation or reuse an earlier request's cache
 as evidence of source validity. The current scene alias and complete saved-world
 census remain unchanged.
 Unsupported state rejects the load; the partial-import operation remains disabled.
+Original import retains logical sources from the same fresh scene export
+instead of rereading and JSON-decoding four sidecars. Other exported assets,
+source validation and legacy fingerprint bytes are unchanged.
+JSON metadata retains the legacy decimal normalization before source admission.
+
 Within one original-import request, immutable base source fingerprints are shared
 between effect-bearing and pool-free views. The already prepared HUD is retained
 through resource staging instead of exported and decoded a second time. Neither

@@ -184,6 +184,12 @@ pub(crate) struct WeaponModels {
     pub archive: Option<String>,
 }
 
+pub(crate) struct PreparedAnimations {
+    pub weapons: WeaponModels,
+    pub scripts: crate::script::Scripts,
+    pub animations: Animations,
+}
+
 pub(crate) fn prepare(
     rgm: &RgmFile,
     placed: &[PositionedModel],
@@ -192,7 +198,7 @@ pub(crate) fn prepare(
     source: &dyn crate::source::ReadAssets,
     out: &Path,
     output: &mut dyn crate::preparation::Output,
-) -> anyhow::Result<WeaponModels> {
+) -> anyhow::Result<PreparedAnimations> {
     let mut metadata = rgm::export_rgm_metadata_json(rgm, None);
     let scripts = crate::script_export::prepare_source(rgm, source, world, Some(registry))?;
     metadata["script_content_id"] = serde_json::json!(scripts.content_id);
@@ -302,9 +308,13 @@ pub(crate) fn prepare(
         &out.with_extension("animations"),
         &serde_json::to_vec(&result)?,
     )?;
-    Ok(WeaponModels {
-        names: weapon_names,
-        archive: weapon_archive,
+    Ok(PreparedAnimations {
+        weapons: WeaponModels {
+            names: weapon_names,
+            archive: weapon_archive,
+        },
+        scripts,
+        animations: result,
     })
 }
 

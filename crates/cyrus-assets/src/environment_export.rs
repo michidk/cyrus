@@ -263,6 +263,7 @@ pub fn export(
         Path::new(out.file_name().context("environment output filename")?),
         &mut crate::preparation::DiskOutput(out.parent().unwrap_or(Path::new("."))),
     )
+    .map(|_| ())
 }
 
 pub(crate) fn prepare(
@@ -273,7 +274,7 @@ pub(crate) fn prepare(
     palette: &Palette,
     out: &Path,
     output: &mut dyn crate::preparation::Output,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Environment> {
     let ini = crate::preparation::text(source, "WORLD.INI")?;
     let system = crate::preparation::text(source, "SYSTEM.INI")?;
     let system_settings = rgpre::import::system_ini::SystemIni::parse(&system)?;
@@ -427,7 +428,7 @@ pub(crate) fn prepare(
         &out.with_extension("environment"),
         &serde_json::to_vec(&environment)?,
     )?;
-    Ok(())
+    Ok(environment)
 }
 
 /// Packed `(set << 7) | image` keys of every texture SURFACE.INI marks as a water class.

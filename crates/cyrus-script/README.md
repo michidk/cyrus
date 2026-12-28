@@ -53,6 +53,9 @@ derive both pool-free and effect-bearing fingerprints from it. Both variants
 retain the existing serialized identity bytes; each effect view is validated
 before it is appended. Changed base inputs require a new prefix.
 
+`PlayerScene::from_data` admits freshly prepared player inputs without a JSON
+round-trip, retaining the validation and source identity used by `decode`.
+
 The native-command source distinguishes ordinary registry actors from shared
 separate-object temporary storage. Separate conversion retains its copied
 attributes and pose after copy-back and original Load. Retained instance offsets

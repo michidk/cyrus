@@ -140,7 +140,9 @@ impl PlayerSceneRequest {
 }
 
 impl PlayerScene {
-    fn from_data(data: SceneData) -> anyhow::Result<PlayerScene> {
+    /// Build runtime collision and player inputs from prepared data with the same
+    /// validation and source-identity calculation used by [`Self::decode`].
+    pub fn from_data(data: SceneData) -> anyhow::Result<PlayerScene> {
         data.validate()?;
         let source_identity = blake3::hash(&serde_json::to_vec(&data)?)
             .to_hex()

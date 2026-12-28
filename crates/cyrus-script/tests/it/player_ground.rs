@@ -194,6 +194,50 @@ fn installed_player_attributes_build_original_upright_spheres() {
 }
 
 #[test]
+fn prepared_player_inputs_preserve_decode_identity_and_rejections() {
+    use cyrus_assets::player::SceneData;
+    use cyrus_script::player::data::PlayerScene;
+    let value = serde_json::json!({
+        "version": 2,
+        "world": 1,
+        "definition": {"actors": []},
+        "settings": {"standing_height": -2, "post_collide_height": 50, "slide_range": -60000, "turn_speed": 12, "turn_max_speed": 48, "poly_push_units": 16},
+        "heights": null,
+        "water": null,
+        "collision": {"placements": [], "models": {}, "unsupported": {}},
+    });
+    let bytes = serde_json::to_vec(&value).unwrap();
+    let prepared =
+        PlayerScene::from_data(serde_json::from_slice::<SceneData>(&bytes).unwrap()).unwrap();
+    let decoded = PlayerScene::decode(&bytes).unwrap();
+    assert_eq!(prepared.source_identity, decoded.source_identity);
+    assert_eq!(prepared.world, decoded.world);
+    assert_eq!(prepared.unavailable, decoded.unavailable);
+    assert_eq!(
+        serde_json::to_vec(&prepared.collision).unwrap(),
+        serde_json::to_vec(&decoded.collision).unwrap()
+    );
+    for (field, invalid) in [
+        ("version", serde_json::json!(999)),
+        ("collision", serde_json::Value::Null),
+        ("model_radii", serde_json::json!({"CYRSA001": -1.0})),
+        ("heights", serde_json::json!([])),
+        ("water", serde_json::json!([])),
+    ] {
+        let mut broken = value.clone();
+        broken[field] = invalid;
+        let bytes = serde_json::to_vec(&broken).unwrap();
+        let prepared = PlayerScene::from_data(serde_json::from_slice(&bytes).unwrap())
+            .err()
+            .expect("invalid prepared input must be rejected");
+        let decoded = PlayerScene::decode(&bytes)
+            .err()
+            .expect("invalid decoded input must be rejected");
+        assert_eq!(format!("{prepared:#}"), format!("{decoded:#}"), "{field}");
+    }
+}
+
+#[test]
 fn player_cache_rejects_partial_terrain_and_retains_unavailable_definition() {
     use cyrus_script::player::data::PlayerScene;
     let bytes = |version, heights: serde_json::Value, water: serde_json::Value| {

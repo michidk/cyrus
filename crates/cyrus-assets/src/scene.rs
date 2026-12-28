@@ -37,6 +37,35 @@ pub fn export_scene_observing(
     progress: &dyn Fn(usize, usize, &str),
     diagnostic: &dyn Fn(crate::source::PreparationDiagnostic),
 ) -> anyhow::Result<()> {
+    export_scene_sources_observing(install, name, out, progress, diagnostic).map(|_| ())
+}
+
+/// Export every world asset freshly and retain the logical source records already
+/// prepared in this request, avoiding a disk/JSON round-trip for native admission.
+/// Export, validation, progress and publication failures are not bypassed.
+pub fn export_scene_sources_reporting(
+    install: &GameInstall,
+    name: &str,
+    out: &Path,
+    progress: &dyn Fn(usize, usize, &str),
+) -> anyhow::Result<crate::game::SceneSources> {
+    let mut sources = export_scene_sources_observing(install, name, out, progress, &|_| {})?;
+    sources.animations.metadata = decode_exported_metadata(&sources.animations.metadata)?;
+    sources.player.definition = decode_exported_metadata(&sources.player.definition)?;
+    Ok(sources)
+}
+
+fn decode_exported_metadata(value: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    Ok(serde_json::from_slice(&serde_json::to_vec(value)?)?)
+}
+
+fn export_scene_sources_observing(
+    install: &GameInstall,
+    name: &str,
+    out: &Path,
+    progress: &dyn Fn(usize, usize, &str),
+    diagnostic: &dyn Fn(crate::source::PreparationDiagnostic),
+) -> anyhow::Result<crate::game::SceneSources> {
     struct Reporting<'a> {
         files: crate::native::Files,
         progress: &'a dyn Fn(usize, usize, &str),
@@ -65,14 +94,31 @@ pub fn export_scene_observing(
         out.file_name()
             .ok_or_else(|| anyhow::anyhow!("scene output has no filename"))?,
     );
-    crate::game::scene(
+    let sources = crate::game::scene(
         &source,
         name,
         filename,
         &mut crate::preparation::DiskOutput(out.parent().unwrap_or(Path::new("."))),
     )?;
     info!("scene {name}: exported to {}", out.display());
-    Ok(())
+    Ok(sources)
+}
+
+#[cfg(test)]
+mod source_tests {
+    #[test]
+    fn prepared_metadata_retains_legacy_decimal_decode() -> anyhow::Result<()> {
+        let value = serde_json::json!({
+            "position": [-9.600000381469727, -0.0, 1.2345678901234567],
+            "integer": 17,
+            "name": "metadata",
+        });
+        let bytes = serde_json::to_vec(&value)?;
+        let legacy: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let prepared = super::decode_exported_metadata(&value)?;
+        assert_eq!(serde_json::to_vec(&prepared)?, serde_json::to_vec(&legacy)?);
+        Ok(())
+    }
 }
 
 /// Case-insensitive lookup, because the GOG tree mixes upper and lower case.

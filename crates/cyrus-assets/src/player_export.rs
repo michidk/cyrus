@@ -13,7 +13,7 @@ pub(crate) fn prepare(
     model_radii: &std::collections::BTreeMap<String, f32>,
     out: &Path,
     output: &mut dyn crate::preparation::Output,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<SceneData> {
     let registry = &geometry.registry;
     let map = &geometry.rgm;
     let terrain = geometry.terrain.as_deref();
@@ -134,5 +134,5 @@ pub(crate) fn prepare(
     output
         .publish(&path, &bytes)
         .with_context(|| format!("publish {}", path.display()))?;
-    Ok(())
+    Ok(data)
 }

@@ -17,6 +17,7 @@ mod movie_stream;
 mod movie_tracks;
 mod player_settings;
 mod png_assets;
+mod scene_sources;
 mod script;
 mod script_patch;
 mod software_edition;
