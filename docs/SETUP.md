@@ -236,6 +236,10 @@ See [cyrus-viewer](../crates/cyrus-viewer/README.md) for controls and limits.
 
 ## Releases
 
+The version-bump workflow refreshes the workspace and every isolated bundled-mod
+lockfile before publishing the signed version commit and its tag. All changed
+mod lockfiles are included so release builds can retain `--locked`.
+
 The `Release` workflow packages the native game for Linux x64,
 Windows x64, macOS Intel, and macOS Apple Silicon, plus a browser bundle.
 It also includes `cyrus-viewer` and its browser worker when the viewer crates
