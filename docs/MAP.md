@@ -67,6 +67,7 @@ module where it is defined and regenerate.
 - `src/script/inventory.rs` — Static SOUP census; occurrence counts do not establish runtime support or reachability.
 - `src/script/weapon.rs` — Installed weapon model identities and original signed ROB length inputs.
 - `src/script_edit.rs` — Script edits: statement-level changes to an actor's SOUP program, declared by a mod
+- `src/script_edit/tests.rs` — Tests for `script_edit`.
 - `src/script_export.rs` — Shared SOUP preparation through preservation's typed decoder and installed definitions.
 - `src/script_patch.rs` — Script patches: a mod's declared edits to an actor's script in one world, applied when the
 - `src/software_sky.rs` — Software sky preparation and indexed scanline presentation, shared by both viewer hosts.
@@ -93,6 +94,7 @@ module where it is defined and regenerate.
 - `src/music/browser.rs` — Retained browser CD buffers, independent of main-thread streaming callbacks.
 - `src/music/browser_owners.rs` — Browser CD output ownership at the playback entity's lifetime boundary.
 - `src/music/checkpoint.rs` — CD track decoder checkpoints and off-live music replacement construction.
+- `src/music/tests.rs` — Tests for `music`.
 - `src/persistence.rs` — Explicit host-prepared identity bindings shared by restored audio owners.
 - `src/resampling.rs` — Applies the game's independent audio fidelity policy to subsequent backend source spans.
 - `src/silent.rs` — Device-free playback consumes the same decoded sources and sink controls on the host clock.
@@ -101,6 +103,7 @@ module where it is defined and regenerate.
 - `src/sound/persistence.rs` — Sample-pool and source-decoder replacements for coordinated session assembly.
 - `src/sound/samples.rs` — Synchronous sample-slot allocation; playback transport cannot own allocation order.
 - `src/sound/script.rs` — Scoped script feedback and queued native/browser cue consumption share Channels.
+- `src/sound/script/dialogue_tests.rs` — Tests for `script`.
 - `src/sound/transport.rs` — Exact source-decoder continuation, separate from backend/device output buffers.
 - `src/sound_bank.rs` — The browser's effect source and the portable cue message every sound trigger sends.
 
@@ -215,10 +218,12 @@ module where it is defined and regenerate.
 - `src/flat.rs` — Camera-facing MPSF geometry from preservation's placed-flat export contract.
 - `src/fog.rs` — Documented Glide fog and clipping for exported scene materials.
 - `src/fog/clipping.rs` — Separate model draw geometry preserves authored pose/admission topology while clipping lit RGB.
+- `src/fog/clipping/tests.rs` — Tests for `clipping`.
 - `src/fog/compositing.rs` — Placed-flat submission order for destination-copy compositing.
 - `src/fog/effects.rs` — Environmental pool presentation and retained draw cadence.
 - `src/fog/effects/geometry.rs` — Centered effect billboards use the same local axes and lighting inputs as placed flats.
 - `src/fog/effects/observation.rs` — Read-only transient mesh, material and generation observations.
+- `src/fog/effects/tests.rs` — Tests for `effects`.
 - `src/fog/effects/timing.rs` — Retained 60 Hz effect presentation phase, independent of host rendering frequency.
 - `src/fog/geometry.rs` — Scene-lit owned geometry and read-only retained terrain material access for native mods.
 - `src/fog/modern_lighting.rs` — Modern lighting: the world lit by real-time PBR shading, selected by `Area::Lighting`.
@@ -239,6 +244,7 @@ module where it is defined and regenerate.
 - `src/fog/ray_tracing/plugin.rs` — The ray-tracing plugin: Solari's camera setup and teardown, the history reset on cuts, and the
 - `src/fog/ray_tracing/proxies.rs` — Stand-in entities that give Solari the world meshes in the layout it accepts.
 - `src/fog/ray_tracing/proxies/tests.rs` — Stand-ins keep Solari's vertex layout, group faces by brightness and follow their sources.
+- `src/fog/tests.rs` — Tests for `fog`.
 - `src/fog/texture.rs` — Demand-driven texture frames from preservation's texture-animation contract.
 - `src/fog/texture/admission.rs` — Original bound and authored-polygon admission before texture binding.
 - `src/fog/texture/checkpoint.rs` — Replacement of shared texture timelines against an independently prepared image census.
@@ -272,8 +278,10 @@ module where it is defined and regenerate.
 - `src/terrain/prepare.rs` — Camera-space clipping and fixed terrain color and texture planes from preservation's Glide contract.
 - `src/water.rs` — Private terrain meshes, shading normals and wave playback from preservation.
 - `src/water/checkpoint.rs` — Off-live replacement of terrain history and its projected mesh presentation.
+- `src/water/checkpoint/tests.rs` — Tests for `checkpoint`.
 - `src/water/heights.rs` — Read-only binding of exact engine heights to logical camera terrain sampling.
 - `src/water/preparation.rs` — Terrain source binding shared by ordinary entry and off-live preparation.
+- `src/water/tests.rs` — Tests for `water`.
 - `src/weapon_model.rs` — Equipped weapon models, placed from the retained logical attachment pose.
 - `src/weapon_model/inspection.rs` — Read-only correlation of logical attachment poses with rendered owners.
 
@@ -284,6 +292,7 @@ module where it is defined and regenerate.
 - `src/console/cheats.rs` — Cheat assignment and reports; cyrus-console owns input and numeric parsing.
 - `src/console/markers.rs` — The user marker file of `setmarker` and `getmarker` and the host storage seam for it. The layout
 - `src/inventory_screen.rs` — Inventory screen list, cursor, layout and lifecycle, independent of screen presentation.
+- `src/inventory_screen/tests.rs` — Tests for `inventory_screen`.
 - `src/island_map.rs` — The island map screen: the marker position rules and the screen lifecycle.
 - `src/item_viewer.rs` — Item viewer rules: the pose, fade and exit of the modal that `ShowItem` opens, and the
 - `src/logbook.rs` — Explicit logbook text layout and scrolling, independent of screen presentation.
@@ -302,11 +311,13 @@ module where it is defined and regenerate.
 - `src/player/turn.rs` — Ordinary ground-turn arithmetic from redguard-preservation's
 - `src/player/walk.rs` — Forward-walking startup from redguard-preservation's
 - `src/script/activation.rs` — Shared activation ownership and eligibility follow preservation's HUD prompt rules.
+- `src/script/activation/idle_tests.rs` — Tests for `activation`.
 - `src/script/activation/original.rs` — Original save fields and load resets for the gameplay-global owner.
 - `src/script/activation/test_support.rs` — Fixture access excluded from production builds.
 - `src/script/ai_mode.rs` — Receiver-owned AI mode bytes retain arbitrary script values.
 - `src/script/ai_type.rs` — The actor's AI type byte (`ai_type`, `MyAiType`/`SetAiType`): its lifecycle selector.
 - `src/script/alignment.rs` — Player alignment arithmetic from preservation's engine/SOUP.md "Player alignment ownership and
+- `src/script/alignment/tests.rs` — Tests for `alignment`.
 - `src/script/animation.rs` — Animation host for the shared SOUP core; eligibility and ticks remain explicit.
 - `src/script/attachment.rs` — Equipped-model geometry follows preservation's engine/attachment.md transform rules.
 - `src/script/attributes.rs` — Immediate attribute services. Runtime writes retain the actor byte; family/model
@@ -315,6 +326,7 @@ module where it is defined and regenerate.
 - `src/script/collision_flags.rs` — An actor's collision-response word (`last_collide`): step-status, body-response and
 - `src/script/combat.rs` — Combat state, taunt presentation services and class-message queues.
 - `src/script/decision.rs` — Nonplayer decision-stage executors. The pure state machines follow the original's attack
+- `src/script/decision/tests.rs` — Tests for `decision`.
 - `src/script/dialogue.rs` — Shared dialogue records follow preservation's engine/sound.md initialization.
 - `src/script/flags.rs` — Installed global flag types and native latch operations from preservation's SOUP rules.
 - `src/script/group_sync.rs` — Group synchronization channels: a rendezvous between actors that share an `attr_group` channel.
@@ -325,8 +337,10 @@ module where it is defined and regenerate.
 - `src/script/journal.rs` — Accepted journal text and AddLog duplicate history, independent of presentation.
 - `src/script/jump_motion.rs` — The code shared by an actor's queued-motion (`jump_flag`) and falling (`fall_flag`) bytes.
 - `src/script/lineup.rs` — The pickup and plain player-alignment movers, as decision logic over a port.
+- `src/script/lineup/tests.rs` — Tests for `lineup`.
 - `src/script/living_state.rs` — The actor's living-state byte (`extra_flag`): its current special action. Names follow
 - `src/script/locomotion.rs` — Nonplayer locomotion decisions follow preservation's engine/SOUP.md "MoveBackward".
+- `src/script/locomotion/tests.rs` — Tests for `locomotion`.
 - `src/script/maintenance.rs` — Ordered sound maintenance follows preservation's engine/sound.md.
 - `src/script/map_updates.rs` — The original's changed-actor list: actors whose map-cell membership must be refreshed before the
 - `src/script/markers.rs` — Marker queries use preservation's SOUP node-marker distance contract: a loaded world's own
@@ -479,6 +493,7 @@ module where it is defined and regenerate.
 - `src/script/registry/vertical.rs` — Queued and falling vertical arithmetic retains the original byte timer.
 - `src/script/registry/walk_nodes.rs` — Walk-map navigation: node queries, assignment and reservations.
 - `src/script/registry/weapon.rs` — Authoritative combat entry and weapon transitions follow preservation's engine/animation.md.
+- `src/script/registry/weapon/tests.rs` — Tests for `weapon`.
 - `src/script/replay_clock.rs` — Recorded cache refreshes at independently observed nonplayer decision boundaries.
 - `src/script/sound.rs` — Immediate script sound commands follow preservation's channel ownership rules.
 - `src/script/sound_dispatch.rs` — Ordered animation sound admission while logical actors await presentation bindings.
@@ -554,10 +569,14 @@ module where it is defined and regenerate.
 - `src/information.rs` — Fixed F1 information and F10 credits screens, returning to the suspended world.
 - `src/last_game.rs` — Live death confirmation: captured world backdrop, installed dialog and host load requests.
 - `src/loading.rs` — The installed title stays visible until menu or world assets are ready.
+- `src/loading/tests.rs` — Tests for `loading`.
 - `src/logbook.rs` — Installed logbook paper, text and rotating scrolls over the suspended world.
+- `src/logbook/tests.rs` — Tests for `logbook`.
 - `src/menu.rs` — MENU.INI-derived presentation data, shared by native and browser builds.
+- `src/menu/tests.rs` — Tests for `menu`.
 - `src/menu_raster.rs` — Paint the installed book's page surfaces: labels, widgets and pictures drawn into the textures
 - `src/movie.rs` — Shared installed Smacker playback. Rules live in preservation's engine/movies.md.
+- `src/movie/tests.rs` — Tests for `movie`.
 - `src/movie_native.rs` — Native packet decoding and bounded audio playback without whole-movie PCM preparation.
 - `src/movie_raster.rs` — Cinematic texture sampling and framebuffer composition, following preservation's
 - `src/movie_stream.rs` — Browser fetch backpressure and packet PCM retain bounded movie preparation.
@@ -579,6 +598,7 @@ module where it is defined and regenerate.
 - `src/preview.rs` — Selection-owned scene, camera and media playback.
 - `src/terrain_inspection.rs` — Terrain layers expose decoded WLD cells independently of scene materials.
 - `src/ui.rs` — Egui asset browser: content navigation and modern inspection controls.
+- `src/ui/tests.rs` — Tests for `ui`.
 - `src/visibility_inspection.rs` — Selected PVO cells highlight the statically mapped placed objects.
 - `src/world_inspection.rs` — RGM inspection of authored placements, navigation and actor command records.
 
@@ -634,6 +654,7 @@ module where it is defined and regenerate.
 - `src/control/effect_geometry.rs` — Bounded read-only transient geometry acquisition after presentation publication.
 - `src/control/frame_capture.rs` — Bounded native screenshots whose clock and PCM delivery cursor belong to the extracted frame.
 - `src/control/input_schedule.rs` — Diagnostic input delivery at admitted ordinary simulation boundaries.
+- `src/control/input_schedule/tests.rs` — Tests for `input_schedule`.
 - `src/control/light_image.rs` — One-shot acquisition after the renderer's Update material bindings.
 - `src/control/player_trace.rs` — Atomic logical placement and bounded observations of completed ordinary updates.
 - `src/control/rendered_actor.rs` — One actor's logical and rendered attachment ownership after the frame update.
@@ -654,5 +675,6 @@ module where it is defined and regenerate.
 - `src/session/original_rollback.rs` — Checkpoint ownership across the preliminary native world entry.
 - `src/session/original_slots.rs` — Read-only installed original slot discovery; restoration requires native state mapping.
 - `src/session/slots.rs` — Native slot envelopes: bounded metadata followed by an opaque session document.
+- `src/session/tests.rs` — Tests for `session`.
 - `src/settings.rs` — Player settings. Where local state lives is decided by `cyrus_config`, never inside the install.
 - `src/subtitles.rs` — Connect native speech metadata to subtitle presentation without coupling the backends.
