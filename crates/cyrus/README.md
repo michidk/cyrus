@@ -210,7 +210,7 @@ inventory and position tolerance, plus zero script failures. Run the candidate
 with the same predecessor/session and timing it will use in the chain. Admit it
 by moving it to `chapters/` for an uninterrupted continuation, or `segments/`
 for a fresh launch. Name it so its session producer sorts before its consumers.
-Run `python3 -B dev/scripts/test-replay-chain.py` to validate admission and session
+Run `python3 -B dev/scripts/tests/test-replay-chain.py` to validate admission and session
 references, then run the default chain with the install before pushing.
 
 Regenerate sessions by running the default chain with a new writable
@@ -300,7 +300,7 @@ flags/rock_1_down/value: expected 2, got 1`. Inspect its observation JSON and
 without checking the gameplay outcome. CI runs an admitted segment against
 synthetic public observations, then deliberately corrupts one expected flag and
 requires this failure. Run the same guard locally with
-`python3 -B dev/scripts/test-replay-chain.py`; the install-backed chain remains
+`python3 -B dev/scripts/tests/test-replay-chain.py`; the install-backed chain remains
 the gameplay check. Nightly comments link the artifact build and retained logs.
 
 The partial Chapter 1 fixture continues harbour arrival through the mast and

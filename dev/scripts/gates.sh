@@ -8,7 +8,7 @@ case "$stage" in
 esac
 # This focused platform contract also runs under the system macOS Bash.
 if [[ "$stage" == packaging-macos ]]; then
-    python3 -B dev/scripts/test-build-artifacts.py \
+    python3 -B dev/scripts/tests/test-build-artifacts.py \
         ArtifactTest.test_native_platforms_and_optional_viewer \
         ArtifactTest.test_mod_bundle_delivers_launcher_beside_game_on_each_platform \
         ArtifactTest.test_raytracing_packages_preserve_standard_downloads \
@@ -22,11 +22,11 @@ if [ -z "${REDGUARD_DIR+x}" ] && [ -d redguard ]; then
     export REDGUARD_DIR="$(cd redguard && pwd -P)"
 fi
 if [[ "$stage" == all || "$stage" == check || "$stage" == lints ]]; then
-    for test in dev/scripts/test-*.py; do
+    for test in dev/scripts/tests/test-*.py; do
         echo "gates: $test"
         python3 -B "$test"
     done
-    node --test dev/scripts/*.test.mjs dev/scripts/test-local-install.mjs dev/scripts/test-game-assets.mjs
+    node --test dev/scripts/tests/*.test.mjs dev/scripts/tests/test-local-install.mjs dev/scripts/tests/test-game-assets.mjs
     python3 -B dev/scripts/check-preservation-release.py
 fi
 if [[ "$stage" == check ]]; then

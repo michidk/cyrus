@@ -447,8 +447,8 @@ Interrupted compressed acquisition resumes from its verified prefix on the next
 identical runner invocation. Completed outputs are retained using
 `acceptance-stage.py` with output retention enabled. Source, producer runtime,
 toolchain, entry hashes and the acquisition scripts bind each production stage.
-The public recovery controls are `python3 dev/scripts/test-bundle-payload-stage.py`
-and `python3 dev/scripts/test-host-bundle-runner.py`; the latter executes a real
+The public recovery controls are `python3 dev/scripts/tests/test-bundle-payload-stage.py`
+and `python3 dev/scripts/tests/test-host-bundle-runner.py`; the latter executes a real
 host child against `REDGUARD_DIR` when supplied.
 
 For standalone acquisition before invoking a runner, the same compressed-member
@@ -709,7 +709,7 @@ contains an older CLI after a restart, the build can reuse an already retained
 `${CYRUS_DEV_DIR}/build-tools/wasm-bindgen-VERSION/wasm-bindgen` executable after checking
 its reported version. If neither matches, it stops before Cargo and requests
 `just toolchain`. It does not change dependencies or replace the active CLI.
-Run `python3 dev/scripts/test-resolve-wasm-bindgen.py` for selection and
+Run `python3 dev/scripts/tests/test-resolve-wasm-bindgen.py` for selection and
 wrong-schema failure controls.
 
 Local browser builds use the `wasm-dev` profile, which inherits `wasm-release`.
@@ -740,7 +740,7 @@ files beside its compressed checkpoint. This uses more checkpoint storage but
 avoids repeating gzip expansion after another target reset. Every retained file
 is hashed again before publication; live target files are still preserved.
 An interrupted expansion is never reused as a completed unit.
-Run `python3 dev/scripts/test-web-compile-checkpoint.py` for interrupted-build,
+Run `python3 dev/scripts/tests/test-web-compile-checkpoint.py` for interrupted-build,
 corruption, changed-input and shared-artifact preservation controls.
 
 Without a `scene` query, the page runs startup through the book menu. Native and
@@ -849,7 +849,7 @@ launch boundary and stops at the first positive world-loop frame or the
 requested duration. The default mode still waits for an already running world.
 Use an unmodified final-version run and inspect its autosave state when comparing
 startup paths; a development-mode run can select a different entry path.
-Run `python3 dev/scripts/test-original-startup-capture.py` for the recording
+Run `python3 dev/scripts/tests/test-original-startup-capture.py` for the recording
 order and game-clock cutoff regression without game data.
 **Verified:** The audio launcher uses a separate, pinned DOSBox-X build whose CD decoder applies
 the drive channel volume once. The packaged emulator also applies the raw channel
@@ -862,10 +862,10 @@ independent original audio capture. This passes the explicit Sound Blaster filte
 bypass to DOSBox-X; ordinary captures preserve the reference configuration. Each
 output records `default` or `disabled` in `sb-filter.txt`. Keep the default capture
 as the reference; the bypass is a diagnostic control, not a game setting.
-Run `python3 dev/scripts/test-original-audio-launcher.py` to verify both launch
+Run `python3 dev/scripts/tests/test-original-audio-launcher.py` to verify both launch
 payloads and their labels without game data.
 
-Run `python3 dev/scripts/test-retro-cd-volume.py` for the failed-before CD control
+Run `python3 dev/scripts/tests/test-retro-cd-volume.py` for the failed-before CD control
 and duplicate-patch rejection checks.
 
 A successful audio capture also requires exactly one new, finalized WAV with
@@ -873,7 +873,7 @@ at least one complete PCM frame. The timeline retains its sample rate, channel
 count, sample width and frame count. Missing, empty, ambiguous or truncated
 recordings fail even when game-clock progress succeeds. Silent PCM is valid;
 this check establishes sample availability, not waveform continuity or calibrated
-gain. Run `python3 dev/scripts/test-original-wave-admission.py` for these controls.
+gain. Run `python3 dev/scripts/tests/test-original-wave-admission.py` for these controls.
 
 The book menu reads `MENU.INI` through rgpre, using original geometry, page
 textures, indexed FNT glyphs, and GXA widgets. Up/Down navigates eligible
@@ -1049,7 +1049,7 @@ atomically; only `status=captured` admits the complete contract. A group change
 without sound-service observations remains rejected. This requires an adapter
 that observes the real sound service; group/frame interpolation is insufficient.
 Run its failure/continuation controls with
-`python3 dev/scripts/test-animation-transition.py`.
+`python3 dev/scripts/tests/test-animation-transition.py`.
 
 `python3 dev/scripts/original-sound-observer.py BINDINGS OUTPUT` records actual
 sound-service writes with Linux x86-64 hardware watchpoints. The original test
@@ -1065,7 +1065,7 @@ Use a fresh output directory, request shutdown with its `stop` file, and retain
 both files with executable and binding hashes. The runner clears its hardware
 watches before detaching, including on failure. Bindings must observe real service
 boundaries; they cannot turn group changes or PCM energy into starts or stops.
-Run `python3 dev/scripts/test-original-sound-observer.py` for failure controls.
+Run `python3 dev/scripts/tests/test-original-sound-observer.py` for failure controls.
 Set `CYRUS_OBSERVER_HARDWARE=1` inside the original test container to also execute
 the real stopped-write and detach control.
 The disc is mounted from `game.gog` through a `game.cue` copy of `game.ins`: stock DOSBox-X
@@ -1104,7 +1104,7 @@ menu route. The output records each acknowledged
 transition and the final state. `--observe-seconds` bounds each transition;
 it does not determine gameplay duration. Missing movie bindings or an
 unacknowledged transition fail explicitly. Run
-`python3 dev/scripts/test-original-scenario.py` for no-world, decoder readiness,
+`python3 dev/scripts/tests/test-original-scenario.py` for no-world, decoder readiness,
 checkpoint, key-release and failed-input coverage.
 
 For bounded original input recordings, `play_input_block` accepts an `expected`
@@ -1128,7 +1128,7 @@ do not infer completed legs from the nearest waypoint. Completion requires the
 player inside the horizontal and vertical bounds with control restored. Input
 acknowledgement alone never establishes movement or arrival. World changes,
 missing acknowledgements and exhausted budgets abort and release held keys.
-Run `python3 dev/scripts/test-original-route-input.py` for progression, resume,
+Run `python3 dev/scripts/tests/test-original-route-input.py` for progression, resume,
 heading, vertical-bound and failure controls. Keep route coordinates and retained
 original saves under ignored host storage.
 
@@ -1149,7 +1149,7 @@ budget or missed acknowledgement fails and releases held keys. Receipts retain
 all transitions, including releases. Input acknowledgement alone cannot pass.
 The caller records script/task/private-variable and clock continuation alongside
 these receipts; pose and clock equality cannot establish semantic continuation
-parity. `python3 dev/scripts/test-original-dialogue.py` exercises the public
+parity. `python3 dev/scripts/tests/test-original-dialogue.py` exercises the public
 adapter against synthetic menu updates, including missing latches, wrong actions
 and changed menus. A synchronous menu-replacement regression requires the
 observed event and rejects stale-frame or wrong-action events. These tests also
@@ -1157,7 +1157,7 @@ run in `just check`.
 
 The original-runtime image includes Pillow for screenshot-based readiness and
 presentation observers. After changing that image, run
-`python3 dev/scripts/test-retro-observer-runtime.py` against the rebuilt
+`python3 dev/scripts/tests/test-retro-observer-runtime.py` against the rebuilt
 `cyrus-retro:dev` image. This exercises Xvfb, an actual scrot PNG and decoded-pixel
 match/rejection controls without launching the game or a preview.
 
@@ -1540,7 +1540,7 @@ has implementation or acceptance gaps; `missing` requires an explicit review fin
 requires recorded original/native/browser acceptance for that scope. References are reviewed
 evidence, not automatically verified by the tool. A test name or source mention never promotes
 a status. Use `--behavior PATH` for a separately reviewed catalogue. Check the reporting contract
-without Cargo with `python3 dev/scripts/test-native-audit.py`.
+without Cargo with `python3 dev/scripts/tests/test-native-audit.py`.
 
 In the browser build, `?capture=1` publishes `window.__cyrusCapture`; setting
 `window.__cyrusInspectScripts = true` adds the first 64 script actors (the `scripts` command's
@@ -1616,7 +1616,7 @@ anonymous process mapping ranges and the required region size. The helper accoun
 for a region beginning inside a coalesced mapping, scans in bounded chunks,
 and rejects absent, ambiguous
 or truncated-region candidates. Keep signatures and executable bindings in the
-local reader. Run its controls with `python3 dev/scripts/test-original-memory-region.py`.
+local reader. Run its controls with `python3 dev/scripts/tests/test-original-memory-region.py`.
 
 For script-local observations, `dev/scripts/original_script_locals.py` reads
 an instance from the live variable pool using its bound byte offset and the
@@ -1624,7 +1624,7 @@ installed script's authored variable count. Supply that count from installed
 metadata, not from restored native values or the contents of the live allocation.
 Missing metadata or incomplete reads reject observation; only an authored zero
 count establishes empty locals. The original reader installer includes this helper.
-Run its controls with `python3 dev/scripts/test-original-script-locals.py`.
+Run its controls with `python3 dev/scripts/tests/test-original-script-locals.py`.
 
 The fight console driver resolves F12 through the live X display and sends its
 physical keycode. A named xdotool F12 can synthesize Alt on the rig keymap and
@@ -1635,7 +1635,7 @@ terminal placeholder. The driver checks every typed prefix before continuing;
 a missing binding or dropped character stops before Return is sent. After
 submission it waits for an editable prompt, so a long report cannot swallow the
 close request. Its controls
-run with `python3 dev/scripts/test-original-console.py` and in `just check`.
+run with `python3 dev/scripts/tests/test-original-console.py` and in `just check`.
 
 Original runtime preparation links the run's `game.gog` to the canonical shared
 disc. Both the host runner and the container read the same bytes; an empty
@@ -1848,7 +1848,7 @@ failure, and stalled world progress has a wall-clock cutoff. Capture mixer audio
 separately to assess clank: a successful exit alone does not prove contact,
 attachment or sound equivalence. Match placement, heading and observed game-time
 input duration in the native comparison. Run the driver and launcher controls
-with `python3 dev/scripts/test-original-rope-contact.py`.
+with `python3 dev/scripts/tests/test-original-rope-contact.py`.
 
 `dev/scripts/new-game-compare.py` loads START, waits for the idle player to die, chooses NEW in the
 death book (INTRO.SMK plays first and is skipped with Enter; the install's parent must hold the CD
@@ -2052,7 +2052,7 @@ observations with:
 ```sh
 python3 -B dev/scripts/check-arrival-session.py BEFORE.session AFTER.session \
   dev/fixtures/arrival-session.expect.json OBSERVATION_FILES...
-python3 -B dev/scripts/test-arrival-session.py
+python3 -B dev/scripts/tests/test-arrival-session.py
 ```
 
 Keep captures and observations local. The checker requires a replacement world
@@ -2071,7 +2071,7 @@ START/ISLAND diagnostic session round trip without rebuilding the executable:
 ```sh
 python3 dev/scripts/native_session_capture.py 7126 /absolute/host/evidence \
   --binary /absolute/path/to/cyrus --runtime-output /run/evidence
-python3 dev/scripts/test-native-session-capture.py
+python3 dev/scripts/tests/test-native-session-capture.py
 ```
 
 The host output and runtime output must designate the same mounted directory.
@@ -2162,7 +2162,7 @@ python3 dev/scripts/native-held-jump.py --addr 127.0.0.1:7117 \
 # Recheck finalized receipts without launching either game:
 python3 dev/scripts/native-held-jump.py --native NATIVE/accepted.raw.json \
   --original ORIGINAL/held.json --updates 32 --require-jump-lifecycle --out NATIVE/rechecked.json
-python3 dev/scripts/test-native-held-jump.py
+python3 dev/scripts/tests/test-native-held-jump.py
 ```
 
 For standing-jump acceptance, `--require-jump-lifecycle` also requires an observed
@@ -2283,8 +2283,8 @@ recordings. The runtime needs `pulseaudio-utils` and `libasound2-plugins`, suppl
 by the dev image. ALSA `type null` is unsuitable. A recording alone does not
 identify a clank; compare it against the retained original WAV over accepted
 clock intervals. Driver controls run with
-`python3 dev/scripts/test-native-rope-contact.py` and
-`python3 dev/scripts/test-original-rope-contact.py`.
+`python3 dev/scripts/tests/test-native-rope-contact.py` and
+`python3 dev/scripts/tests/test-original-rope-contact.py`.
 
 Native rope readiness writes an atomic `OUTPUT.progress.json` before any input.
 After a readiness timeout or process restart, rerun the same command with
@@ -2311,7 +2311,7 @@ python3 dev/scripts/native_session_capture.py PORT HOST_OUTPUT \
   --binary EXECUTABLE --runtime-output RUNTIME_OUTPUT \
   --continuation-seed HOST_SEED --runtime-seed RUNTIME_SEED \
   --attachment-actor ACTIVE_INDEX --revisit SCENE --revisit-actor DORMANT_INDEX
-python3 dev/scripts/test-native-session-assertions.py
+python3 dev/scripts/tests/test-native-session-assertions.py
 ```
 
 This mode restores the seed instead of repeating world visits. It captures a new
@@ -2338,7 +2338,7 @@ python3 dev/scripts/native-light-session.py PORT HOST_OUTPUT \
   --binary EXECUTABLE --runtime-output RUNTIME_OUTPUT \
   --scene ACTIVE_WORLD --dormant OTHER_WORLD --light-actor INDEX \
   --node UNIQUE_MESH --position X Y Z
-python3 dev/scripts/test-native-light-session.py
+python3 dev/scripts/tests/test-native-light-session.py
 ```
 
 An optional `--runtime-seed RUNTIME_SEED` reuses a compatible captured session.
@@ -2494,7 +2494,7 @@ image through the same recovery helper. Its unpack snapshots still belong to the
 current daemon: smaller transactions do not preserve them across daemon
 replacement or establish original-game runtime acceptance. The option requires
 an existing standard source-keyed archive and does not rewrite explicit overrides.
-Run `python3 dev/scripts/test-layer-runtime-archive.py` for synthetic contracts.
+Run `python3 dev/scripts/tests/test-layer-runtime-archive.py` for synthetic contracts.
 
 `dev/scripts/ensure-retro-runtime.sh` accepts the same explicit
 `CYRUS_RETRO_IMAGE` and `CYRUS_RETRO_IMAGE_ARCHIVE` pair. Set both to recover an
@@ -2563,7 +2563,7 @@ and the same per-run locking used above:
 python3 dev/scripts/native-transient-session.py PORT HOST_OUTPUT \
   --binary EXECUTABLE --runtime-output RUNTIME_OUTPUT \
   --scene ISLAND --dormant START --game-seconds 0.4
-python3 dev/scripts/test-native-transient-session.py
+python3 dev/scripts/tests/test-native-transient-session.py
 ```
 
 The driver selects a retained effect record when available. Otherwise it selects an
@@ -2604,7 +2604,7 @@ python3 dev/scripts/run-native-session.py \
   --cache /absolute/host/shared-cache \
   --session /absolute/host/evidence/admitted.session -- \
   python3 /absolute/host/control-driver.py '{port}' '{output}'
-python3 -B dev/scripts/test-run-native-session.py
+python3 -B dev/scripts/tests/test-run-native-session.py
 ```
 
 The supplied driver uses the public loopback control protocol and must stop on
@@ -2636,7 +2636,7 @@ active public sample slot:
 ```sh
 python3 dev/scripts/native-source-clock.py PORT /absolute/host/evidence/source-clock \
   --slot SLOT --sample-rate SOURCE_HZ --interval-nanos 40000 40000 1 1000000
-python3 -B dev/scripts/test-native-source-clock.py
+python3 -B dev/scripts/tests/test-native-source-clock.py
 ```
 
 The driver advances explicit zero-scale gameplay frames with independently
@@ -2658,7 +2658,7 @@ python3 dev/scripts/native-transient-runtime.py \
   --runtime /absolute/host/runtime --binary /absolute/host/runtime/cyrus \
   --sha256 EXECUTABLE_SHA256 --install /absolute/path/to/Redguard \
   --cache /absolute/host/cache
-python3 dev/scripts/test-native-transient-runtime.py
+python3 dev/scripts/tests/test-native-transient-runtime.py
 ```
 
 Bind-mount sources must live under `/home/vibepod/workspaces`. The launcher checks
@@ -2698,7 +2698,7 @@ paired empty/active public sessions in a central crop excluding HUD, and require
 that signal after restored admission and rejected loading. Empty replacement
 and expiration must match the empty control at those pixels. The oracle rejects
 missing output, old visible output after retirement, dimension changes and weak
-positive controls. Run `python3 dev/scripts/test-native-transient-pixels.py` for
+positive controls. Run `python3 dev/scripts/tests/test-native-transient-pixels.py` for
 synthetic mutation and real PNG-decoding controls. This checks actual GPU output
 after admission, not the exact first GPU frame or original pixel parity.
 The pixel driver checkpoints each completed output assertion with executable,
@@ -2802,9 +2802,9 @@ effects separately before changing production scheduling or gain.
 Run the failure controls without an install or Docker:
 
 ```sh
-python3 dev/scripts/test-paced-mixer-capture.py
-python3 dev/scripts/test-original-book-audio.py
-python3 dev/scripts/test-ensure-runtime-image.py
+python3 dev/scripts/tests/test-paced-mixer-capture.py
+python3 dev/scripts/tests/test-original-book-audio.py
+python3 dev/scripts/tests/test-ensure-runtime-image.py
 ```
 
 ## Global sample stop
@@ -2929,9 +2929,9 @@ sizes, requested delays and wall-time scaling do not establish exact emission
 sample offsets or physical-device playback. Use an independently calibrated
 output recording and matched emission boundaries for that comparison.
 
-Run `python3 dev/scripts/test-capture-hook.py`,
-`python3 dev/scripts/test-original-capture-hook.py` and
-`python3 dev/scripts/test-original-startup-capture.py` for probe failure,
+Run `python3 dev/scripts/tests/test-capture-hook.py`,
+`python3 dev/scripts/tests/test-original-capture-hook.py` and
+`python3 dev/scripts/tests/test-original-startup-capture.py` for probe failure,
 acknowledgement, game-clock cutoff and startup controls.
 
 ### Rustle continuity before timing or gain comparison
@@ -2947,7 +2947,7 @@ python3 -m venv /absolute/host/analysis-env
   /absolute/host/capture/audio.wav /absolute/host/continuity.json \
   --reference /absolute/host/config/cache/sounds/066.wav \
   --reference /absolute/host/config/cache/sounds/067.wav
-/absolute/host/analysis-env/bin/python dev/scripts/test-book-audio-continuity.py
+/absolute/host/analysis-env/bin/python dev/scripts/tests/test-book-audio-continuity.py
 ```
 
 Reuse an existing analysis environment when available. The tool requires signed 16-bit PCM and resamples both
@@ -2981,7 +2981,7 @@ quanta, the input and ready epochs, executed application/worker hashes, and the
 unchanged continuity analysis. Missing graph quanta, stale build artifacts,
 readiness failure and reference discontinuity reject acceptance. The output
 folder must be new so a retry cannot overwrite evidence. Run the continuity
-failure controls with `dev/scripts/test-book-audio-continuity.py` in the same
+failure controls with `dev/scripts/tests/test-book-audio-continuity.py` in the same
 analysis environment. This harness does not start or restart managed previews.
 Append another installed WAV after the output path to require both cues, for
 example effect 67 alongside effect 66. This also writes `normalized.json`.
@@ -3080,7 +3080,7 @@ For a same-rate signed16 unity calibration, run:
 
 ```sh
 python3 dev/scripts/check-monitor-calibration.py CAPTURE REFERENCE.wav REPORT.json
-python3 dev/scripts/test-monitor-calibration.py
+python3 dev/scripts/tests/test-monitor-calibration.py
 ```
 
 The unity checker requires the captured reference hash, admitted pacing,
@@ -3101,7 +3101,7 @@ acknowledged recording passes both waveform and clock checks. Do not change game
 cue timing or gain to compensate for an emulator delivery fault.
 
 ```sh
-python3 dev/scripts/test-paced-monitor-check.py
+python3 dev/scripts/tests/test-paced-monitor-check.py
 ```
 
 ### Non-stalling gameplay media capture
@@ -3229,8 +3229,8 @@ bracket. Those still require their own evidence.
 Run the capture and explicit-audio failure controls without an install:
 
 ```sh
-python3 dev/scripts/test-gameplay-media-capture.py
-python3 dev/scripts/test-contact-entrypoint.py
+python3 dev/scripts/tests/test-gameplay-media-capture.py
+python3 dev/scripts/tests/test-contact-entrypoint.py
 ```
 
 For native capture, pass `--owned-frames` to `gameplay-media-capture.py` and use
@@ -3263,7 +3263,7 @@ restore diagnostics go to stderr so stdout remains usable as an image argument.
 The capture image removes the packaged DOSBox network capability so non-root
 launches load the interposers. File capabilities trigger secure loader execution,
 which ignores these preload paths. Validate a rebuilt image with
-`python3 dev/scripts/test-retro-capture-loader.py IMAGE`.
+`python3 dev/scripts/tests/test-retro-capture-loader.py IMAGE`.
 Set `LD_PRELOAD=/usr/local/lib/sdl-frame-capture.so` on DOSBox only,
 and set `CYRUS_FRAME_CAPTURE_DIR` to a host-mounted request directory. This does
 not start a preview. OpenGL output is unsupported by this capture path.
@@ -3347,7 +3347,7 @@ the capture boundary; upstream renderer quantization must be established
 separately. Converting a surface to RGB24 does not prove that its source had
 24-bit color precision.
 
-Run the binding controls with `python3 dev/scripts/test-sdl-frame-capture.py`.
+Run the binding controls with `python3 dev/scripts/tests/test-sdl-frame-capture.py`.
 The runtime control compiles `test-sdl-frame-capture.c` against SDL2 and runs
 `test-sdl-frame-capture-runtime.py FIXTURE_EXECUTABLE INTERPOSER_SO FAILED_BACKEND_SO`. It requires
 real SDL2 and Pillow. It verifies capture through the public surface API, then
@@ -3558,8 +3558,8 @@ blending, framebuffer dither subtraction and RGB565 storage independently.
 the last pixel beyond the former decoded-prefix check, fails admission.
 
 Run its synthetic failure controls with
-`python3 dev/scripts/test-cinematic-original-raster.py` and the existing browser
-composition controls with `python3 dev/scripts/test-cinematic-presented-frames.py`.
+`python3 dev/scripts/tests/test-cinematic-original-raster.py` and the existing browser
+composition controls with `python3 dev/scripts/tests/test-cinematic-presented-frames.py`.
 
 ### Interrupted runtime probes
 
@@ -3626,7 +3626,7 @@ successful exit with unchanged inputs and intact log/artifact hashes. Interrupte
 or failed attempts restart their setup; a retained PID or partial output is never
 evidence of success. Keep these directories under ignored local state and include
 toolchain configuration among the inputs. Run its controls with
-`python3 dev/scripts/test-acceptance-stage.py`.
+`python3 dev/scripts/tests/test-acceptance-stage.py`.
 
 Add `--retain-outputs` to preserve explicitly declared generated files beside
 the stage receipt. This addresses a completed build whose files disappear with
@@ -3675,7 +3675,7 @@ still waits for the recorder and reports recorder failures.
 The final executable retains its permissions and is reusable only with matching
 source, compiler, Cargo and build environment. A failed/interrupted build cannot
 publish a final executable checkpoint. Run the reset/recovery controls with
-`python3 dev/scripts/test-native-build-recovery.py`.
+`python3 dev/scripts/tests/test-native-build-recovery.py`.
 
 Crate tests can retain completed compilation units through the same queue lane:
 set `CYRUS_NATIVE_CHECKPOINT_DIR` to a persistent host directory, then run
@@ -3720,7 +3720,7 @@ python3 dev/scripts/original-logbook-reference.py \
   --container cyrus-owned-reference --run /absolute/host/run \
   --reader /tmp/local-logbook-state.py --output /absolute/host/receipt.json \
   -- scrot -o /config/logbook.png
-python3 dev/scripts/test-original-logbook-reference.py
+python3 dev/scripts/tests/test-original-logbook-reference.py
 ```
 
 **Verified:** the original accepts scan 38 and consumes the opening press; with

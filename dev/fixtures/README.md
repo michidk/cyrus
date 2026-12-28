@@ -151,10 +151,10 @@ directory.
 ## Testing
 
 ```sh
-node --test dev/scripts/matched-capture.test.mjs dev/scripts/capture-provenance.test.mjs
-python3 dev/scripts/test-build-provenance.py
-python3 dev/scripts/test-dial-acceptance.py
-python3 dev/scripts/test-torch-acceptance.py
+node --test dev/scripts/tests/matched-capture.test.mjs dev/scripts/tests/capture-provenance.test.mjs
+python3 dev/scripts/tests/test-build-provenance.py
+python3 dev/scripts/tests/test-dial-acceptance.py
+python3 dev/scripts/tests/test-torch-acceptance.py
 ```
 
 `node dev/scripts/test-browser-provenance.mjs` checks browser byte observation

@@ -114,7 +114,7 @@ game data and stay under ignored local state.
 
 Install-free controls run directly, for example
 `node dev/scripts/test-positional-controls.mjs`,
-`python3 -B dev/scripts/test-surface-audio.py` and
+`python3 -B dev/scripts/tests/test-surface-audio.py` and
 `node dev/scripts/test-browser-music-output.mjs CDP_URL` against a Chromium
 DevTools endpoint.
 

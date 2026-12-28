@@ -280,7 +280,7 @@ rejects the recording; discard partial output after any failure. A clock read on
 its own is never a boundary. The requested duration ends on consumed game-clock
 progress; the host timeout only detects a stalled boundary. Verify executable
 identity and the boundary's call order locally before accepting a new binding.
-Synthetic controls run with `python3 -B dev/scripts/test-original-update-recorder.py`.
+Synthetic controls run with `python3 -B dev/scripts/tests/test-original-update-recorder.py`.
 
 For actor-lighting comparisons, bind actor identity, selected model/frame,
 transform and camera to the presentation being sampled. A stopped ordinary-update

@@ -38,7 +38,7 @@ that bind everyone are in `AGENTS.md`.
   exit status. They do not request automatic early detachment. `just gates`
   exports the resolved workspace `redguard` link for crate-local tests when
   `REDGUARD_DIR` is unset; an explicit value takes precedence. Run
-  `python3 dev/scripts/test-cargo-wrapper.py` to check this orchestration without
+  `python3 dev/scripts/tests/test-cargo-wrapper.py` to check this orchestration without
   compiling or needing an install.
 - `git pull` before starting and while working. Commit completed, verified
   work directly to `main` and push; no feature branches or pull requests

@@ -56,7 +56,7 @@ Core-only and headless assemblies omit these plugins. The `raytracing` feature
 `cyrus` crate forwards it.
 
 Check a world surface crop from a public control-port screenshot with
-`python3 dev/scripts/test-world-framebuffer.py SCREENSHOT LEFT TOP RIGHT BOTTOM`
+`python3 dev/scripts/tests/test-world-framebuffer.py SCREENSHOT LEFT TOP RIGHT BOTTOM`
 (requires Pillow). Select varied, unobscured Faithful sky, terrain, models or placed
 flats. Exclude the HUD. The check rejects full-precision channels and blank crops.
 For a failed-before,
@@ -65,7 +65,7 @@ in place of the single screenshot arguments. The original and fixed crop must pa
 the baseline must exceed framebuffer precision.
 
 Compare a held-frame blended-flat crop before and after a rendering change with
-`python3 dev/scripts/test-framebuffer-blend.py ORIGINAL BEFORE AFTER LEFT TOP RIGHT BOTTOM`
+`python3 dev/scripts/tests/test-framebuffer-blend.py ORIGINAL BEFORE AFTER LEFT TOP RIGHT BOTTOM`
 (requires Pillow). Use the same camera, texture frame and lighting in every image.
 The check requires a strict reduction in RGB error against the original screenshot.
 
@@ -148,7 +148,7 @@ See preservation’s [view projection contract](https://github.com/michidk/redgu
 Faithful held-torch lights consume the script world's grip-derived tip, recovered
 radius and encoded RGB strengths through the model local-light shader. Transient
 emissions bypass authored map-light region selection. After matched TAVERN
-readbacks, run `python3 dev/scripts/test-held-torch-light.py before.png after.png`
+readbacks, run `python3 dev/scripts/tests/test-held-torch-light.py before.png after.png`
 (with Pillow) to assert positive brightening on the wall crop.
 
 Check the shared sky direction calculation in a running headless WebGL2 browser
