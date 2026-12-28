@@ -104,435 +104,12 @@ pub(super) fn prepare<R: ReadAssets>(
     let path = &entry.path;
     let input = library.source_file(path)?;
     preview.content = match input.as_ref() {
-        Input::Splash(splash) => match entry.source {
-            Source::SplashMesh(index) => {
-                let mesh = splash.meshes.get(index).context("missing splash mesh")?;
-                let url = library.output(&entry.id, "glb");
-                library.publish(&url, &super::splash::mesh_glb(mesh)?)?;
-                let data = splash.mesh_metadata(index)?;
-                preview.metadata = Some(data.clone());
-                preview.details.push((
-                    "Appearance".into(),
-                    "Original object-space geometry; splash material effects are not applied."
-                        .into(),
-                ));
-                Content::Model {
-                    frames: vec![url],
-                    palettes: Vec::new(),
-                    data: Some(data),
-                }
-            }
-            Source::Splash(index) => {
-                let texture = splash
-                    .textures
-                    .get(index)
-                    .context("missing splash texture")?;
-                Content::Images {
-                    frames: vec![Picture {
-                        label: entry.name.clone(),
-                        width: texture.width,
-                        height: texture.height,
-                        rgba: texture.rgba.clone(),
-                        indices: None,
-                        embedded_palette: false,
-                    }],
-                }
-            }
-            _ => Content::Data {
-                value: splash.metadata(),
-            },
-        },
-        Input::Bsi(archive) => {
-            if let Source::Image(index) = entry.source {
-                let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
-                let image = archive.read_image(&mut file, index)?;
-                super::palettes::image(
-                    library,
-                    entry,
-                    archive.images[index].image_index,
-                    &mut preview,
-                )?;
-                preview.metadata = Some(import::bsi::export_bsi_image_metadata(&image));
-                preview.details.extend([
-                    ("Width".into(), image.width.to_string()),
-                    ("Height".into(), image.height.to_string()),
-                    (
-                        "Palette".into(),
-                        if image.palette.is_some() {
-                            "Embedded"
-                        } else {
-                            "Indexed; choose a display palette"
-                        }
-                        .into(),
-                    ),
-                ]);
-                let frames = (0..=image.extra_frames.len())
-                    .map(|i| {
-                        Ok(Picture {
-                            label: format!("Frame {i}"),
-                            embedded_palette: image.palette.is_some(),
-                            width: image.width.into(),
-                            height: image.height.into(),
-                            rgba: image
-                                .decode_frame_rgba(i, None)
-                                .with_context(|| format!("{}: frame {i}", image.name))?,
-                            indices: Some(if i == 0 {
-                                image.pixel_data.clone()
-                            } else {
-                                image.extra_frames[i - 1].clone()
-                            }),
-                        })
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                Content::Images { frames }
-            } else {
-                Content::Data {
-                    value: json!({"images":archive.images.iter().map(|i|json!({"name":i.name,"index":i.image_index,"loading":"Select an image to decode its dimensions and frames"})).collect::<Vec<_>>()}),
-                }
-            }
-        }
-        Input::Rob(archive) => {
-            if let Source::Model(index) = entry.source {
-                let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
-                let segment = archive.read_segment(&mut file, index)?;
-                if segment.points_to_external_file() {
-                    let name = segment.name();
-                    related_name(library, &mut preview, &name);
-                    let candidates: Vec<_> = library
-                        .catalog
-                        .entries
-                        .iter()
-                        .filter(|e| {
-                            matches!(e.source, Source::File)
-                                && e.category == crate::Category::Models
-                                && stem(&e.path).eq_ignore_ascii_case(&name)
-                        })
-                        .collect();
-                    ensure!(
-                        candidates.len() == 1,
-                        "external model {name}: expected one standalone source, found {}",
-                        candidates.len()
-                    );
-                    let bytes = library.source.read(&candidates[0].path)?;
-                    model(library, entry, &bytes, &mut preview, palette)?
-                } else {
-                    ensure!(
-                        segment.has_embedded_3d_data() || segment.has_special_embedded_data(),
-                        "unsupported ROB segment type {}",
-                        segment.segment_type
-                    );
-                    model(library, entry, &segment.data, &mut preview, palette)?
-                }
-            } else {
-                Content::Data {
-                    value: json!({"members":archive.segments.iter().map(|s|json!({"name":s.name(),"type":s.segment_type,"flags":s.segment_flags,"bytes":s.data_size})).collect::<Vec<_>>()}),
-                }
-            }
-        }
-        Input::Sfx(bank) => {
-            if let Source::Effect(index) = entry.source {
-                let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
-                let effect = bank.read_effect(&mut file, index)?;
-                preview.details.extend([
-                    ("Sample rate".into(), effect.sample_rate.to_string()),
-                    ("Channels".into(), effect.audio_type.channels().to_string()),
-                ]);
-                preview.metadata = Some(
-                    json!({"description":bank.description,"audio_type":format!("{:?}",effect.audio_type),"base_volume":effect.base_volume,"loop_flag":effect.loop_flag,"loop_offset":effect.loop_offset,"loop_end":effect.loop_end}),
-                );
-                audio(
-                    library,
-                    entry,
-                    &mut preview,
-                    &effect.pcm_data,
-                    effect.sample_rate,
-                    effect.audio_type.channels(),
-                    effect.audio_type.bits_per_sample(),
-                )?
-            } else {
-                Content::Data {
-                    value: json!({"description":bank.description,"effects":bank.effects.iter().map(|effect|json!({"audio_type":format!("{:?}",effect.audio_type),"sample_rate":effect.sample_rate,"channels":effect.audio_type.channels(),"bits_per_sample":effect.audio_type.bits_per_sample(),"base_volume":effect.base_volume,"loop_flag":effect.loop_flag,"loop_offset":effect.loop_offset,"loop_end":effect.loop_end})).collect::<Vec<_>>()}),
-                }
-            }
-        }
-        Input::Rtx(bank) => {
-            if let Source::Speech(index) = entry.source {
-                let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
-                match bank.read_entry(&mut file, index)? {
-                    import::rtx::RtxEntry::Text { text, tag } => Content::Data {
-                        value: json!({"tag":String::from_utf8_lossy(&tag),"text":text}),
-                    },
-                    import::rtx::RtxEntry::Audio {
-                        header,
-                        pcm_data,
-                        label,
-                        tag,
-                    } => {
-                        if let Some(related) = library.catalog.entries.iter().find(|other| {
-                            other.path == entry.path && other.name == label && other.id != entry.id
-                        }) {
-                            preview.related.push(related.id.clone());
-                        }
-                        preview.metadata = Some(
-                            json!({"tag":String::from_utf8_lossy(&tag),"label":label,"audio_type":format!("{:?}",header.audio_type),"base_volume":header.base_volume,"loop_flag":header.loop_flag,"loop_offset":header.loop_offset,"loop_end":header.loop_end,"audio_length":header.audio_length}),
-                        );
-                        preview.details.push(("Label".into(), label));
-                        audio(
-                            library,
-                            entry,
-                            &mut preview,
-                            &pcm_data,
-                            header.sample_rate,
-                            header.audio_type.channels(),
-                            header.audio_type.bits_per_sample(),
-                        )?
-                    }
-                }
-            } else {
-                Content::Data {
-                    value: json!({"entries":bank.entries.iter().map(|entry|json!({"tag":String::from_utf8_lossy(&entry.tag),"payload_offset":entry.payload_offset,"payload_size":entry.payload_size})).collect::<Vec<_>>(),"loading":"Select a member to read its text or audio"}),
-                }
-            }
-        }
-        Input::File(bytes) => match FileType::from_path(std::path::Path::new(path)) {
-            Some(FileType::Pcx) => {
-                let image = import::pcx::parse_pcx_file(bytes)?;
-                preview.metadata = Some(
-                    json!({"version":image.version,"encoding":image.encoding,"x_min":image.x_min,"y_min":image.y_min,"bytes_per_line":image.bytes_per_line,"width":image.image.width,"height":image.image.height,"palette":image.image.palette.as_slice()}),
-                );
-                Content::Images {
-                    frames: vec![indexed_picture(image.image, 0)],
-                }
-            }
-            Some(FileType::Lbm) => {
-                let image = import::lbm::parse_lbm_file(bytes)?;
-                image.require_static_palette()?;
-                preview.metadata = Some(
-                    json!({"compression":image.compression,"masking":image.masking,"width":image.image.width,"height":image.image.height,"transparent_index":image.image.transparent_index,"palette":image.image.palette.as_slice(),"chunks":image.chunks.iter().map(|chunk|json!({"tag":String::from_utf8_lossy(&chunk.tag),"bytes":chunk.data.len()})).collect::<Vec<_>>()}),
-                );
-                Content::Images {
-                    frames: vec![indexed_picture(image.image, 0)],
-                }
-            }
-            Some(FileType::Anm) => {
-                let animation = import::anm::parse_anm_file(bytes)?;
-                let gui_images = path.eq_ignore_ascii_case("system/gui.anm");
-                preview.metadata = Some(
-                    json!({"declared_frame_count":animation.declared_frame_count,"display_frame_count":animation.frames.len(),"frames_per_second":animation.frames_per_second,"frame_interval_ms":(!gui_images).then_some(1000. / f64::from(animation.frames_per_second)),"last_delta_valid":animation.last_delta_valid,"pages":animation.pages,"record_sizes":animation.records.iter().map(|record|record.len()).collect::<Vec<_>>(),"loop_delta_bytes":animation.loop_delta.map(|record|record.len()),"frames":animation.frames.iter().map(|frame|json!({"width":frame.width,"height":frame.height,"transparent_index":frame.transparent_index})).collect::<Vec<_>>(),"palette":animation.frames.first().map(|frame|frame.palette.as_slice())}),
-                );
-                if gui_images {
-                    preview
-                        .details
-                        .push(("Images".into(), animation.frames.len().to_string()));
-                    preview.related.extend(
-                        library
-                            .catalog
-                            .entries
-                            .iter()
-                            .filter(|entry| entry.path.eq_ignore_ascii_case("system/gui.lbm"))
-                            .map(|entry| entry.id.clone()),
-                    );
-                } else {
-                    preview.frame_interval_ms =
-                        Some(1000. / f64::from(animation.frames_per_second));
-                    preview.details.push((
-                        "Frames per second".into(),
-                        animation.frames_per_second.to_string(),
-                    ));
-                }
-                Content::Images {
-                    frames: animation
-                        .frames
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, image)| indexed_picture(image, i))
-                        .collect(),
-                }
-            }
-            Some(FileType::Gxa) => gxa_images(bytes, &mut preview)?,
-            Some(FileType::Col) => Content::Palette {
-                colors: import::palette::Palette::parse(bytes)?.colors.to_vec(),
-            },
-            Some(FileType::Fnt) => {
-                let font = import::fnt::parse_fnt(bytes)?;
-                let content = crate::decode::font(&cyrus_text::Font::from(&font))?;
-                preview.metadata = Some(
-                    json!({"description":font.header.description_text,"description_raw":font.header.description_raw,"has_rdat":font.header.has_rdat,"has_palette":font.header.has_palette,"unknown_header_fields":{"unknown_24":font.header.unknown_24,"unknown_28":font.header.unknown_28,"unknown_2a":font.header.unknown_2a,"unknown_2c":font.header.unknown_2c,"unknown_36":font.header.unknown_36,"unknown_38":font.header.unknown_38},"rdat":font.rdat,"trailing_padding_bytes":font.trailing_padding.len(),"palette_tag":String::from_utf8_lossy(&font.palette.tag),"max_width":font.header.max_width,"line_height":font.header.line_height,"character_start":font.header.character_start,"character_count":font.header.character_count,"chunk_order":font.chunk_order,"palette":font.palette.colors,"glyphs":font.glyphs.iter().enumerate().map(|(index,glyph)|json!({"character_code":usize::from(font.header.character_start)+index,"enabled":glyph.enabled,"offset_left":glyph.offset_left,"offset_top":glyph.offset_top,"width":glyph.width,"height":glyph.height})).collect::<Vec<_>>()}),
-                );
-                preview
-                    .details
-                    .push(("Description".into(), font.header.description_text));
-                content
-            }
-
-            Some(FileType::Model3d | FileType::Model3dc) => {
-                model(library, entry, bytes, &mut preview, palette)?
-            }
-
-            Some(FileType::Rgm) => {
-                let map = import::rgm::parse_rgm_file(bytes)?;
-                let worlds = world_entries(library)?;
-                let matching: Vec<_> = worlds
-                    .entries
-                    .iter()
-                    .filter(|w| stem(&w.map).eq_ignore_ascii_case(stem(&entry.path)))
-                    .collect();
-                for world in &matching {
-                    related_world(library, &mut preview, world.index);
-                }
-                let mut value = import::rgm::export_rgm_metadata_json(&map, None);
-                if let Some(world) = matching.first() {
-                    let world = geometry::world(&library.source, &world.index.to_string())?;
-                    value = world_metadata(&world)?;
-                    let url = library.output(&entry.id, "glb");
-                    library.publish(&url, &world.glb)?;
-                    Content::Model {
-                        frames: vec![url],
-                        palettes: Vec::new(),
-                        data: Some(value),
-                    }
-                } else {
-                    Content::Data { value }
-                }
-            }
-            Some(FileType::Wld) => {
-                let terrain = import::wld::parse_wld_file(bytes)?;
-                let worlds = world_entries(library)?;
-                for world in worlds.entries.iter().filter(|w| {
-                    w.world
-                        .as_ref()
-                        .is_some_and(|p| stem(p).eq_ignore_ascii_case(stem(&entry.path)))
-                }) {
-                    related_world(library, &mut preview, world.index);
-                }
-                let (json, binary) =
-                    gltf::convert_wld_scene_to_gltf(&terrain, 0, &[], None, None, false)?;
-                let url = library.output(&entry.id, "glb");
-                library.publish(&url, &gltf::to_glb(&json, &binary)?)?;
-                Content::Model {
-                    frames: vec![url],
-                    palettes: Vec::new(),
-                    data: Some(terrain_metadata(&terrain)?),
-                }
-            }
-            Some(FileType::Pvo) => {
-                let tree = import::pvo::parse_pvo_file(bytes)?;
-                let cells = geometry::visibility_cells(&tree)?;
-                let mut scene = None;
-                let mut scene_error = None;
-                let mut mapping_error = None;
-                let mut placements = Vec::new();
-                if let Ok(worlds) = world_entries(library)
-                    && let Some(world) = worlds.find_by_map_stem(stem(path)).first()
-                {
-                    match geometry::world(&library.source, &world.index.to_string()) {
-                        Ok(world) => {
-                            let url = library.output(&entry.id, "glb");
-                            library.publish(&url, &world.glb)?;
-                            scene = Some(url);
-                            let metadata = import::rgm::export_rgm_metadata_json(&world.rgm, None);
-                            if world
-                                .rgm
-                                .sections
-                                .iter()
-                                .filter(|section| {
-                                    matches!(section, import::rgm::RgmSection::Mps(..))
-                                })
-                                .count()
-                                == 1
-                            {
-                                placements = metadata["mps_placements"]
-                                    .as_array()
-                                    .cloned()
-                                    .unwrap_or_default();
-                            } else {
-                                mapping_error = Some(
-                                    "Static highlighting requires one MPSO section; exported object names are ambiguous across sections.",
-                                );
-                            }
-                        }
-                        Err(error) => {
-                            scene_error = Some(format!(
-                                "{}: associated world {}: {error:#}",
-                                entry.path, world.index
-                            ))
-                        }
-                    }
-                }
-                Content::Spatial {
-                    scene,
-                    cells,
-                    value: json!({"header": {"depth":tree.header.depth,"total_nodes":tree.header.total_nodes,"leaf_nodes":tree.header.leaf_nodes,"mlst_count":tree.header.mlst_polygon_count,"reserved":tree.header.reserved_18,"reserved_2c":tree.header.reserved_2c,"center":[tree.header.center_x,tree.header.center_y,tree.header.center_z],"cell_size":tree.header.cell_size},
-                    "nodes":tree.octr_nodes.iter().map(|n|json!({"id":n.byte_offset,"leaf":n.leaf_ref,"child_mask":n.child_mask,"children":n.child_refs})).collect::<Vec<_>>(),
-                    "leaves":tree.plst_leaves.iter().map(|l|json!({"id":l.byte_offset,"entries":l.entries.iter().map(|e|json!({"count":e.count,"start":e.mlst_start})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
-                    "visibility_ids":tree.mlst_indices,"static_objects":placements,"scene_error":scene_error,"mapping_error":mapping_error,"secondary_ids":"IDs beyond the static object count require a runtime-created table; no static mapping is inferred."}),
-                }
-            }
-            Some(FileType::Cht) => Content::Data {
-                value: json!(
-                    import::cht::parse_cht_file(bytes)?
-                        .entries
-                        .iter()
-                        .map(|e| json!({"index":e.index,"name":e.name,"value":e.value}))
-                        .collect::<Vec<_>>()
-                ),
-            },
-            None if entry.category == crate::Category::Images => {
-                match image::load_from_memory(bytes) {
-                    Ok(image) => {
-                        let image = image.into_rgba8();
-                        Content::Images { frames: vec![Picture {label:entry.name.clone(),width:image.width(),height:image.height(),rgba:image.into_raw(),indices:None,embedded_palette:false}] }
-                    }
-                    Err(error) if entry.format.eq_ignore_ascii_case("BMP") => {
-                        gxa_images(bytes, &mut preview).with_context(|| format!("BMP: decoding failed for both Windows bitmap and GXA encodings: {error}"))?
-                    }
-                    Err(error) => return Err(error).context("Original image is malformed or uses an unsupported encoding"),
-                }
-            }
-            None if entry.category == crate::Category::Audio => {
-                let mut reader = hound::WavReader::new(std::io::Cursor::new(bytes))?;
-                let spec = reader.spec();
-                ensure!(
-                    spec.sample_format == hound::SampleFormat::Int
-                        && matches!(spec.bits_per_sample, 8 | 16),
-                    "unsupported WAV sample encoding"
-                );
-                let pcm = if spec.bits_per_sample == 8 {
-                    reader
-                        .samples::<i8>()
-                        .map(|s| s.map(|s| (i16::from(s) + 128) as u8))
-                        .collect::<std::result::Result<Vec<_>, _>>()?
-                } else {
-                    reader
-                        .samples::<i16>()
-                        .map(|s| s.map(i16::to_le_bytes))
-                        .collect::<std::result::Result<Vec<_>, _>>()?
-                        .into_iter()
-                        .flatten()
-                        .collect()
-                };
-                audio(
-                    library,
-                    entry,
-                    &mut preview,
-                    &pcm,
-                    spec.sample_rate,
-                    spec.channels,
-                    spec.bits_per_sample,
-                )?
-            }
-            None if entry.category == crate::Category::Movies => {
-                movie(library, entry, &mut preview, bytes)?
-            }
-            None if entry.category == crate::Category::Data => text_data(bytes, &entry.path)?,
-            None => Content::Unavailable {
-                reason: format!(
-                    "{} has no preservation decoder. File retained in the catalog.",
-                    entry.format
-                ),
-            },
-            Some(kind) => anyhow::bail!("{}: expected an archive source", kind.display_name()),
-        },
+        Input::Splash(splash) => prepare_splash(library, entry, splash, &mut preview)?,
+        Input::Bsi(archive) => prepare_bsi(library, entry, archive, &mut preview)?,
+        Input::Rob(archive) => prepare_rob(library, entry, archive, palette, &mut preview)?,
+        Input::Sfx(bank) => prepare_sfx(library, entry, bank, &mut preview)?,
+        Input::Rtx(bank) => prepare_rtx(library, entry, bank, &mut preview)?,
+        Input::File(bytes) => prepare_file(library, entry, bytes, palette, &mut preview)?,
     };
     if preview.metadata.is_none() {
         preview.metadata = visual_metadata(&preview.content);
@@ -540,6 +117,490 @@ pub(super) fn prepare<R: ReadAssets>(
     preview.related.sort();
     preview.related.dedup();
     Ok(preview)
+}
+
+/// One mesh or texture of the splash source.
+fn prepare_splash<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    splash: &super::splash::Splash,
+    preview: &mut Preview,
+) -> Result<Content> {
+    Ok(match entry.source {
+        Source::SplashMesh(index) => {
+            let mesh = splash.meshes.get(index).context("missing splash mesh")?;
+            let url = library.output(&entry.id, "glb");
+            library.publish(&url, &super::splash::mesh_glb(mesh)?)?;
+            let data = splash.mesh_metadata(index)?;
+            preview.metadata = Some(data.clone());
+            preview.details.push((
+                "Appearance".into(),
+                "Original object-space geometry; splash material effects are not applied.".into(),
+            ));
+            Content::Model {
+                frames: vec![url],
+                palettes: Vec::new(),
+                data: Some(data),
+            }
+        }
+        Source::Splash(index) => {
+            let texture = splash
+                .textures
+                .get(index)
+                .context("missing splash texture")?;
+            Content::Images {
+                frames: vec![Picture {
+                    label: entry.name.clone(),
+                    width: texture.width,
+                    height: texture.height,
+                    rgba: texture.rgba.clone(),
+                    indices: None,
+                    embedded_palette: false,
+                }],
+            }
+        }
+        _ => Content::Data {
+            value: splash.metadata(),
+        },
+    })
+}
+
+/// One image of a BSI archive.
+fn prepare_bsi<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    archive: &import::bsi::BsiIndex,
+    preview: &mut Preview,
+) -> Result<Content> {
+    let path = &entry.path;
+    Ok(if let Source::Image(index) = entry.source {
+        let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
+        let image = archive.read_image(&mut file, index)?;
+        super::palettes::image(library, entry, archive.images[index].image_index, preview)?;
+        preview.metadata = Some(import::bsi::export_bsi_image_metadata(&image));
+        preview.details.extend([
+            ("Width".into(), image.width.to_string()),
+            ("Height".into(), image.height.to_string()),
+            (
+                "Palette".into(),
+                if image.palette.is_some() {
+                    "Embedded"
+                } else {
+                    "Indexed; choose a display palette"
+                }
+                .into(),
+            ),
+        ]);
+        let frames = (0..=image.extra_frames.len())
+            .map(|i| {
+                Ok(Picture {
+                    label: format!("Frame {i}"),
+                    embedded_palette: image.palette.is_some(),
+                    width: image.width.into(),
+                    height: image.height.into(),
+                    rgba: image
+                        .decode_frame_rgba(i, None)
+                        .with_context(|| format!("{}: frame {i}", image.name))?,
+                    indices: Some(if i == 0 {
+                        image.pixel_data.clone()
+                    } else {
+                        image.extra_frames[i - 1].clone()
+                    }),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Content::Images { frames }
+    } else {
+        Content::Data {
+            value: json!({"images":archive.images.iter().map(|i|json!({"name":i.name,"index":i.image_index,"loading":"Select an image to decode its dimensions and frames"})).collect::<Vec<_>>()}),
+        }
+    })
+}
+
+/// One model of a ROB archive.
+fn prepare_rob<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    archive: &import::rob::RobIndex,
+    palette: Option<&str>,
+    preview: &mut Preview,
+) -> Result<Content> {
+    let path = &entry.path;
+    Ok(if let Source::Model(index) = entry.source {
+        let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
+        let segment = archive.read_segment(&mut file, index)?;
+        if segment.points_to_external_file() {
+            let name = segment.name();
+            related_name(library, preview, &name);
+            let candidates: Vec<_> = library
+                .catalog
+                .entries
+                .iter()
+                .filter(|e| {
+                    matches!(e.source, Source::File)
+                        && e.category == crate::Category::Models
+                        && stem(&e.path).eq_ignore_ascii_case(&name)
+                })
+                .collect();
+            ensure!(
+                candidates.len() == 1,
+                "external model {name}: expected one standalone source, found {}",
+                candidates.len()
+            );
+            let bytes = library.source.read(&candidates[0].path)?;
+            model(library, entry, &bytes, preview, palette)?
+        } else {
+            ensure!(
+                segment.has_embedded_3d_data() || segment.has_special_embedded_data(),
+                "unsupported ROB segment type {}",
+                segment.segment_type
+            );
+            model(library, entry, &segment.data, preview, palette)?
+        }
+    } else {
+        Content::Data {
+            value: json!({"members":archive.segments.iter().map(|s|json!({"name":s.name(),"type":s.segment_type,"flags":s.segment_flags,"bytes":s.data_size})).collect::<Vec<_>>()}),
+        }
+    })
+}
+
+/// One effect of the SFX bank.
+fn prepare_sfx<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    bank: &import::sfx::SfxIndex,
+    preview: &mut Preview,
+) -> Result<Content> {
+    let path = &entry.path;
+    Ok(if let Source::Effect(index) = entry.source {
+        let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
+        let effect = bank.read_effect(&mut file, index)?;
+        preview.details.extend([
+            ("Sample rate".into(), effect.sample_rate.to_string()),
+            ("Channels".into(), effect.audio_type.channels().to_string()),
+        ]);
+        preview.metadata = Some(
+            json!({"description":bank.description,"audio_type":format!("{:?}",effect.audio_type),"base_volume":effect.base_volume,"loop_flag":effect.loop_flag,"loop_offset":effect.loop_offset,"loop_end":effect.loop_end}),
+        );
+        audio(
+            library,
+            entry,
+            preview,
+            &effect.pcm_data,
+            effect.sample_rate,
+            effect.audio_type.channels(),
+            effect.audio_type.bits_per_sample(),
+        )?
+    } else {
+        Content::Data {
+            value: json!({"description":bank.description,"effects":bank.effects.iter().map(|effect|json!({"audio_type":format!("{:?}",effect.audio_type),"sample_rate":effect.sample_rate,"channels":effect.audio_type.channels(),"bits_per_sample":effect.audio_type.bits_per_sample(),"base_volume":effect.base_volume,"loop_flag":effect.loop_flag,"loop_offset":effect.loop_offset,"loop_end":effect.loop_end})).collect::<Vec<_>>()}),
+        }
+    })
+}
+
+/// One voice line of the RTX bank.
+fn prepare_rtx<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    bank: &import::rtx::RtxIndex,
+    preview: &mut Preview,
+) -> Result<Content> {
+    let path = &entry.path;
+    Ok(if let Source::Speech(index) = entry.source {
+        let mut file = AssetFile::open(&library.source, path)?.without_read_ahead();
+        match bank.read_entry(&mut file, index)? {
+            import::rtx::RtxEntry::Text { text, tag } => Content::Data {
+                value: json!({"tag":String::from_utf8_lossy(&tag),"text":text}),
+            },
+            import::rtx::RtxEntry::Audio {
+                header,
+                pcm_data,
+                label,
+                tag,
+            } => {
+                if let Some(related) = library.catalog.entries.iter().find(|other| {
+                    other.path == entry.path && other.name == label && other.id != entry.id
+                }) {
+                    preview.related.push(related.id.clone());
+                }
+                preview.metadata = Some(
+                    json!({"tag":String::from_utf8_lossy(&tag),"label":label,"audio_type":format!("{:?}",header.audio_type),"base_volume":header.base_volume,"loop_flag":header.loop_flag,"loop_offset":header.loop_offset,"loop_end":header.loop_end,"audio_length":header.audio_length}),
+                );
+                preview.details.push(("Label".into(), label));
+                audio(
+                    library,
+                    entry,
+                    preview,
+                    &pcm_data,
+                    header.sample_rate,
+                    header.audio_type.channels(),
+                    header.audio_type.bits_per_sample(),
+                )?
+            }
+        }
+    } else {
+        Content::Data {
+            value: json!({"entries":bank.entries.iter().map(|entry|json!({"tag":String::from_utf8_lossy(&entry.tag),"payload_offset":entry.payload_offset,"payload_size":entry.payload_size})).collect::<Vec<_>>(),"loading":"Select a member to read its text or audio"}),
+        }
+    })
+}
+
+/// A standalone file, decoded by its type or its catalogue category.
+fn prepare_file<R: ReadAssets>(
+    library: &Library<R>,
+    entry: &Entry,
+    bytes: &[u8],
+    palette: Option<&str>,
+    preview: &mut Preview,
+) -> Result<Content> {
+    let path = &entry.path;
+    Ok(match FileType::from_path(std::path::Path::new(path)) {
+        Some(FileType::Pcx) => {
+            let image = import::pcx::parse_pcx_file(bytes)?;
+            preview.metadata = Some(
+                json!({"version":image.version,"encoding":image.encoding,"x_min":image.x_min,"y_min":image.y_min,"bytes_per_line":image.bytes_per_line,"width":image.image.width,"height":image.image.height,"palette":image.image.palette.as_slice()}),
+            );
+            Content::Images {
+                frames: vec![indexed_picture(image.image, 0)],
+            }
+        }
+        Some(FileType::Lbm) => {
+            let image = import::lbm::parse_lbm_file(bytes)?;
+            image.require_static_palette()?;
+            preview.metadata = Some(
+                json!({"compression":image.compression,"masking":image.masking,"width":image.image.width,"height":image.image.height,"transparent_index":image.image.transparent_index,"palette":image.image.palette.as_slice(),"chunks":image.chunks.iter().map(|chunk|json!({"tag":String::from_utf8_lossy(&chunk.tag),"bytes":chunk.data.len()})).collect::<Vec<_>>()}),
+            );
+            Content::Images {
+                frames: vec![indexed_picture(image.image, 0)],
+            }
+        }
+        Some(FileType::Anm) => {
+            let animation = import::anm::parse_anm_file(bytes)?;
+            let gui_images = path.eq_ignore_ascii_case("system/gui.anm");
+            preview.metadata = Some(
+                json!({"declared_frame_count":animation.declared_frame_count,"display_frame_count":animation.frames.len(),"frames_per_second":animation.frames_per_second,"frame_interval_ms":(!gui_images).then_some(1000. / f64::from(animation.frames_per_second)),"last_delta_valid":animation.last_delta_valid,"pages":animation.pages,"record_sizes":animation.records.iter().map(|record|record.len()).collect::<Vec<_>>(),"loop_delta_bytes":animation.loop_delta.map(|record|record.len()),"frames":animation.frames.iter().map(|frame|json!({"width":frame.width,"height":frame.height,"transparent_index":frame.transparent_index})).collect::<Vec<_>>(),"palette":animation.frames.first().map(|frame|frame.palette.as_slice())}),
+            );
+            if gui_images {
+                preview
+                    .details
+                    .push(("Images".into(), animation.frames.len().to_string()));
+                preview.related.extend(
+                    library
+                        .catalog
+                        .entries
+                        .iter()
+                        .filter(|entry| entry.path.eq_ignore_ascii_case("system/gui.lbm"))
+                        .map(|entry| entry.id.clone()),
+                );
+            } else {
+                preview.frame_interval_ms = Some(1000. / f64::from(animation.frames_per_second));
+                preview.details.push((
+                    "Frames per second".into(),
+                    animation.frames_per_second.to_string(),
+                ));
+            }
+            Content::Images {
+                frames: animation
+                    .frames
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, image)| indexed_picture(image, i))
+                    .collect(),
+            }
+        }
+        Some(FileType::Gxa) => gxa_images(bytes, preview)?,
+        Some(FileType::Col) => Content::Palette {
+            colors: import::palette::Palette::parse(bytes)?.colors.to_vec(),
+        },
+        Some(FileType::Fnt) => {
+            let font = import::fnt::parse_fnt(bytes)?;
+            let content = crate::decode::font(&cyrus_text::Font::from(&font))?;
+            preview.metadata = Some(
+                json!({"description":font.header.description_text,"description_raw":font.header.description_raw,"has_rdat":font.header.has_rdat,"has_palette":font.header.has_palette,"unknown_header_fields":{"unknown_24":font.header.unknown_24,"unknown_28":font.header.unknown_28,"unknown_2a":font.header.unknown_2a,"unknown_2c":font.header.unknown_2c,"unknown_36":font.header.unknown_36,"unknown_38":font.header.unknown_38},"rdat":font.rdat,"trailing_padding_bytes":font.trailing_padding.len(),"palette_tag":String::from_utf8_lossy(&font.palette.tag),"max_width":font.header.max_width,"line_height":font.header.line_height,"character_start":font.header.character_start,"character_count":font.header.character_count,"chunk_order":font.chunk_order,"palette":font.palette.colors,"glyphs":font.glyphs.iter().enumerate().map(|(index,glyph)|json!({"character_code":usize::from(font.header.character_start)+index,"enabled":glyph.enabled,"offset_left":glyph.offset_left,"offset_top":glyph.offset_top,"width":glyph.width,"height":glyph.height})).collect::<Vec<_>>()}),
+            );
+            preview
+                .details
+                .push(("Description".into(), font.header.description_text));
+            content
+        }
+
+        Some(FileType::Model3d | FileType::Model3dc) => {
+            model(library, entry, bytes, preview, palette)?
+        }
+
+        Some(FileType::Rgm) => {
+            let map = import::rgm::parse_rgm_file(bytes)?;
+            let worlds = world_entries(library)?;
+            let matching: Vec<_> = worlds
+                .entries
+                .iter()
+                .filter(|w| stem(&w.map).eq_ignore_ascii_case(stem(&entry.path)))
+                .collect();
+            for world in &matching {
+                related_world(library, preview, world.index);
+            }
+            let mut value = import::rgm::export_rgm_metadata_json(&map, None);
+            if let Some(world) = matching.first() {
+                let world = geometry::world(&library.source, &world.index.to_string())?;
+                value = world_metadata(&world)?;
+                let url = library.output(&entry.id, "glb");
+                library.publish(&url, &world.glb)?;
+                Content::Model {
+                    frames: vec![url],
+                    palettes: Vec::new(),
+                    data: Some(value),
+                }
+            } else {
+                Content::Data { value }
+            }
+        }
+        Some(FileType::Wld) => {
+            let terrain = import::wld::parse_wld_file(bytes)?;
+            let worlds = world_entries(library)?;
+            for world in worlds.entries.iter().filter(|w| {
+                w.world
+                    .as_ref()
+                    .is_some_and(|p| stem(p).eq_ignore_ascii_case(stem(&entry.path)))
+            }) {
+                related_world(library, preview, world.index);
+            }
+            let (json, binary) =
+                gltf::convert_wld_scene_to_gltf(&terrain, 0, &[], None, None, false)?;
+            let url = library.output(&entry.id, "glb");
+            library.publish(&url, &gltf::to_glb(&json, &binary)?)?;
+            Content::Model {
+                frames: vec![url],
+                palettes: Vec::new(),
+                data: Some(terrain_metadata(&terrain)?),
+            }
+        }
+        Some(FileType::Pvo) => {
+            let tree = import::pvo::parse_pvo_file(bytes)?;
+            let cells = geometry::visibility_cells(&tree)?;
+            let mut scene = None;
+            let mut scene_error = None;
+            let mut mapping_error = None;
+            let mut placements = Vec::new();
+            if let Ok(worlds) = world_entries(library)
+                && let Some(world) = worlds.find_by_map_stem(stem(path)).first()
+            {
+                match geometry::world(&library.source, &world.index.to_string()) {
+                    Ok(world) => {
+                        let url = library.output(&entry.id, "glb");
+                        library.publish(&url, &world.glb)?;
+                        scene = Some(url);
+                        let metadata = import::rgm::export_rgm_metadata_json(&world.rgm, None);
+                        if world
+                            .rgm
+                            .sections
+                            .iter()
+                            .filter(|section| matches!(section, import::rgm::RgmSection::Mps(..)))
+                            .count()
+                            == 1
+                        {
+                            placements = metadata["mps_placements"]
+                                .as_array()
+                                .cloned()
+                                .unwrap_or_default();
+                        } else {
+                            mapping_error = Some(
+                                "Static highlighting requires one MPSO section; exported object names are ambiguous across sections.",
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        scene_error = Some(format!(
+                            "{}: associated world {}: {error:#}",
+                            entry.path, world.index
+                        ))
+                    }
+                }
+            }
+            Content::Spatial {
+                scene,
+                cells,
+                value: json!({"header": {"depth":tree.header.depth,"total_nodes":tree.header.total_nodes,"leaf_nodes":tree.header.leaf_nodes,"mlst_count":tree.header.mlst_polygon_count,"reserved":tree.header.reserved_18,"reserved_2c":tree.header.reserved_2c,"center":[tree.header.center_x,tree.header.center_y,tree.header.center_z],"cell_size":tree.header.cell_size},
+                    "nodes":tree.octr_nodes.iter().map(|n|json!({"id":n.byte_offset,"leaf":n.leaf_ref,"child_mask":n.child_mask,"children":n.child_refs})).collect::<Vec<_>>(),
+                    "leaves":tree.plst_leaves.iter().map(|l|json!({"id":l.byte_offset,"entries":l.entries.iter().map(|e|json!({"count":e.count,"start":e.mlst_start})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                    "visibility_ids":tree.mlst_indices,"static_objects":placements,"scene_error":scene_error,"mapping_error":mapping_error,"secondary_ids":"IDs beyond the static object count require a runtime-created table; no static mapping is inferred."}),
+            }
+        }
+        Some(FileType::Cht) => Content::Data {
+            value: json!(
+                import::cht::parse_cht_file(bytes)?
+                    .entries
+                    .iter()
+                    .map(|e| json!({"index":e.index,"name":e.name,"value":e.value}))
+                    .collect::<Vec<_>>()
+            ),
+        },
+        None if entry.category == crate::Category::Images => match image::load_from_memory(bytes) {
+            Ok(image) => {
+                let image = image.into_rgba8();
+                Content::Images {
+                    frames: vec![Picture {
+                        label: entry.name.clone(),
+                        width: image.width(),
+                        height: image.height(),
+                        rgba: image.into_raw(),
+                        indices: None,
+                        embedded_palette: false,
+                    }],
+                }
+            }
+            Err(error) if entry.format.eq_ignore_ascii_case("BMP") => gxa_images(bytes, preview)
+                .with_context(|| {
+                    format!(
+                        "BMP: decoding failed for both Windows bitmap and GXA encodings: {error}"
+                    )
+                })?,
+            Err(error) => {
+                return Err(error)
+                    .context("Original image is malformed or uses an unsupported encoding");
+            }
+        },
+        None if entry.category == crate::Category::Audio => {
+            let mut reader = hound::WavReader::new(std::io::Cursor::new(bytes))?;
+            let spec = reader.spec();
+            ensure!(
+                spec.sample_format == hound::SampleFormat::Int
+                    && matches!(spec.bits_per_sample, 8 | 16),
+                "unsupported WAV sample encoding"
+            );
+            let pcm = if spec.bits_per_sample == 8 {
+                reader
+                    .samples::<i8>()
+                    .map(|s| s.map(|s| (i16::from(s) + 128) as u8))
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+            } else {
+                reader
+                    .samples::<i16>()
+                    .map(|s| s.map(i16::to_le_bytes))
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .flatten()
+                    .collect()
+            };
+            audio(
+                library,
+                entry,
+                preview,
+                &pcm,
+                spec.sample_rate,
+                spec.channels,
+                spec.bits_per_sample,
+            )?
+        }
+        None if entry.category == crate::Category::Movies => movie(library, entry, preview, bytes)?,
+        None if entry.category == crate::Category::Data => text_data(bytes, &entry.path)?,
+        None => Content::Unavailable {
+            reason: format!(
+                "{} has no preservation decoder. File retained in the catalog.",
+                entry.format
+            ),
+        },
+        Some(kind) => anyhow::bail!("{}: expected an archive source", kind.display_name()),
+    })
 }
 fn stem(path: &str) -> &str {
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
