@@ -270,6 +270,31 @@ impl ScriptWorld {
         Ok(selected)
     }
 
+    /// The selected player's pose for the view queries, when a player entity is present.
+    /// `distance_override` is the cheat's value; without one the world's own switch applies.
+    fn selected_player_query(
+        &self,
+        player_present: bool,
+        distance_override: Option<bool>,
+    ) -> anyhow::Result<Option<super::super::QueryInputs>> {
+        let Some(index) = self.selected_player_index() else {
+            return Ok(None);
+        };
+        if !player_present {
+            return Ok(None);
+        }
+        let pose = self.spatial(self.id(index)?)?.query_pose()?;
+        Ok(Some(super::super::QueryInputs {
+            player: Some(super::super::PlayerQuery {
+                position: pose.position,
+                heading: pose.wrapped_angles()[1],
+            }),
+            distance_override: Some(distance_override.unwrap_or(self.player_distance_override)),
+            fallback_position: None,
+            linked_position: None,
+        }))
+    }
+
     fn update_selected_actors(
         &mut self,
         frame: &OrdinaryFrame<'_>,
@@ -452,57 +477,18 @@ impl ScriptWorld {
         } else {
             None
         };
-        let inputs = ScriptInputs {
-            locomotion_geometry: collision
-                .as_ref()
-                .zip(scene)
-                .map(|(prepared, scene)| -> anyhow::Result<_> {
-                    Ok(super::LocomotionGeometry {
-                        ground: super::ground::OrdinaryGroundQuery {
-                            scene,
-                            animations: data,
-                            prepared,
-                            distance: scene.settings.post_collide_height,
-                            sidedness: false,
-                        },
-                        environment: super::transition::ObstacleEnvironment {
-                            selected_player: self
-                                .selected_player_index()
-                                .map(|index| self.id(index))
-                                .transpose()?,
-                            auto_grab: false,
-                            item_system_ready: inputs
-                                .hud
-                                .map(super::super::ScriptHud::inventory_ready)
-                                .transpose()?
-                                .unwrap_or(false),
-                            shell_execution: inputs.shell_execution.unwrap_or(false),
-                            ticks,
-                        },
-                    })
-                })
-                .transpose()?,
-            player_collision: scene.map(|scene| super::PlayerCollisionSource {
-                scene,
-                animations: data,
-                view,
-                actors: selected,
-            }),
-            ..inputs
-        };
+        let inputs = self.ordinary_script_inputs(frame, selected, collision.as_ref())?;
         let player_query =
             if selected_player && inputs.player.player_controller.is_some() && !on_rope {
                 let scene =
                     scene.ok_or_else(|| anyhow::anyhow!("player collision scene unavailable"))?;
-                Some(super::ground::OrdinaryGroundQuery {
+                Some(super::ground::OrdinaryGroundQuery::post_collide(
                     scene,
-                    animations: data,
-                    prepared: collision.as_ref().ok_or_else(|| {
+                    data,
+                    collision.as_ref().ok_or_else(|| {
                         anyhow::anyhow!("player collision candidates unavailable")
                     })?,
-                    distance: scene.settings.post_collide_height,
-                    sidedness: false,
-                })
+                ))
             } else {
                 None
             };
@@ -603,73 +589,17 @@ impl ScriptWorld {
             || self.actors[id.index].attributes[Attribute::Collide] != 0)
             && !on_rope
         {
-            let scene =
-                anyhow::Context::context(scene, "ordinary late collision scene unavailable")?;
-            // A script that enabled collision this update gets its candidates now.
-            let late_collision;
-            let collision = match collision.as_ref() {
-                Some(collision) => collision,
-                None => {
-                    late_collision =
-                        self.prepare_ordinary_collision_query(id, scene, data, view, selected)?;
-                    &late_collision
-                }
-            };
-            anyhow::Context::context(
-                self.resolve_ordinary_late_collision(
-                    id,
-                    super::ground::OrdinaryGroundQuery {
-                        scene,
-                        animations: data,
-                        prepared: collision,
-                        distance: scene.settings.post_collide_height,
-                        sidedness: false,
-                    },
-                    super::late::OrdinaryLateInputs {
-                        script: inputs,
-                        ticks,
-                        fine_ticks: inputs.clock.fine_ticks,
-                        step_fps: inputs.clock.step_fps,
-                        weapon: inputs
-                            .hud
-                            .zip(inputs.shell_execution)
-                            .zip(self.selected_player_index())
-                            .map(|((hud, shell_execution), index)| {
-                                Ok::<_, anyhow::Error>(super::weapon::WeaponInputs {
-                                    selected_player: self.id(index)?,
-                                    item_system_ready: hud.inventory_ready()?,
-                                    shell_execution,
-                                })
-                            })
-                            .transpose()?,
-                    },
-                    &rollback,
-                    super::recovery::OrdinaryStableRecoveryInputs {
-                        scene,
-                        animations: data,
-                        view,
-                        actors: selected,
-                        random,
-                    },
-                    sounds,
-                ),
-                "ordinary late collision response",
+            self.respond_to_late_collision(
+                id,
+                frame,
+                selected,
+                inputs,
+                collision.as_ref(),
+                &rollback,
+                selected_player,
+                random,
+                sounds,
             )?;
-            if !selected_player {
-                self.avoid_walls_when_armed(
-                    id,
-                    super::ground::OrdinaryGroundQuery {
-                        scene,
-                        animations: data,
-                        prepared: collision,
-                        distance: scene.settings.post_collide_height,
-                        sidedness: false,
-                    },
-                    inputs,
-                    ticks,
-                    scale,
-                )?;
-            }
         }
         super::super::locomotion::finish_step_counters(
             &mut self.actors[id.index]
@@ -699,6 +629,136 @@ impl ScriptWorld {
         self.retain_ordinary_water_position(id)?;
         if selected_player {
             self.finish_player_movement_update(id)?;
+        }
+        Ok(())
+    }
+
+    /// The update's script inputs with this actor's collision candidates and the player collision source.
+    fn ordinary_script_inputs<'a>(
+        &self,
+        frame: &OrdinaryFrame<'a>,
+        selected: &'a [ScriptActorId],
+        collision: Option<&'a super::model::OrdinaryCollisionQuery>,
+    ) -> anyhow::Result<ScriptInputs<'a>> {
+        let OrdinaryFrame {
+            data,
+            view,
+            inputs,
+            scene,
+            ticks,
+            ..
+        } = *frame;
+        Ok(ScriptInputs {
+            locomotion_geometry: collision
+                .as_ref()
+                .zip(scene)
+                .map(|(prepared, scene)| -> anyhow::Result<_> {
+                    Ok(super::LocomotionGeometry {
+                        ground: super::ground::OrdinaryGroundQuery::post_collide(
+                            scene, data, prepared,
+                        ),
+                        environment: super::transition::ObstacleEnvironment {
+                            selected_player: self
+                                .selected_player_index()
+                                .map(|index| self.id(index))
+                                .transpose()?,
+                            auto_grab: false,
+                            item_system_ready: inputs
+                                .hud
+                                .map(super::super::ScriptHud::inventory_ready)
+                                .transpose()?
+                                .unwrap_or(false),
+                            shell_execution: inputs.shell_execution.unwrap_or(false),
+                            ticks,
+                        },
+                    })
+                })
+                .transpose()?,
+            player_collision: scene.map(|scene| super::PlayerCollisionSource {
+                scene,
+                animations: data,
+                view,
+                actors: selected,
+            }),
+            ..inputs
+        })
+    }
+
+    /// The late collision response, then wall avoidance for an armed or combat-stance nonplayer.
+    #[allow(clippy::too_many_arguments)] // One response shares the frame, the candidates, the rollback and the executor services.
+    fn respond_to_late_collision(
+        &mut self,
+        id: ScriptActorId,
+        frame: &OrdinaryFrame<'_>,
+        selected: &[ScriptActorId],
+        inputs: ScriptInputs<'_>,
+        collision: Option<&super::model::OrdinaryCollisionQuery>,
+        rollback: &super::recovery::OrdinaryRollbackSnapshot,
+        selected_player: bool,
+        random: &mut cyrus_game::random::EngineRandom,
+        sounds: &mut dyn FnMut(ScriptActorId, super::super::ScriptSound) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        let OrdinaryFrame {
+            data,
+            view,
+            scene,
+            ticks,
+            scale,
+            ..
+        } = *frame;
+        let scene = anyhow::Context::context(scene, "ordinary late collision scene unavailable")?;
+        // A script that enabled collision this update gets its candidates now.
+        let late_collision;
+        let collision = match collision {
+            Some(collision) => collision,
+            None => {
+                late_collision =
+                    self.prepare_ordinary_collision_query(id, scene, data, view, selected)?;
+                &late_collision
+            }
+        };
+        anyhow::Context::context(
+            self.resolve_ordinary_late_collision(
+                id,
+                super::ground::OrdinaryGroundQuery::post_collide(scene, data, collision),
+                super::late::OrdinaryLateInputs {
+                    script: inputs,
+                    ticks,
+                    fine_ticks: inputs.clock.fine_ticks,
+                    step_fps: inputs.clock.step_fps,
+                    weapon: inputs
+                        .hud
+                        .zip(inputs.shell_execution)
+                        .zip(self.selected_player_index())
+                        .map(|((hud, shell_execution), index)| {
+                            Ok::<_, anyhow::Error>(super::weapon::WeaponInputs {
+                                selected_player: self.id(index)?,
+                                item_system_ready: hud.inventory_ready()?,
+                                shell_execution,
+                            })
+                        })
+                        .transpose()?,
+                },
+                rollback,
+                super::recovery::OrdinaryStableRecoveryInputs {
+                    scene,
+                    animations: data,
+                    view,
+                    actors: selected,
+                    random,
+                },
+                sounds,
+            ),
+            "ordinary late collision response",
+        )?;
+        if !selected_player {
+            self.avoid_walls_when_armed(
+                id,
+                super::ground::OrdinaryGroundQuery::post_collide(scene, data, collision),
+                inputs,
+                ticks,
+                scale,
+            )?;
         }
         Ok(())
     }
@@ -1960,14 +2020,15 @@ pub fn run_ordinary(
             return;
         }
         let preparation = (|| -> anyhow::Result<()> {
+            let player_scene = scene_request
+                .as_ref()
+                .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0)));
             initialize_entry(
                 world,
                 data,
                 timing.nominal_ticks,
                 players.single().ok(),
-                scene_request
-                    .as_ref()
-                    .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0))),
+                player_scene,
                 entry.as_deref().copied(),
                 &mut send_sound,
             )?;
@@ -1987,9 +2048,7 @@ pub fn run_ordinary(
             world.refresh_automatic_models(
                 data,
                 view.position,
-                scene_request
-                    .as_ref()
-                    .and_then(|request| scenes.as_ref().and_then(|scenes| scenes.get(&request.0))),
+                player_scene,
                 ScriptInputs {
                     hud: hud.as_deref(),
                     shell_execution: Some(false),
@@ -2029,29 +2088,12 @@ pub fn run_ordinary(
     if sample.as_ref().is_none_or(|sample| !sample.models_prepared) {
         return;
     }
-    let player_query = (|| -> anyhow::Result<_> {
-        let Some(index) = world.selected_player_index() else {
-            return Ok(None);
-        };
-        if players.single().is_err() {
-            return Ok(None);
-        }
-        let pose = world.spatial(world.id(index)?)?.query_pose()?;
-        Ok(Some(super::super::QueryInputs {
-            player: Some(super::super::PlayerQuery {
-                position: pose.position,
-                heading: pose.wrapped_angles()[1],
-            }),
-            distance_override: Some(
-                cheats
-                    .as_ref()
-                    .and_then(|cheats| cheats.distance_override().ok())
-                    .unwrap_or(world.player_distance_override),
-            ),
-            fallback_position: None,
-            linked_position: None,
-        }))
-    })();
+    let player_query = world.selected_player_query(
+        players.single().is_ok(),
+        cheats
+            .as_ref()
+            .and_then(|cheats| cheats.distance_override().ok()),
+    );
     let player_query = match player_query {
         Ok(query) => query,
         Err(error) => {

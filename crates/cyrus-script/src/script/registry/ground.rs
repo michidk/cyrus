@@ -19,6 +19,23 @@ pub struct OrdinaryGroundQuery<'a> {
     pub sidedness: bool,
 }
 
+impl<'a> OrdinaryGroundQuery<'a> {
+    /// The response-stage query: the scene's post-collide probe distance, without sidedness.
+    pub(super) fn post_collide(
+        scene: &'a crate::player::data::PlayerScene,
+        animations: &'a cyrus_assets::animation::Animations,
+        prepared: &'a super::model::OrdinaryCollisionQuery,
+    ) -> Self {
+        Self {
+            scene,
+            animations,
+            prepared,
+            distance: scene.settings.post_collide_height,
+            sidedness: false,
+        }
+    }
+}
+
 /// One bounds record: the extents, totals and center offset the actor's embedded record holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BoundsRecord {
