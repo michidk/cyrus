@@ -16,7 +16,7 @@ impl ScriptWorld {
         globals: &SaveCameraGlobals,
     ) -> Result<()> {
         let initialized_camera = self
-            .camera
+            .camera.state
             .as_ref()
             .context("original camera service absent")?;
         let mut initialized = Vec::with_capacity(bindings.len());
