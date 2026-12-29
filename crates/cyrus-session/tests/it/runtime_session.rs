@@ -35,7 +35,7 @@ use cyrus_soup::{AnimationGroup, Native};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-fn scripts(operations: Vec<Operation>) -> Scripts {
+pub(super) fn scripts(operations: Vec<Operation>) -> Scripts {
     let actor = |name: &str, operations: Vec<Operation>| Actor {
         header_index: 0,
         pool_offsets: None,

@@ -1,4 +1,99 @@
 use super::*;
+use cyrus_world::sound::{AmbientSoundDriver, AmbientSoundRequest, AmbientSoundUpdate};
+
+#[derive(Debug, Default)]
+struct RetainedPlayback(std::cell::RefCell<Vec<AmbientSoundRequest>>);
+
+impl AmbientSoundDriver for RetainedPlayback {
+    fn update(
+        &self,
+        request: AmbientSoundRequest,
+    ) -> std::result::Result<AmbientSoundUpdate, String> {
+        self.0.borrow_mut().push(request);
+        Ok(AmbientSoundUpdate {
+            channel: request.channel,
+            active: true,
+        })
+    }
+}
+
+#[test]
+fn first_native_update_handles_ambient_continuations_without_wait() -> Result<()> {
+    ambient_continuation_fixture(false)
+}
+
+#[test]
+fn first_native_update_handles_separate_ambient_continuations_without_wait() -> Result<()> {
+    ambient_continuation_fixture(true)
+}
+
+fn ambient_continuation_fixture(separate: bool) -> Result<()> {
+    use cyrus_soup::program::{Call, CallKind, Function, Object, Operation, Value};
+    let ambient = || Operation::Call {
+        call: Call {
+            function_id: 3,
+            kind: CallKind::Multitask,
+            target: Object::Me,
+            function: cyrus_soup::Native::AmbientSound,
+            arguments: [3, 40, 0]
+                .into_iter()
+                .map(|value| Value::Integer { value })
+                .collect(),
+        },
+    };
+    let mut scripts =
+        crate::runtime_session::scripts(vec![ambient(), ambient(), Operation::End { target: 2 }]);
+    scripts.definition.functions.push(Function {
+        name: cyrus_soup::Native::AmbientSound,
+        param_count: 3,
+        kind: CallKind::Multitask,
+    });
+    if separate {
+        for instance in &mut scripts.instances {
+            instance.object_type = cyrus_assets::script::PlacementType::SCRIPT_ONLY;
+            instance.map_position = [600, 20, 600];
+        }
+    }
+    scripts.content_id = scripts.content_identity()?;
+    let mut world = ScriptWorld::prepare(&scripts, 1)?;
+    world.prepare_spatial()?;
+    let playback = RetainedPlayback::default();
+    let inputs = ScriptInputs {
+        services: ScriptServices {
+            ambient_sound: Some(&playback),
+            ..Default::default()
+        },
+        switches: EngineSwitches {
+            sound_reset: Some(false),
+            ..Default::default()
+        },
+        clock: ScriptClock::nominal(0),
+        ..Default::default()
+    };
+    if separate {
+        world.update_separate(
+            [600, 600],
+            inputs,
+            &mut EngineRandom::default(),
+            &mut |_, _| Ok(()),
+            100,
+        )?;
+    } else {
+        world.advance(
+            world.id(0)?,
+            ScriptStage::Body(cyrus_soup::Thread::Main),
+            inputs,
+            None,
+            None,
+            100,
+        )?;
+    }
+    let mut app = App::new();
+    let mut registry = ScriptActors::default();
+    registry.current = Some(world);
+    app.insert_resource(registry);
+    assert_first_native_update(&mut app, &scripts)
+}
 
 fn assert_first_native_update(app: &mut App, scripts: &Scripts) -> Result<()> {
     let world = app
@@ -18,20 +113,42 @@ fn assert_first_native_update(app: &mut App, scripts: &Scripts) -> Result<()> {
             )
         })
         .collect();
-    let waiting = world
-        .actors()
-        .iter()
-        .enumerate()
-        .find_map(|(index, actor)| {
-            let runtime = actor.runtime()?;
-            let vm = runtime.snapshot(&programs).ok()?;
-            let calls = vm.task_calls().ok()?;
-            (calls.len() == 1
-                && calls[0].call.function == cyrus_soup::Native::Wait
-                && runtime.task_slots()[0].4 < u16::MAX)
-                .then_some(index)
-        })
-        .context("saved native Wait absent")?;
+    let mut ambient = Vec::new();
+    let mut waiting = None;
+    for (index, actor) in world.actors().iter().enumerate() {
+        let Some(runtime) = actor.runtime() else {
+            continue;
+        };
+        if runtime.active_tasks() == 0 {
+            continue;
+        }
+        let vm = runtime.snapshot(&programs).with_context(|| {
+            format!("world {} actor {} continuation", world.world, actor.name())
+        })?;
+        let calls = vm.task_calls()?;
+        let slots = runtime.task_slots();
+        if slots.iter().any(|slot| slot.3) {
+            continue;
+        }
+        if calls
+            .iter()
+            .all(|call| call.call.function == cyrus_soup::Native::AmbientSound)
+        {
+            ambient.push(index);
+        } else if calls.len() == 1
+            && calls[0].call.function == cyrus_soup::Native::Wait
+            && slots[0].4 < u16::MAX
+        {
+            waiting = Some(index);
+        }
+    }
+    if !ambient.is_empty() {
+        for index in ambient {
+            assert_ambient_updates(world, index, &programs)?;
+        }
+        return Ok(());
+    }
+    let waiting = waiting.context("saved unpaused ambient or Wait continuation absent")?;
     let cursor = world.actors()[waiting]
         .runtime()
         .unwrap()
@@ -53,6 +170,108 @@ fn assert_first_native_update(app: &mut App, scripts: &Scripts) -> Result<()> {
             .unwrap()
             .program_counter(cyrus_soup::Thread::Main),
         cursor
+    );
+    Ok(())
+}
+
+fn assert_ambient_updates(
+    world: &mut ScriptWorld,
+    index: usize,
+    programs: &BTreeMap<cyrus_soup::CodeOrigin, std::sync::Arc<cyrus_soup::program::Program>>,
+) -> Result<()> {
+    let runtime = world.actors()[index]
+        .runtime()
+        .context("ambient runtime absent")?;
+    let before = runtime.snapshot(programs)?;
+    let identity = |snapshot: &cyrus_soup::persistence::Snapshot| -> Result<Vec<_>> {
+        Ok(snapshot
+            .task_calls()?
+            .iter()
+            .map(|call| (call.token, call.source))
+            .collect())
+    };
+    let tasks = identity(&before)?;
+    let cursor = runtime.program_counter(cyrus_soup::Thread::Main);
+    let mut slots = runtime.task_slots();
+    let playback = RetainedPlayback::default();
+    let separate = world.actors()[index]
+        .placement()
+        .is_some_and(|placement| placement.object_type.has_separate_record());
+    let view = if separate {
+        let pose = world.spatial(world.id(index)?)?.query_pose()?;
+        Some([pose.position[0] >> 8, pose.position[2] >> 8])
+    } else {
+        None
+    };
+    let mut random = EngineRandom::default();
+    for pass in 0..2 {
+        let inputs = ScriptInputs {
+            services: ScriptServices {
+                ambient_sound: Some(&playback),
+                ..Default::default()
+            },
+            switches: EngineSwitches {
+                sound_reset: Some(false),
+                ..Default::default()
+            },
+            clock: ScriptClock::nominal(1),
+            ..Default::default()
+        };
+        let mut sounds = |actor: ScriptActorId, _| {
+            ensure!(
+                actor.index != index,
+                "ambient continuation reissued a sound cue"
+            );
+            Ok(())
+        };
+        if let Some(view) = view {
+            world.update_separate(view, inputs, &mut random, &mut sounds, 100)?;
+        } else {
+            world.advance(
+                world.id(index)?,
+                ScriptStage::Tasks,
+                inputs,
+                Some(&mut sounds),
+                None,
+                100,
+            )?;
+        }
+        ensure!(
+            world.actors()[index].failure().is_none(),
+            "world {} actor {} ambient continuation: {}",
+            world.world,
+            world.actors()[index].name(),
+            world.actors()[index].failure().unwrap_or_default()
+        );
+        for slot in &mut slots {
+            slot.4 = slot.4.wrapping_add(1);
+        }
+        let runtime = world.actors()[index]
+            .runtime()
+            .context("ambient runtime lost")?;
+        assert_eq!(runtime.program_counter(cyrus_soup::Thread::Main), cursor);
+        assert_eq!(runtime.task_slots(), slots);
+        assert_eq!(identity(&runtime.snapshot(programs)?)?, tasks);
+        let requests = playback
+            .0
+            .borrow()
+            .iter()
+            .copied()
+            .filter(|request| request.actor_index == index)
+            .collect::<Vec<_>>();
+        assert_eq!(requests.len(), tasks.len() * (pass + 1));
+        assert!(requests.iter().all(
+            |request| request.actor_index == index && request.generation == world.generation()
+        ));
+        if pass == 1 {
+            assert_eq!(requests[..tasks.len()], requests[tasks.len()..]);
+        }
+    }
+    eprintln!(
+        "world {} actor {} retained {} ambient tasks through two continuation updates",
+        world.world,
+        world.actors()[index].name(),
+        tasks.len()
     );
     Ok(())
 }
