@@ -32,6 +32,10 @@ Within one original-import request, immutable base source fingerprints are share
 between effect-bearing and pool-free views. The already prepared HUD is retained
 through resource staging instead of exported and decoded a second time. Neither
 optimization reuses an earlier request's source validation.
+Native session loads without active sample playback do not reread and hash the
+exported effect and dialogue audio just to build an empty playback-source map.
+Fresh installed export validation and required dialogue preparation still run;
+loads with active samples retain byte-identity matching and missing-source errors.
 From the startup menu or a different world, the host first prepares the saved
 world's presentation and pauses it in the Load book. Capture waits for CD track
 preparation to settle while the book keeps gameplay paused. Same-world loads use

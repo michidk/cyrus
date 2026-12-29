@@ -973,7 +973,25 @@ fn prepare_assets(
         .sources()
         .map(|source| source.source_identity.to_owned())
         .collect::<std::collections::BTreeSet<_>>();
+    let samples = resolve_sample_sources(cache, audio_paths, &wanted)?;
+    Ok(PreparedLoad {
+        original: None,
+        snapshot,
+        worlds,
+        hud,
+        samples,
+    })
+}
+
+fn resolve_sample_sources(
+    cache: &Path,
+    audio_paths: Vec<String>,
+    wanted: &std::collections::BTreeSet<String>,
+) -> Result<BTreeMap<String, String>> {
     let mut samples = BTreeMap::new();
+    if wanted.is_empty() {
+        return Ok(samples);
+    }
     for path in audio_paths {
         let bytes =
             std::fs::read(cache.join(&path)).with_context(|| format!("session audio {path}"))?;
@@ -986,13 +1004,7 @@ fn prepare_assets(
         samples.len() == wanted.len(),
         "session sample source not found in prepared installed effects/dialogue"
     );
-    Ok(PreparedLoad {
-        original: None,
-        snapshot,
-        worlds,
-        hud,
-        samples,
-    })
+    Ok(samples)
 }
 
 fn submit(prepared: PreparedLoad, world: &mut World, saved_game: bool) -> Result<()> {

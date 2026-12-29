@@ -4,6 +4,54 @@ use bevy::prelude::Name;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
+fn sample_resolution_without_playback_does_not_read_audio_files() -> Result<()> {
+    let cache = tempfile::tempdir()?;
+    assert!(
+        resolve_sample_sources(
+            cache.path(),
+            vec!["sounds/not-requested.wav".into()],
+            &Default::default(),
+        )?
+        .is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn sample_resolution_matches_bytes_and_preserves_duplicate_path_order() -> Result<()> {
+    let cache = tempfile::tempdir()?;
+    std::fs::write(cache.path().join("first.wav"), b"same sample")?;
+    std::fs::write(cache.path().join("second.wav"), b"same sample")?;
+    std::fs::write(cache.path().join("other.wav"), b"another sample")?;
+    let identity = blake3::hash(b"same sample").to_hex().to_string();
+    assert_eq!(
+        resolve_sample_sources(
+            cache.path(),
+            vec!["first.wav".into(), "other.wav".into(), "second.wav".into()],
+            &std::collections::BTreeSet::from([identity.clone()]),
+        )?,
+        BTreeMap::from([(identity, "second.wav".into())])
+    );
+    Ok(())
+}
+
+#[test]
+fn sample_resolution_rejects_missing_sources_and_reports_read_paths() -> Result<()> {
+    let cache = tempfile::tempdir()?;
+    let wanted = std::collections::BTreeSet::from(["absent source".into()]);
+    let error = resolve_sample_sources(cache.path(), Vec::new(), &wanted).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("session sample source not found")
+    );
+    let error =
+        resolve_sample_sources(cache.path(), vec!["missing.wav".into()], &wanted).unwrap_err();
+    assert!(error.to_string().contains("session audio missing.wav"));
+    Ok(())
+}
+
+#[test]
 fn prepared_world_names_keep_current_alias_and_complete_world_census() {
     assert_eq!(
         session_world_names(8, "drint", [27, 8, 1].into_iter()),
