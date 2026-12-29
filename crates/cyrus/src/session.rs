@@ -785,6 +785,8 @@ pub(crate) fn poll(world: &mut World) {
             }
         }
     }
+    let restored_original_world =
+        state.result.as_ref().is_some_and(Result::is_ok) && state.rollback_error.is_some();
     if state.result.is_some() && state.rollback_error.is_some() {
         let original = state.rollback_error.take().expect("pending rollback error");
         state.result = Some(match state.result.take().expect("rollback completion") {
@@ -812,6 +814,21 @@ pub(crate) fn poll(world: &mut World) {
                 .finish(completion);
             state.last_game = false;
         } else if state.slot_load {
+            if restored_original_world && state.book && result.is_err() {
+                if world
+                    .get_resource::<bevy::prelude::State<cyrus_game::AppState>>()
+                    .is_some_and(|current| *current.get() == cyrus_game::AppState::Menu)
+                {
+                    world
+                        .resource_mut::<bevy::prelude::NextState<cyrus_game::AppState>>()
+                        .reset();
+                } else {
+                    world.insert_resource(cyrus_game::PauseBookEntry { page: 2 });
+                    world
+                        .resource_mut::<bevy::prelude::NextState<cyrus_game::AppState>>()
+                        .set(cyrus_game::AppState::Menu);
+                }
+            }
             state.slot_result = Some(result.map(|()| json!({"committed":true})));
             state.original_notice = false;
             state.original = None;
@@ -845,6 +862,9 @@ pub(crate) fn poll(world: &mut World) {
     if state.book
         && let Some(result) = state.slot_result.take()
     {
+        if let Err(error) = &result {
+            bevy::log::warn!("Save/Load book: {error:#}");
+        }
         world
             .resource_mut::<cyrus_startup::SaveLoadHost>()
             .finish(result.map_err(|error| format!("{error:#}")));

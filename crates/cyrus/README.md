@@ -40,6 +40,8 @@ every saved logical owner is replaced. Before preliminary entry, the host
 checkpoints the previous session or startup owners.
 Rejection cancels pending preparation and restores the checkpoint, with slot/world
 context retained in the error.
+An original import rejected after restoring the prior world reopens the Load
+book and displays that error instead of silently resuming gameplay.
 Original entries cannot overwrite or delete an installed save. Install-backed listing tests
 use `REDGUARD_ORIGINAL_SAVE_INSTALL=/path/to/Redguard` and report a skip when absent.
 

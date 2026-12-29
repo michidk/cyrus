@@ -42,6 +42,84 @@ fn original_menu_request_without_install_keeps_live_state() {
     assert!(!world.resource::<NativeSessionLoad>().busy());
 }
 
+#[test]
+fn rejected_original_book_load_reopens_load_page_after_rollback() {
+    use bevy::prelude::{NextState, State};
+    use cyrus_game::AppState;
+    for current in [AppState::InGame, AppState::Menu] {
+        let mut world = World::new();
+        world.insert_resource(NativeSessionLoad {
+            original_notice: true,
+            slot_load: true,
+            book: true,
+            path: "original slot 0 world 30".into(),
+            rollback_error: Some(anyhow::anyhow!("unsupported saved owner")),
+            result: Some(Ok(())),
+            ..Default::default()
+        });
+        world.init_resource::<SessionBoundary>();
+        world.init_resource::<cyrus_startup::SaveLoadHost>();
+        world.insert_resource(State::new(current));
+        world.insert_resource(NextState::Pending(AppState::InGame));
+        poll(&mut world);
+        if current == AppState::Menu {
+            assert!(matches!(
+                world.resource::<NextState<AppState>>(),
+                NextState::Unchanged
+            ));
+            assert!(!world.contains_resource::<cyrus_game::PauseBookEntry>());
+        } else {
+            assert!(matches!(
+                world.resource::<NextState<AppState>>(),
+                NextState::Pending(AppState::Menu)
+            ));
+            assert_eq!(world.resource::<cyrus_game::PauseBookEntry>().page, 2);
+        }
+        let error = world
+            .resource_mut::<cyrus_startup::SaveLoadHost>()
+            .take_result()
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("original slot 0 world 30"));
+        assert!(error.contains("unsupported saved owner"));
+    }
+}
+
+#[test]
+fn original_book_rejection_without_restored_world_preserves_startup_transition() {
+    use bevy::prelude::{NextState, State};
+    use cyrus_game::AppState;
+    let mut world = World::new();
+    world.insert_resource(NativeSessionLoad {
+        original_notice: true,
+        slot_load: true,
+        book: true,
+        rollback_menu: true,
+        path: "original slot 0 world 30".into(),
+        result: Some(Err(anyhow::anyhow!("unsupported saved owner"))),
+        ..Default::default()
+    });
+    world.init_resource::<SessionBoundary>();
+    world.init_resource::<cyrus_startup::SaveLoadHost>();
+    world.insert_resource(State::new(AppState::Menu));
+    world.insert_resource(NextState::Pending(AppState::Loading));
+    poll(&mut world);
+    assert!(matches!(
+        world.resource::<NextState<AppState>>(),
+        NextState::Pending(AppState::Loading)
+    ));
+    assert!(!world.contains_resource::<cyrus_game::PauseBookEntry>());
+    assert!(world.resource::<NativeSessionLoad>().rollback_menu);
+    assert!(
+        world
+            .resource_mut::<cyrus_startup::SaveLoadHost>()
+            .take_result()
+            .unwrap()
+            .unwrap_err()
+            .contains("unsupported saved owner")
+    );
+}
+
 fn synthetic_original_entry(world_id: u32) -> rgpre::import::savegame::SaveSlot {
     use rgpre::import::savegame::{SaveGame, SaveMetadata};
     rgpre::import::savegame::SaveSlot {

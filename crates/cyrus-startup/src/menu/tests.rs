@@ -434,7 +434,12 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
     let book: MenuAsset =
         serde_json::from_slice(&std::fs::read(cache.path().join("menu/book.menu")).unwrap())
             .unwrap();
-    for completed_before_entry in [true, false] {
+    for (completed_before_entry, load_error) in [
+        (true, None),
+        (false, None),
+        (true, Some("Original import rejected: unsupported owner")),
+        (false, Some("Original import rejected: unsupported owner")),
+    ] {
         let mut app = App::new();
         app.add_plugins((
             MinimalPlugins,
@@ -474,14 +479,20 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
             .unwrap();
             assert!(host.take_request().is_some());
             if completed_before_entry {
-                host.finish(Ok(serde_json::json!({"committed": true})));
+                host.finish(load_error.map_or_else(
+                    || Ok(serde_json::json!({"committed": true})),
+                    |error| Err(error.into()),
+                ));
             }
         }
         app.update();
         if !completed_before_entry {
             app.world_mut()
                 .resource_mut::<crate::SaveLoadHost>()
-                .finish(Ok(serde_json::json!({"committed": true})));
+                .finish(load_error.map_or_else(
+                    || Ok(serde_json::json!({"committed": true})),
+                    |error| Err(error.into()),
+                ));
             app.update();
         }
         assert!(matches!(
@@ -499,7 +510,12 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
         app.update();
         let menu = app.world().resource::<MenuState>();
         assert_eq!(menu.slots.len(), 1);
-        assert_eq!(menu.unavailable, menu.persistence_error);
+        assert_eq!(
+            menu.unavailable,
+            load_error
+                .map(str::to_owned)
+                .or_else(|| menu.persistence_error.clone())
+        );
     }
 }
 

@@ -665,7 +665,11 @@ pub(super) fn drive(
                 match serde_json::from_value::<Vec<super::SaveSlot>>(value["slots"].clone()) {
                     Ok(slots) => {
                         menu.slots = slots;
-                        menu.unavailable = menu.persistence_error.clone();
+                        menu.unavailable = menu
+                            .unavailable
+                            .take()
+                            .filter(|message| message != super::ORIGINAL_IMPORT_LIMITATION)
+                            .or_else(|| menu.persistence_error.clone());
                         if menu.page.is_slot_list() {
                             menu.fill_load_rows();
                         }

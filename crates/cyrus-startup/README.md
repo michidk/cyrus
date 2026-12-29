@@ -32,6 +32,8 @@ the rules it implements belong to redguard-preservation.
 Reopening a Save/Load shortcut consumes any prior host completion before refreshing
 the slot list. A refresh waits for an in-flight operation rather than leaving the
 new page empty when restoration completes across the menu boundary.
+A successful slot-list refresh does not dismiss a preceding load rejection;
+the failure remains visible until the player changes the selection or page.
 
 ```rust
 app.add_plugins(cyrus_startup::StartupPlugin);
