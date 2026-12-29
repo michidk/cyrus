@@ -68,6 +68,9 @@ on a later frame; in the browser with `?capture`, write a request to
 - Commit reruns its preflight (actor generations, entity ownership, scene
   readiness, source content) before retiring anything. A rejected candidate
   leaves the live session untouched.
+- Capture and planning reuse source fingerprints only while handles and asset-resource
+  change ticks match. Same-handle edits invalidate them; changes in the current tick
+  stay uncached until that tick ends. Publication always recomputes live fingerprints.
 - Live boundary capture waits for pending presentation and dialogue exports without
   consuming their tasks; permanent export errors retain their normal snapshot state.
 - Capture rejects anything it cannot continue exactly (pending sources, in-flight

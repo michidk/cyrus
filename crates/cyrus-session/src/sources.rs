@@ -3,7 +3,8 @@ use crate::RuntimeSessionSnapshot;
 use anyhow::{Context, Result, ensure};
 use bevy::{
     asset::LoadState,
-    prelude::{AssetServer, Assets, Handle, Resource, World},
+    ecs::change_detection::Tick,
+    prelude::{AssetServer, Assets, DetectChanges, Handle, Resource, World},
 };
 use cyrus_assets::{animation::Animations, environment::Environment, script::Scripts};
 use cyrus_script::{player::data::PlayerScene, script::WorldSnapshotSources};
@@ -13,17 +14,28 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-type SourceKey = (
-    bevy::asset::AssetId<Scripts>,
-    bevy::asset::AssetId<Animations>,
-    bevy::asset::AssetId<PlayerScene>,
-    Option<bevy::asset::AssetId<Environment>>,
-);
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SourceKey {
+    scripts: (bevy::asset::AssetId<Scripts>, Tick),
+    animations: (bevy::asset::AssetId<Animations>, Tick),
+    player: (bevy::asset::AssetId<PlayerScene>, Tick),
+    environment: Option<(bevy::asset::AssetId<Environment>, Tick)>,
+}
 
-/// Source identities by world for capture and planning, valid while the same asset ids stay
-/// loaded. Hashing a world's decoded sources costs about a second, so captures reuse it.
-/// Assets can be edited in place (console environment edits), so publication never uses it:
-/// `live_sources` recomputes to detect changes since validation.
+impl SourceKey {
+    /// A current-tick mutation can recur without advancing its resource change tick.
+    /// Memoize only after that tick has finished, while all source owners are shared.
+    fn settled(&self, current: Tick) -> bool {
+        [self.scripts.1, self.animations.1, self.player.1]
+            .into_iter()
+            .chain(self.environment.map(|(_, tick)| tick))
+            .all(|tick| tick != current)
+    }
+}
+
+/// Source identities for capture and planning, keyed by handles and asset-resource changes.
+/// Current-tick changes are never memoized; settled unchanged sources can reuse their hash.
+/// Publication still uses `live_sources` to detect all changes since validation.
 #[derive(Clone, Default)]
 struct IdentityMemo(Arc<Mutex<BTreeMap<u32, (SourceKey, String)>>>);
 
@@ -324,15 +336,24 @@ impl SessionWorldAssets {
             .get_resource::<AssetServer>()
             .context("session source asset server absent")?;
         let scripts = world
-            .get_resource::<Assets<Scripts>>()
+            .get_resource_ref::<Assets<Scripts>>()
             .context("session script assets absent")?;
+        let scripts_revision = scripts.last_changed();
+        let scripts = scripts.into_inner();
         let animations = world
-            .get_resource::<Assets<Animations>>()
+            .get_resource_ref::<Assets<Animations>>()
             .context("session animation assets absent")?;
+        let animations_revision = animations.last_changed();
+        let animations = animations.into_inner();
         let players = world
-            .get_resource::<Assets<PlayerScene>>()
+            .get_resource_ref::<Assets<PlayerScene>>()
             .context("session player assets absent")?;
-        let environments = world.get_resource::<Assets<Environment>>();
+        let players_revision = players.last_changed();
+        let players = players.into_inner();
+        let environments = world.get_resource_ref::<Assets<Environment>>();
+        let environments_revision = environments.as_ref().map(DetectChanges::last_changed);
+        let environments = environments.map(|assets| assets.into_inner());
+        let current_tick = world.read_change_tick();
         let mut result = BTreeMap::new();
         let mut pending = false;
         let mut keys = BTreeMap::new();
@@ -371,13 +392,17 @@ impl SessionWorldAssets {
                 scripts.world == id && animations.world == id && player.world == id,
                 "session source world {id}: decoded owner identity differs"
             );
-            let key: SourceKey = (
-                prepared.scripts.id(),
-                prepared.animations.id(),
-                player_id,
-                self.environments.get(&id).map(Handle::id),
-            );
-            let identity_memo = memoized
+            let key = SourceKey {
+                scripts: (prepared.scripts.id(), scripts_revision),
+                animations: (prepared.animations.id(), animations_revision),
+                player: (player_id, players_revision),
+                environment: self
+                    .environments
+                    .get(&id)
+                    .zip(environments_revision)
+                    .map(|(handle, revision)| (handle.id(), revision)),
+            };
+            let identity_memo = (memoized && key.settled(current_tick))
                 .then(|| self.identities.0.lock().ok())
                 .flatten()
                 .and_then(|memo| memo.get(&id).filter(|(known, _)| *known == key).cloned())
@@ -402,9 +427,13 @@ impl SessionWorldAssets {
         // snapshot or plan checks, which report it with their own context.
         for (id, source) in result.iter_mut().filter(|_| memoized) {
             if source.identity_memo.is_none()
-                && let (Ok(identity), Ok(mut memo)) = (source.identity(), self.identities.0.lock())
+                && let Ok(identity) = source.identity()
             {
-                memo.insert(*id, (keys[id], identity.clone()));
+                if keys[id].settled(current_tick)
+                    && let Ok(mut memo) = self.identities.0.lock()
+                {
+                    memo.insert(*id, (keys[id], identity.clone()));
+                }
                 source.identity_memo = Some(identity);
             }
         }

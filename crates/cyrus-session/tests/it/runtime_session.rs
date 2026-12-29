@@ -727,6 +727,118 @@ fn exercise_runtime_session(
         assert!(loaded.resolve_world_ids(app.world())?);
         assert_eq!(loaded.current().0.world, Some(17));
         assert!(loaded.sources(app.world())?.unwrap()[&17].effects.is_some());
+        let identity = loaded.sources(app.world())?.unwrap()[&17].identity()?;
+        app.world_mut().increment_change_tick();
+        app.world_mut()
+            .resource_mut::<Assets<Animations>>()
+            .get_mut(&animation_handle)
+            .unwrap()
+            .models
+            .get_mut("TEST")
+            .unwrap()
+            .positions[1][0][0] += 1.0;
+        let edited = loaded.sources(app.world())?.unwrap()[&17].identity()?;
+        assert_ne!(
+            edited, identity,
+            "same-handle animation edits must invalidate the source memo"
+        );
+        app.world_mut()
+            .resource_mut::<Assets<Animations>>()
+            .get_mut(&animation_handle)
+            .unwrap()
+            .models
+            .get_mut("TEST")
+            .unwrap()
+            .positions[1][0][0] += 1.0;
+        assert_ne!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            edited,
+            "multiple edits within one change tick must not reuse a memo"
+        );
+        app.world_mut()
+            .resource_mut::<Assets<Animations>>()
+            .get_mut(&animation_handle)
+            .unwrap()
+            .models
+            .get_mut("TEST")
+            .unwrap()
+            .positions[1][0][0] -= 2.0;
+        app.world_mut().increment_change_tick();
+        assert_eq!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
+        assert!(
+            loaded.sources(app.world())?.unwrap()[&17]
+                .identity_memo
+                .is_some()
+        );
+        app.world_mut().increment_change_tick();
+        app.world_mut()
+            .resource_mut::<Assets<Scripts>>()
+            .get_mut(&script_handle)
+            .unwrap()
+            .version = 0;
+        assert!(
+            loaded.sources(app.world())?.unwrap()[&17]
+                .identity()
+                .is_err()
+        );
+        app.world_mut()
+            .resource_mut::<Assets<Scripts>>()
+            .get_mut(&script_handle)
+            .unwrap()
+            .version = scripts.version;
+        app.world_mut().increment_change_tick();
+        assert_eq!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
+        let player_identity = scene.source_identity.clone();
+        app.world_mut()
+            .resource_mut::<Assets<PlayerScene>>()
+            .get_mut(&scene_handle)
+            .unwrap()
+            .source_identity = Some("edited player source".into());
+        assert_ne!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
+        app.world_mut()
+            .resource_mut::<Assets<PlayerScene>>()
+            .get_mut(&scene_handle)
+            .unwrap()
+            .source_identity = player_identity;
+        app.world_mut().increment_change_tick();
+        assert_eq!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
+        let environment = &environment_handles[&17];
+        app.world_mut()
+            .resource_mut::<Assets<cyrus_assets::environment::Environment>>()
+            .get_mut(environment)
+            .unwrap()
+            .effects
+            .as_mut()
+            .unwrap()
+            .capacity += 1;
+        assert_ne!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
+        app.world_mut()
+            .resource_mut::<Assets<cyrus_assets::environment::Environment>>()
+            .get_mut(environment)
+            .unwrap()
+            .effects
+            .as_mut()
+            .unwrap()
+            .capacity -= 1;
+        assert_eq!(
+            loaded.sources(app.world())?.unwrap()[&17].identity()?,
+            identity
+        );
     }
     let shared_sources = BTreeMap::from([(
         17,
