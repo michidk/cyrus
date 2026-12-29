@@ -424,6 +424,87 @@ fn assert_original_keyboard_request(app: &mut App, row: usize) {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
+fn reopened_slot_page_refreshes_after_previous_load_completion() {
+    let Ok(install) = cyrus_assets::install::GameInstall::locate(None) else {
+        eprintln!("skipped: no install (reopened save/load book)");
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    cyrus_assets::startup::export_menu(&install, cache.path()).unwrap();
+    let book: MenuAsset =
+        serde_json::from_slice(&std::fs::read(cache.path().join("menu/book.menu")).unwrap())
+            .unwrap();
+    for completed_before_entry in [true, false] {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::state::app::StatesPlugin,
+        ))
+        .init_state::<AppState>()
+        .init_asset::<MenuAsset>()
+        .init_asset::<Image>()
+        .init_asset::<Font>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<cyrus_game::preferences::Preferences>()
+        .init_resource::<cyrus_script::player::input::PlayerBindings>()
+        .add_message::<AppExit>()
+        .add_message::<SoundCue>()
+        .init_resource::<crate::SaveLoadHost>()
+        .init_resource::<LaunchRequest>()
+        .init_resource::<cyrus_game::random::EngineRandom>()
+        .insert_resource(SimulationClock::new(book.clock).unwrap())
+        .add_systems(Update, drive);
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<MenuAsset>>()
+            .add(serde_json::from_slice::<MenuAsset>(&serde_json::to_vec(&book).unwrap()).unwrap());
+        app.insert_resource(MenuState {
+            asset: handle,
+            context: MenuContext::InGame,
+            entry_page: MenuPageId::Load,
+            ..default()
+        });
+        {
+            let mut host = app.world_mut().resource_mut::<crate::SaveLoadHost>();
+            host.start(crate::SaveLoadRequest::ImportOriginal {
+                slot: 4,
+                world_id: 8,
+            })
+            .unwrap();
+            assert!(host.take_request().is_some());
+            if completed_before_entry {
+                host.finish(Ok(serde_json::json!({"committed": true})));
+            }
+        }
+        app.update();
+        if !completed_before_entry {
+            app.world_mut()
+                .resource_mut::<crate::SaveLoadHost>()
+                .finish(Ok(serde_json::json!({"committed": true})));
+            app.update();
+        }
+        assert!(matches!(
+            app.world_mut()
+                .resource_mut::<crate::SaveLoadHost>()
+                .take_request(),
+            Some(crate::SaveLoadRequest::List)
+        ));
+        app.world_mut()
+            .resource_mut::<crate::SaveLoadHost>()
+            .finish(Ok(serde_json::json!({"slots": [{
+                "source": {"type": "original", "world_id": 8},
+                "slot": 4, "description": "Restored save", "revision": ""
+            }]})));
+        app.update();
+        let menu = app.world().resource::<MenuState>();
+        assert_eq!(menu.slots.len(), 1);
+        assert_eq!(menu.unavailable, menu.persistence_error);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
 fn installed_death_book_restricts_resume_and_never_loads_a_fresh_world() {
     use cyrus_assets::install::GameInstall;
     let root = std::env::var_os("REDGUARD_DIR")

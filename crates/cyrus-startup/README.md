@@ -29,6 +29,10 @@ the rules it implements belong to redguard-preservation.
 
 ## Usage
 
+Reopening a Save/Load shortcut consumes any prior host completion before refreshing
+the slot list. A refresh waits for an in-flight operation rather than leaving the
+new page empty when restoration completes across the menu boundary.
+
 ```rust
 app.add_plugins(cyrus_startup::StartupPlugin);
 // Skip the splash but keep required preparation:

@@ -169,6 +169,8 @@ pub struct MenuState {
     pub selected: Option<usize>,
     pub slots: Vec<super::SaveSlot>,
     #[serde(skip)]
+    refresh_slots: bool,
+    #[serde(skip)]
     pub(super) list_page: usize,
     #[serde(skip)]
     pub(super) slot_rows: BTreeMap<usize, usize>,
@@ -651,11 +653,7 @@ pub(super) fn drive(
         if menu.entry_page != MenuPageId::Main {
             let entry_page = menu.entry_page;
             menu.open(book, entry_page);
-            if entry_page.is_slot_list()
-                && let Err(error) = save_load.start(super::SaveLoadRequest::List)
-            {
-                menu.unavailable = Some(error);
-            }
+            menu.refresh_slots = entry_page.is_slot_list();
         }
         menu.blink_on = true;
         apply_bindings(&menu, &mut bindings);
@@ -676,9 +674,7 @@ pub(super) fn drive(
                 }
             }
             Ok(value) if value.get("deleted").is_some() || value.get("slot").is_some() => {
-                if let Err(error) = save_load.start(super::SaveLoadRequest::List) {
-                    menu.unavailable = Some(error);
-                }
+                menu.refresh_slots = true;
             }
             Ok(_) => {}
             Err(error) => {
@@ -687,6 +683,12 @@ pub(super) fn drive(
             }
         }
         menu.dirty = true;
+    }
+    if menu.refresh_slots && !save_load.busy() {
+        menu.refresh_slots = false;
+        if let Err(error) = save_load.start(super::SaveLoadRequest::List) {
+            menu.unavailable = Some(error);
+        }
     }
     if menu.resume_game {
         menu.resume_game = false;
