@@ -21,12 +21,14 @@ class ArtifactTest(unittest.TestCase):
         scripts = self.root / "dev/scripts"
         scripts.mkdir(parents=True)
         source = Path(__file__).parent.parent
-        for name in ("build-artifacts.sh", "cargo.sh"):
+        for name in ("build-artifacts.sh", "cargo.sh", "package-identity.py"):
             shutil.copy2(source / name, scripts / name)
         for app in ("cyrus", "cyrus-web", "cyrus-viewer", "cyrus-launcher"):
             crate = self.root / "crates" / app
             crate.mkdir(parents=True)
             (crate / "README.md").write_text(app)
+        shutil.copytree(source.parent / "resources", self.root / "dev/resources")
+        (self.root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n')
         (self.root / "crates/cyrus-launcher/Cargo.toml").touch()
         bindir = self.root / "bin"
         bindir.mkdir()
@@ -216,6 +218,11 @@ done
                         "mods/shader/mod.toml", "mods/shader/effect.wesl",
                         "mods/manifest-only/mod.toml",
                         "mods/manifest-only/files/maps/custom.txt"}
+            if "linux" in platform:
+                expected.update({"share/icons/hicolor/scalable/apps/cyrus.svg"})
+                for name in ("cyrus", "cyrus-launcher"):
+                    expected.update({f"share/applications/io.github.michidk.{name}.desktop",
+                                     f"share/metainfo/io.github.michidk.{name}.metainfo.xml"})
             self.assertEqual(set(files), expected)
             self.assertEqual(files["mods/guest/mod.wasm"], b"wasm\n")
             self.assertFalse((self.root / f"target/artifacts/cyrus-{platform}{'.zip' if suffix else '.tar.gz'}").exists())

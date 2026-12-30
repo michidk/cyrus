@@ -61,6 +61,7 @@ PYZIP
         mkdir -p "$bundle/mods"
         cp "$build_root/$platform/release/cyrus$suffix" "$bundle/"
         cp "$build_root/$platform/release/cyrus-launcher$suffix" "$bundle/"
+        python3 dev/scripts/package-identity.py "$bundle" "$platform"
         count=0
         for manifest in mods/*/mod.toml; do
             [[ -f "$manifest" ]] || continue
@@ -98,6 +99,11 @@ launcher, where you choose game options and mods; Play starts the game.
 
 You can also start cyrus directly. Options such as --fullscreen are listed by
 cyrus --help.
+
+On macOS, the Cyrus Launcher.app and Cyrus.app Finder entry points use the adjacent
+executables and mods; keep them together. Linux desktop entries and application
+metadata are in share/: copy these into your desktop's matching data directories
+and put the programs on PATH to register the applications.
 
 The mods folder beside the programs holds the bundled mods; put your own mods
 there too, one folder each. Settings are stored per user, in your system's usual place; CYRUS_CONFIG_DIR overrides

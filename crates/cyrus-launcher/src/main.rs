@@ -921,6 +921,12 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(concat!("Cyrus Launcher v", env!("CARGO_PKG_VERSION")))
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../../../dev/resources/cyrus.png"
+                ))
+                .expect("the bundled launcher icon is a valid PNG"),
+            )
             .with_inner_size([WIDTH, HEIGHT])
             .with_resizable(false)
             .with_maximize_button(false),

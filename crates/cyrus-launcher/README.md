@@ -10,6 +10,12 @@ movie switches, the faithful or modern choice per presentation area and the chea
 and uses eframe with the glow backend, so wgpu stays out of the binary. Release
 bundles ship it beside `cyrus` (see [setup](../../docs/SETUP.md#releases)).
 
+The launcher has its own burgundy-and-gold C icon. Windows game and launcher
+executables carry version, description, product and contributor metadata; only
+the launcher carries a custom icon. Native bundles also include macOS Finder
+entry points and Linux desktop/application metadata. Versions come from the
+workspace version, so a release bump updates every platform together.
+
 ## Modules
 
 | Module | Responsibility |

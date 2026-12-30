@@ -3,6 +3,7 @@ name = "cyrus-launcher"
 description = "The window that starts cyrus: game files, mods and the faithful or modern presentation, without linking the game."
 version.workspace = true
 edition.workspace = true
+build = "../../dev/resources/windows.rs"
 
 [[bin]]
 name = "cyrus-launcher"
@@ -27,3 +28,6 @@ rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] 
 # to the game's list.
 cyrus-game.workspace = true
 cyrus-assets = { workspace = true, features = ["native"] }
+
+[build-dependencies]
+winresource = { version = "=0.1.34", default-features = false }
