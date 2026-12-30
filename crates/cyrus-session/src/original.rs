@@ -42,13 +42,18 @@ impl RuntimeSessionSnapshot {
         // The original import replaces the logical camera; the host checkpoint's
         // publication and collision history belong to the superseded continuation.
         self.camera_frame = None;
+        let mut saved_actors = BTreeMap::new();
+        for (prior, saved) in prior_to_saved {
+            saved_actors
+                .entry((prior.generation, prior.index))
+                .or_insert(saved);
+        }
         let aliases = old_to_prior
             .into_iter()
             .filter_map(|(old, prior)| {
-                prior_to_saved
-                    .iter()
-                    .find(|(id, _)| *id == prior)
-                    .map(|(_, saved)| (old, *saved))
+                saved_actors
+                    .get(&(prior.generation, prior.index))
+                    .map(|saved| (old, *saved))
             })
             .collect::<Vec<_>>();
         let current = logical
@@ -86,11 +91,17 @@ impl RuntimeSessionSnapshot {
     ) -> Result<OriginalRenderRecipes> {
         let mut recipes = OriginalRenderRecipes::default();
         let mut represented = std::collections::BTreeSet::new();
+        let mut replacements = BTreeMap::new();
+        for &(old, new) in aliases {
+            replacements
+                .entry((old.generation, old.index))
+                .or_insert(new);
+        }
         for binding in &mut self.entity_bindings {
-            let actor = aliases
-                .iter()
-                .find(|(old, _)| *old == binding.actor())
-                .map(|(_, new)| *new)
+            let old = binding.actor();
+            let actor = replacements
+                .get(&(old.generation, old.index))
+                .copied()
                 .context("original runtime external actor owner absent")?;
             ensure!(
                 actor.generation == current.generation(),
