@@ -257,6 +257,54 @@ fn original_globals_reject_same_index_from_another_generation_atomically() -> an
 }
 
 #[test]
+fn original_load_does_not_read_retained_source_locals_from_replacement_pool() -> anyhow::Result<()>
+{
+    let (_, mut initialized, _, _) = player_walking_fixture();
+    let mut scripts = cache();
+    scripts.actors.get_mut("LOGIC").unwrap().pool_offsets =
+        Some(cyrus_assets::script::ScriptPoolOffsets {
+            locals: Some(2588),
+            strings: None,
+        });
+    for instance in &mut scripts.instances {
+        instance.object_type = PlacementType::SCRIPT_ONLY;
+        instance.map_position = [600, 20, 600];
+    }
+    scripts.content_id = scripts.content_identity()?;
+    let mut world = ScriptWorld::prepare(&scripts, 71)?;
+    *world.globals_mut() = std::mem::take(initialized.globals_mut());
+    world.update_separate(
+        [600, 600],
+        cyrus_script::script::ScriptInputs {
+            clock: cyrus_script::script::ScriptClock::nominal(1),
+            ..Default::default()
+        },
+        &mut cyrus_game::random::EngineRandom::default(),
+        &mut |_, _| Ok(()),
+        100,
+    )?;
+    let before = serde_json::to_value(world.globals())?;
+    assert_eq!(before["native_source"], "Separate");
+    let (saved, session) = saved_globals()?;
+    let mut replacement = GameplayGlobals::from_original_load(
+        world.globals(),
+        &saved,
+        &session,
+        &scripts.dialogue,
+        &[],
+        &BTreeMap::new(),
+    )?;
+    replacement.resolve_original_source_strings(&cache())?;
+    let after = serde_json::to_value(&replacement)?;
+    assert_eq!(
+        after["separate_native_source"],
+        before["separate_native_source"]
+    );
+    assert_eq!(serde_json::to_value(world.globals())?, before);
+    Ok(())
+}
+
+#[test]
 fn original_globals_retain_separate_storage_without_a_registry_replacement() -> anyhow::Result<()> {
     let (scripts, mut initialized, _, _) = player_walking_fixture();
     let mut separate_scripts = cache();
@@ -297,11 +345,6 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
         before["separate_native_source"]["strings"][0],
         "retained scratch"
     );
-    assert!(
-        before["separate_native_source"]["locals"]
-            .as_array()
-            .is_some_and(|v| !v.is_empty())
-    );
     let (saved, session) = saved_globals()?;
     let replacement = GameplayGlobals::from_original_load(
         world.globals(),
@@ -320,8 +363,6 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
     assert_eq!(serde_json::to_value(world.globals())?, before);
     let mut replacement = replacement;
     let words = [0i32, 101, 202, 303, 404];
-    let pool =
-        rgpre::import::savegame::parse_save_script_locals(&words.map(i32::to_le_bytes).concat())?;
     let mut current_scripts = cache();
     let actor = current_scripts.actors.get_mut("LOGIC").unwrap();
     actor.pool_offsets = Some(cyrus_assets::script::ScriptPoolOffsets {
@@ -329,15 +370,11 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
         strings: Some(16),
     });
     actor.program.strings = vec!["replacement pool".into()];
-    replacement.resolve_original_source_pools(&pool, &current_scripts)?;
+    replacement.resolve_original_source_strings(&current_scripts)?;
     let refreshed = serde_json::to_value(&replacement)?;
     let offset = before["separate_native_source"]["pool_offsets"]["locals"]
         .as_u64()
         .unwrap() as usize;
-    assert_eq!(
-        refreshed["separate_native_source"]["locals"][0],
-        words[offset / 4]
-    );
     assert_eq!(
         refreshed["separate_native_source"]["strings"][0],
         "replacement pool"
@@ -348,13 +385,6 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
             before["separate_native_source"][retained]
         );
     }
-    let empty = rgpre::import::savegame::parse_save_script_locals(&[])?;
-    assert!(
-        replacement
-            .resolve_original_source_pools(&empty, &current_scripts)
-            .is_err()
-    );
-    assert_eq!(serde_json::to_value(&replacement)?, refreshed);
     current_scripts
         .actors
         .get_mut("LOGIC")
@@ -362,7 +392,7 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
         .pool_offsets = None;
     assert!(
         replacement
-            .resolve_original_source_pools(&pool, &current_scripts)
+            .resolve_original_source_strings(&current_scripts)
             .is_err()
     );
     assert_eq!(serde_json::to_value(&replacement)?, refreshed);
@@ -397,8 +427,8 @@ fn original_globals_retain_separate_storage_without_a_registry_replacement() -> 
     );
     let live = serde_json::to_value(next.globals())?;
     assert_eq!(
-        live["separate_native_source"]["locals"][0],
-        words[offset / 4] + 1
+        live["separate_native_source"]["pool_offsets"],
+        before["separate_native_source"]["pool_offsets"]
     );
     Ok(())
 }

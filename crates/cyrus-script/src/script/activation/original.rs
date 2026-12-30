@@ -7,12 +7,13 @@ use rgpre::import::savegame::{SaveGameplayGlobals, SaveSessionGlobals};
 use std::collections::BTreeMap;
 
 impl GameplayGlobals {
-    /// Refresh retained instance references against replacement process pools.
-    /// The temporary record survives Load; its offsets do not snapshot the pools.
-    /// Validate every range before changing the unpublished global owner.
-    pub fn resolve_original_source_pools(
+    /// Resolve the retained source's strings in the replacement process pool.
+    /// Local parameters belong to the receiving actor, not the retained source
+    /// (preservation SOUP, native parameters). Its local offset remains metadata
+    /// and need not address the replacement world's variable allocation.
+    /// Validate every string range before changing the unpublished global owner.
+    pub fn resolve_original_source_strings(
         &mut self,
-        locals: &rgpre::import::savegame::SaveScriptLocals,
         scripts: &cyrus_assets::script::Scripts,
     ) -> Result<()> {
         let Some(source) = self.separate_native_source.as_ref() else {
@@ -23,19 +24,6 @@ impl GameplayGlobals {
             scripts.world, source.name, source.world
         );
         let mut replacement = source.clone();
-        if !source.locals.is_empty() {
-            let offset = source
-                .pool_offsets
-                .and_then(|p| p.locals)
-                .with_context(|| format!("{context}: variable pool offset unavailable"))?;
-            replacement.locals = locals
-                .bind_offset(offset, source.locals.len())
-                .with_context(|| format!("{context}: current variable pool"))?
-                .iter()
-                .copied()
-                .map(cyrus_soup::ScriptValue::Integer)
-                .collect();
-        }
         if !source.strings.is_empty() {
             let base = source
                 .pool_offsets
