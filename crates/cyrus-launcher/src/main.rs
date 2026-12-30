@@ -125,6 +125,8 @@ enum Export {
 struct App {
     launcher: PathBuf,
     game: Option<support::Game>,
+    generation: Option<support::Game>,
+    generation_status: Option<String>,
     diagnostics: support::Diagnostics,
     saves: Vec<support::Save>,
     selected_save: Option<support::Save>,
@@ -202,6 +204,8 @@ impl App {
             export: Export::Idle,
             launcher: std::env::current_exe().unwrap_or_default(),
             options: Options::default(),
+            generation: None,
+            generation_status: None,
             remembered: launch::remembered_install(),
             found: None,
             picker: None,
@@ -313,6 +317,13 @@ impl App {
     }
 
     fn play(&mut self, context: &egui::Context) {
+        if self.generation.is_some() {
+            self.dialog = Dialog::Error(
+                "Wait for asset generation to finish, or cancel it before starting the game."
+                    .into(),
+            );
+            return;
+        }
         if self.game.is_some() {
             return;
         }
@@ -635,7 +646,9 @@ impl App {
                     });
                     ui.add_space(4.0);
                     match page {
-                        Page::Game => self.game_page(ui),
+                        Page::Game => {
+                            theme::list(ui).show(ui, |ui| self.game_page(ui));
+                        }
                         Page::Graphics => self.graphics_page(ui),
                         Page::Cheats => self.cheats_page(ui),
                     }
@@ -707,6 +720,51 @@ impl App {
         );
         if changed {
             self.record_save(Change::GameOptions(&self.options).save(cyrus_config::config_dir()));
+        }
+        theme::section(ui, "Optional model pack");
+        ui.label(theme::muted("Generate once here, then select Original or Reworked in the in-game menu. Independent of graphics fidelity."));
+        ui.label(theme::muted("Experimental curved static-model refinement only; not the complete TESRACT art overhaul. Characters, textures and collision stay original."));
+        if self.generation.is_some() {
+            ui.spinner();
+            ui.label("Generating local assets… You can keep using the launcher.");
+            if theme::secondary(ui, "Cancel generation").clicked()
+                && let Some(mut generation) = self.generation.take()
+            {
+                match generation.stop() {
+                    Ok(()) => {
+                        self.generation_status = Some(
+                            "Generation cancelled; the previous completed pack is preserved."
+                                .into(),
+                        )
+                    }
+                    Err(error) => self.problem = Some(format!("Cancel generation: {error}")),
+                }
+            }
+        } else if ui
+            .add_enabled(
+                self.game_folder().is_some() && self.game.is_none(),
+                egui::Button::new("Generate reworked assets"),
+            )
+            .clicked()
+        {
+            let result = launch::find_game(&self.launcher).and_then(|game| {
+                let mut command = std::process::Command::new(game);
+                command.arg("--generate-reworked-models");
+                if let Some(install) = self.game_folder() {
+                    command.arg("--install").arg(install);
+                }
+                support::Game::spawn(&mut command).map_err(Into::into)
+            });
+            match result {
+                Ok(generation) => {
+                    self.generation = Some(generation);
+                    self.generation_status = None;
+                }
+                Err(error) => self.problem = Some(format!("Start asset generation: {error:#}")),
+            }
+        }
+        if let Some(status) = &self.generation_status {
+            ui.label(theme::muted(status));
         }
     }
 
@@ -854,8 +912,34 @@ impl App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(generation) = &mut self.generation {
+            let _ = generation.stop();
+        }
+    }
+}
+
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(generation) = &mut self.generation {
+            context.request_repaint_after(std::time::Duration::from_millis(250));
+            match generation.poll() {
+                Ok(None) => {}
+                Ok(Some(support::Exit::Clean)) => {
+                    self.generation = None;
+                    self.generation_status = Some("Generation complete. Select Reworked under Asset pack in the in-game menu.".into());
+                }
+                Ok(Some(support::Exit::Failed(report))) => {
+                    self.generation = None;
+                    self.generation_status =
+                        Some(format!("Generation failed: {}", report.summary()));
+                }
+                Err(error) => {
+                    self.generation_status = Some(format!("Generation process: {error}"));
+                }
+            }
+        }
         let Some(game) = &mut self.game else { return };
         match game.poll() {
             Ok(None) => {

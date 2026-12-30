@@ -1,5 +1,11 @@
 # cyrus-assets
 
+`model_pack` owns bounded static-mesh refinement and content identities. Its
+native module generates local artifacts and publishes a completion manifest;
+it never exports music or writes into the installation. The
+`generate_reworked_models` example runs this path without a graphics device.
+See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
+
 Renderer-independent asset handling for the game and the asset viewer. It
 validates the install, prepares original files into portable cache records and
 generated media (GLB, PNG, WAV, JSON sidecars), and serves the viewer's catalog

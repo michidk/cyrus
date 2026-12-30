@@ -1,5 +1,11 @@
 # cyrus-launcher
 
+Game Options offers **Generate reworked assets**, invoking the adjacent game's
+generation-only CLI against the selected install. Generation is cancellable,
+stopped when the launcher closes, and mutually exclusive with Play. Success and
+bounded failure diagnostics are shown here; selection happens independently in
+the in-game Backtick menu. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
+
 The window that starts cyrus: the original Redguard launcher, recreated, with its
 background and buttons read at run time from the player's own `REDGUARD.EXE`
 (plain buttons when that file is not found; nothing is shipped). **Play Redguard**

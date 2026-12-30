@@ -12,6 +12,7 @@ pub use flat::prepare_scene_flats;
 pub mod fog;
 pub mod hud;
 pub mod lighting;
+pub mod model_pack;
 pub mod persistence;
 pub mod player_model;
 pub mod presentation_clock;
@@ -38,6 +39,7 @@ impl Plugin for WorldRenderPlugin {
     fn build(&self, app: &mut App) {
         flat::register(app);
         scenery::register(app);
+        model_pack::register(app);
         app.add_systems(Update, apply_anisotropic_samplers);
         app.add_plugins(persistence::SceneIdentityPlugin);
         app.add_plugins((

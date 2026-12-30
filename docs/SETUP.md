@@ -2,6 +2,50 @@
 
 # Setup and developer reference
 
+## Reworked model pack
+
+Native launcher → Game Options → **Generate reworked assets** builds an optional
+local pack. Generation runs separately from the game; Play is blocked while it
+runs, and cancelling or closing the launcher stops generation. Only a completed
+manifest enables **Reworked** in the in-game Backtick menu's Asset pack row.
+That selection persists independently of graphics fidelity. Original is the
+default and fallback, including browser builds. Generation never selects the pack.
+
+From source, without launching a window:
+
+```sh
+cargo run -p cyrus-assets --features native --example generate_reworked_models -- /path/to/Redguard
+```
+
+The packaged game supports `cyrus --generate-reworked-models --install /path/to/Redguard`.
+Artifacts live in the config crate's cache directory under `reworked-models/v1`;
+selection lives in `asset-pack.json` in its config directory. Removing the pack
+falls back to Original. Regenerate after changing installed models. Artifact
+identity includes exact source positions and triangles; unknown source geometry
+is never matched by filename alone. Missing or corrupt artifacts retain original
+geometry and report an error. Generated assets must not be committed or redistributed.
+
+**Verified source provenance:** the reference is tes4skyrim commit
+`a375fc10a7448c5698a90305c2edc8c939b7c013`, specifically
+`assets/redguard/visual_overhaul/refine.py` (`Shell.rounded`, `corner_normals`,
+`project`). Its README declares its own code MIT, expressly excluding `external/`.
+Cyrus's independently written Rust implementation uses one subdivision and
+tangent-plane midpoint rounding with the reference's artistic 40° crease and
+0.75 pull. It is not a port of its object-specific remodeling recipes. No upstream
+source files, Python packages, binaries, assets or Skyrim installation are used.
+The dependency additions are existing workspace `cyrus-config` and the already
+locked `gltf` 1.4 reader (MIT OR Apache-2.0); no new external package is added.
+
+Only curved triangle primitives under exported static-scene model nodes are
+eligible. Animated geometry, terrain, characters, planar primitives and oversized
+meshes retain their original rendering. Textures, logical geometry, collision and
+gameplay are unchanged. Each source primitive is bounded to 60,000 positions and
+15,000 indices; refined output to 60,000 vertices. Runtime work is spread over
+frames and capped at one million generated vertices per live scene. Excess
+scenery keeps Original geometry with a visible status message. This experimental
+pack does not claim whole-game remaster coverage or reproduce the complete
+TESRACT overhaul. The source-code license grants no rights to the game's art.
+
 To play a downloaded package, start with [Playing cyrus](PLAYING.md#start). This page covers source builds, configuration, and developer diagnostics; the capture and comparison procedures are not prerequisites for normal play.
 
 | Task | Start here |

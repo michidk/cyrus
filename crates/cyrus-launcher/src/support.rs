@@ -30,6 +30,13 @@ pub struct Diagnostics {
 }
 
 impl Game {
+    pub fn stop(&mut self) -> io::Result<()> {
+        if self.child.try_wait()?.is_none() {
+            self.child.kill()?;
+        }
+        self.child.wait()?;
+        Ok(())
+    }
     pub fn spawn(command: &mut Command) -> io::Result<Self> {
         let mut child = command.stderr(Stdio::piped()).spawn()?;
         let (sender, stderr) = mpsc::channel();
@@ -61,6 +68,18 @@ impl Game {
             )),
             stderr,
         })))
+    }
+}
+
+impl Diagnostics {
+    pub fn summary(&self) -> String {
+        format!(
+            "{} {}",
+            self.failure
+                .as_deref()
+                .unwrap_or("Asset generation failed."),
+            String::from_utf8_lossy(&self.stderr)
+        )
     }
 }
 
@@ -328,5 +347,21 @@ mod tests {
         );
         assert_eq!(fs::read_dir(root)?.count(), 1);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod generation_tests {
+    use super::*;
+
+    #[test]
+    fn cancellation_reaps_generation_process() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "exec sleep 30"]);
+        let mut generation = Game::spawn(&mut command).unwrap();
+        generation.stop().unwrap();
+        assert!(generation.child.try_wait().unwrap().is_some());
+        generation.stop().unwrap();
     }
 }

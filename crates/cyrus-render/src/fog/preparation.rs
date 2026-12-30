@@ -221,7 +221,7 @@ pub fn prepare_scene_materials(
                 world
                     .entity_mut(entity)
                     .remove::<MeshMaterial3d<StandardMaterial>>()
-                    .insert(MeshMaterial3d(handle));
+                    .insert((MeshMaterial3d(handle), super::PreparedModel));
             }
             PreparedMaterial::Terrain(material) => {
                 let handle = world

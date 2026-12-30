@@ -71,6 +71,12 @@ impl RenderDistance {
 
 type SceneMaterial = ExtendedMaterial<StandardMaterial, ModelExtension>;
 
+#[derive(Component)]
+pub(crate) struct PreparedModel;
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SceneModelsReady;
+
 fn owns_prepared_environment(
     world: &cyrus_script::script::ScriptWorld,
     prepared: &cyrus_world::lifecycle::PreparedWorld,
@@ -430,7 +436,10 @@ impl Plugin for FogPlugin {
             ))
             .add_systems(
                 Update,
-                (apply_scene_fog, prepare_flat_compositing)
+                (
+                    apply_scene_fog.in_set(SceneModelsReady),
+                    prepare_flat_compositing,
+                )
                     .after(crate::flat::PrepareFlats)
                     .after(cyrus_script::script::OrdinaryUpdates),
             );
@@ -860,7 +869,7 @@ fn apply_scene_fog(
         commands
             .entity(entity)
             .remove::<MeshMaterial3d<StandardMaterial>>()
-            .insert(MeshMaterial3d(material));
+            .insert((MeshMaterial3d(material), PreparedModel));
     }
 }
 

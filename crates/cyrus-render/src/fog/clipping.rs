@@ -50,23 +50,27 @@ pub(super) struct Draw;
 struct Inspected;
 
 pub(super) fn register(app: &mut App) {
-    app.add_systems(Update, bind.after(super::apply_scene_fog))
-        .add_systems(
-            PostUpdate,
-            prepare
-                .after(TransformSystems::Propagate)
-                .after(bevy::camera::CameraUpdateSystems)
-                .after(crate::animation::apply_poses)
-                .before(bevy::asset::AssetEventSystems),
-        )
-        .add_systems(PostUpdate, swap_for_modern_lighting.before(prepare))
-        .add_systems(
-            PostUpdate,
-            sync_draw_transforms
-                .after(TransformSystems::Propagate)
-                .after(crate::script_transform::apply)
-                .before(prepare),
-        );
+    app.add_systems(
+        Update,
+        bind.after(super::apply_scene_fog)
+            .after(crate::model_pack::apply),
+    )
+    .add_systems(
+        PostUpdate,
+        prepare
+            .after(TransformSystems::Propagate)
+            .after(bevy::camera::CameraUpdateSystems)
+            .after(crate::animation::apply_poses)
+            .before(bevy::asset::AssetEventSystems),
+    )
+    .add_systems(PostUpdate, swap_for_modern_lighting.before(prepare))
+    .add_systems(
+        PostUpdate,
+        sync_draw_transforms
+            .after(TransformSystems::Propagate)
+            .after(crate::script_transform::apply)
+            .before(prepare),
+    );
 }
 
 /// The render layers a clipped model's draw had before modern lighting took over its drawing.
@@ -231,6 +235,7 @@ fn prepare(
             Ref<MeshMaterial3d<SceneMaterial>>,
             &mut Source,
             Option<Ref<crate::animation::BoundFrameMesh>>,
+            Ref<GltfExtras>,
         ),
         Without<Draw>,
     >,
@@ -315,7 +320,38 @@ fn prepare(
             }
         });
     }
-    for (mesh, transform, material, mut source, animated) in &mut sources {
+    for (mesh, transform, material, mut source, animated, extras) in &mut sources {
+        if extras.is_changed() {
+            let refreshed = (|| -> anyhow::Result<_> {
+                let model = Model::parse(&extras.value)?
+                    .ok_or_else(|| anyhow::anyhow!("missing asset-pack polygons"))?;
+                let Some(VertexAttributeValues::Float32x3(positions)) = meshes
+                    .get(&mesh.0)
+                    .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION))
+                else {
+                    anyhow::bail!("missing asset-pack positions")
+                };
+                model.validate(positions)?;
+                let pixels = source
+                    .pixels
+                    .as_ref()
+                    .map(|_| crate::sampling::pixel_coordinates(&extras.value, positions.len()))
+                    .transpose()?;
+                Ok((model, pixels))
+            })();
+            match refreshed {
+                Ok((polygons, pixels)) => {
+                    source.polygons = polygons;
+                    source.pixels = pixels;
+                    source.pending = true;
+                }
+                Err(error) => {
+                    error!("asset-pack clipping: {error:#}");
+                    source.pending = true;
+                    continue;
+                }
+            }
+        }
         if view_unchanged
             && !source.pending
             && !source.is_added()
