@@ -920,7 +920,7 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title(concat!("Cyrus Launcher v", env!("CARGO_PKG_VERSION")))
+            .with_title(concat!("Cyrus Launcher (v", env!("CARGO_PKG_VERSION"), ")"))
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!(
                     "../../../dev/resources/cyrus.png"

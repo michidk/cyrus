@@ -215,7 +215,7 @@ fn run(args: Args, mut app: App) -> anyhow::Result<()> {
     }
     let plugins = DefaultPlugins
         .set(cyrus_app::window(concat!(
-            "The Elder Scrolls Adventures: Redguard (Cyrus v",
+            "TESV: Redguard (Cyrus v",
             env!("CARGO_PKG_VERSION"),
             ")"
         )))
