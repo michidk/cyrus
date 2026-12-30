@@ -177,7 +177,6 @@ pub(super) struct SeparateNativeSource {
     pub attributes: Attributes,
     #[serde(default)]
     pub pool_offsets: Option<cyrus_assets::script::ScriptPoolOffsets>,
-    pub locals: Vec<cyrus_soup::ScriptValue>,
     pub strings: Vec<String>,
     pub position: Option<[i32; 3]>,
     pub local: Option<NativeSourcePose>,

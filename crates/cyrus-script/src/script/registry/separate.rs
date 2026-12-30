@@ -5,9 +5,8 @@ use cyrus_assets::surface::Surface;
 use cyrus_soup::Attribute;
 
 impl ScriptWorld {
-    /// Local parameters use the receiver's live pool; keep the retained source's
-    /// exposed view current when that receiver writes an overlapping range.
-    pub(super) fn refresh_retained_source_locals(&mut self, index: usize) {
+    /// Refresh the authored pool from its receiving actor's live local variables.
+    pub(super) fn refresh_authored_pool(&mut self, index: usize) {
         let actor = &self.actors[index];
         let Some((base, runtime)) = actor
             .pool_offsets
@@ -18,29 +17,6 @@ impl ScriptWorld {
         };
         if let Some(pool) = &mut self.authored_pool {
             pool.refresh(index, actor.name(), base, runtime.variables());
-        }
-        let Some(source) = self.globals.separate_native_source.as_mut() else {
-            return;
-        };
-        let Some(source_base) = source.pool_offsets.and_then(|p| p.locals) else {
-            return;
-        };
-        for (slot, value) in source.locals.iter_mut().enumerate() {
-            let Some(offset) = u32::try_from(slot)
-                .ok()
-                .and_then(|n| n.checked_mul(4))
-                .and_then(|n| source_base.checked_add(n))
-            else {
-                continue;
-            };
-            if let Some(receiver_slot) = offset
-                .checked_sub(base)
-                .map(|n| n / 4)
-                .and_then(|n| usize::try_from(n).ok())
-                && let Some(current) = runtime.variables().get(receiver_slot)
-            {
-                *value = *current;
-            }
         }
     }
     /// Resolve only an active conversion alias, never retained provenance after Load.
@@ -89,7 +65,6 @@ impl ScriptWorld {
                 name: actor.name().to_owned(),
                 attributes: actor.attributes.clone(),
                 pool_offsets: actor.pool_offsets,
-                locals: runtime.variables().to_vec(),
                 strings: runtime.shared_program().strings.clone(),
                 position: self
                     .id(index)

@@ -299,7 +299,7 @@ impl ScriptWorld {
         };
         host.registry.flags = flags;
         host.registry.actors[index].runtime = Some(runtime);
-        host.registry.refresh_retained_source_locals(index);
+        host.registry.refresh_authored_pool(index);
         if matches!(stage, ScriptStage::SeparateMain | ScriptStage::SeparateHook) {
             host.registry.retain_separate_native_source(index);
         }

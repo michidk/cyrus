@@ -95,5 +95,22 @@ cargo test -p cyrus-session
 just verify session
 ```
 
-The integration tests in [tests/runtime_session.rs](tests/runtime_session.rs)
+The integration tests in [tests/it/runtime_session.rs](tests/it/runtime_session.rs)
 build synthetic worlds and do not need an install.
+
+Original-save continuation checks are opt-in:
+
+```sh
+REDGUARD_DIR=/path/to/Redguard REDGUARD_ORIGINAL_SAVE_DIR=/path/to/slots \
+  cargo test -p cyrus-session --features original-save-import \
+  --test original_runtime retained_runtime_import -- --nocapture
+```
+
+The probe checks transactional rejection and restoration before advancing saved
+ambient tasks twice through their ordinary or separate-record execution context.
+A recording playback service verifies receiver identity, task operands and channel
+reuse; it does not verify audible output or original-game timing parity. Slots
+with an unpaused single Wait task retain the task-timer check. Missing supported
+continuations fail explicitly instead of assuming every slot contains Wait.
+Original admission indexes actor aliases by generation and index without changing
+first-match ownership or skipping external-owner validation.

@@ -58,9 +58,11 @@ round-trip, retaining the validation and source identity used by `decode`.
 
 The native-command source distinguishes ordinary registry actors from shared
 separate-object temporary storage. Separate conversion retains its copied
-attributes and pose after copy-back and original Load. Retained instance offsets
-resolve locals and strings in the current process pools after replacement,
-including when the semantic record is absent from the replacement world.
+attributes and pose after copy-back and original Load. Retained string offsets
+resolve in the current process string pool after replacement, including when
+the semantic record is absent from the replacement world. Local parameters use
+the receiving actor's validated variables; the retained source's local offset
+is metadata, not an additional variable allocation or an eager load-time read.
 Ordinary actor references still require explicit replacement bindings. A command
 that needs a persistent registry target rejects a temporary source rather than
 substituting its former record index. Source state before any assigning entry

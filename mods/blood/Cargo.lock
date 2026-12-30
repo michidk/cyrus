@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "cyrus-mod-sdk"
-version = "1.14.5"
+version = "1.14.6"
 dependencies = [
  "cyrus-soup",
  "serde_json",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "cyrus-soup"
-version = "1.14.5"
+version = "1.14.6"
 dependencies = [
  "anyhow",
  "serde",

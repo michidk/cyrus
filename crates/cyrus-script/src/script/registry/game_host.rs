@@ -1873,7 +1873,7 @@ impl Host for GameHost<'_, '_, '_, '_> {
         self.registry.transient.routed_caller = outer_caller;
         self.index = caller;
         self.registry.actors[index].runtime = Some(runtime);
-        self.registry.refresh_retained_source_locals(index);
+        self.registry.refresh_authored_pool(index);
         result.map(Route::Complete)
     }
     fn task_call(&mut self, origin: CodeOrigin, instruction: u32) -> Result<Call> {
