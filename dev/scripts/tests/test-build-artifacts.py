@@ -37,7 +37,7 @@ class ArtifactTest(unittest.TestCase):
 set -euo pipefail
 echo "$*" >> cargo-calls.txt
 if [[ "$1" = metadata ]]; then
-    printf '{"target_directory":"%s","packages":[{"targets":[{"name":"different_name","kind":["cdylib"]}]}]}\\n' "${CARGO_TARGET_DIR:-$PWD/target}"
+    printf '{"target_directory":"%s","packages":[{"name":"fixture-mod","targets":[{"name":"different_name","kind":["cdylib"]}]},{"name":"cyrus-launcher","version":"1.2.3","targets":[{"name":"cyrus-launcher","kind":["bin"]}]}]}\\n' "${CARGO_TARGET_DIR:-$PWD/target}"
     exit 0
 fi
 profile=release

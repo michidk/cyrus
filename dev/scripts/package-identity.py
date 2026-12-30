@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Add desktop application identity without moving the adjacent game/mod payloads."""
 from pathlib import Path
+import json
 import plistlib
 import shutil
+import subprocess
 import sys
-import tomllib
 
 
-def stage(bundle: Path, target: str, source: Path) -> None:
-    version = tomllib.loads((source / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+def stage(bundle: Path, target: str, source: Path, version: str) -> None:
     resources = source / "dev/resources"
     for binary, name in (("cyrus-launcher", "Cyrus Launcher"), ("cyrus", "Cyrus")):
         launcher = binary == "cyrus-launcher"
@@ -55,4 +55,10 @@ def stage(bundle: Path, target: str, source: Path) -> None:
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]), sys.argv[2], Path(__file__).resolve().parents[2])
+    source = Path(__file__).resolve().parents[2]
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+        cwd=source, text=True))
+    version = next(package["version"] for package in metadata["packages"]
+                   if package["name"] == "cyrus-launcher")
+    stage(Path(sys.argv[1]), sys.argv[2], source, version)
