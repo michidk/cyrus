@@ -118,7 +118,7 @@ impl DeleteConfirmation {
         self.dialog.paint(
             &book.confirmation,
             &self.background,
-            &format!("DELETE GAME?\n{}", self.slot.description),
+            &format!("DELETE GAME?\n{}", displayed_slot_description(&self.slot)),
         )
     }
 }
@@ -367,10 +367,20 @@ pub(super) fn populate_slot_row(
     let offset = (list_page * 9 + row) - usize::from(page == MenuPageId::Save);
     let slot = listed_slots(slots, page).nth(offset);
     item.text = slot
-        .map(|(_, slot)| slot.description.chars().take(40).collect())
+        .map(|(_, slot)| displayed_slot_description(slot).chars().take(40).collect())
         .unwrap_or_default();
     item.grayed = slot.is_none();
     slot.map(|(index, _)| index)
+}
+
+/// Keep unsupported description encoding local to its row, without changing stored metadata
+/// or preventing selection of the save. Original-byte decoding remains preservation's concern.
+fn displayed_slot_description(slot: &super::SaveSlot) -> std::borrow::Cow<'_, str> {
+    if slot.description.is_ascii() {
+        std::borrow::Cow::Borrowed(&slot.description)
+    } else {
+        std::borrow::Cow::Owned(format!("<SAVE {}: UNSUPPORTED DESCRIPTION>", slot.slot))
+    }
 }
 
 #[derive(Default, TypePath)]

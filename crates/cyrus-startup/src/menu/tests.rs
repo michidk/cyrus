@@ -1089,6 +1089,71 @@ fn load_rows_keep_slot_identity_and_limit_authored_labels() {
 }
 
 #[test]
+fn unsupported_slot_description_keeps_its_identity_and_metadata() {
+    let description = "\u{fffd}CHAPTER";
+    let slots = [super::super::SaveSlot {
+        source: super::super::SaveSlotSource::Original { world_id: 5 },
+        slot: 20,
+        description: description.into(),
+        revision: String::new(),
+        modified_ms: 0,
+        thumbnail: None,
+    }];
+    let mut item = MenuItem {
+        text: String::new(),
+        action: MenuAction::LoadSlot,
+        selectable: true,
+        grayed: false,
+        implemented: true,
+        visible: true,
+    };
+    assert_eq!(
+        populate_slot_row(&slots, MenuPageId::Load, 0, 0, &mut item),
+        Some(0)
+    );
+    assert_eq!(item.text, "<SAVE 20: UNSUPPORTED DESCRIPTION>");
+    assert!(item.eligible());
+    assert_eq!(slots[0].description, description);
+    assert_eq!(slots[0].slot, 20);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn unsupported_description_on_inactive_load_page_does_not_break_book_painting() {
+    let Ok(install) = cyrus_assets::install::GameInstall::locate(None) else {
+        eprintln!("skipped: no install (unsupported save description book recovery)");
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    cyrus_assets::startup::export_menu(&install, cache.path()).unwrap();
+    let book: MenuAsset =
+        serde_json::from_slice(&std::fs::read(cache.path().join("menu/book.menu")).unwrap())
+            .unwrap();
+    let mut menu = MenuState {
+        preferences: Some(book.defaults.clone()),
+        slots: vec![super::super::SaveSlot {
+            source: super::super::SaveSlotSource::Original { world_id: 5 },
+            slot: 20,
+            description: "\u{fffd}CHAPTER".into(),
+            revision: String::new(),
+            modified_ms: 0,
+            thumbnail: None,
+        }],
+        ..default()
+    };
+    assert!(matches!(
+        super::super::menu_raster::paint(&book, &menu).unwrap(),
+        super::super::menu_raster::Painted::Surfaces(_)
+    ));
+    menu.open(&book, MenuPageId::Load);
+    assert!(matches!(
+        super::super::menu_raster::paint(&book, &menu).unwrap(),
+        super::super::menu_raster::Painted::Surfaces(_)
+    ));
+    assert_eq!(menu.slots[0].description, "\u{fffd}CHAPTER");
+}
+
+#[test]
 fn save_and_load_pages_advance_by_their_authored_row_counts() {
     let row = |action| MenuItem {
         text: "row".into(),
