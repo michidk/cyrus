@@ -66,6 +66,39 @@ fn retained_runtime_import_preserves_late_rejection_and_reaches_first_service_up
     Ok(())
 }
 #[test]
+fn original_runtime_admits_saved_alternate_player_selection() -> Result<()> {
+    let (Some(root), Some(slots)) = (
+        std::env::var_os("REDGUARD_DIR"),
+        std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR"),
+    ) else {
+        eprintln!("SKIP alternate-player runtime admission: install and slots not supplied");
+        return Ok(());
+    };
+    let install = GameInstall::locate(Some(Path::new(&root)))?;
+    let files = cyrus_assets::native::Files::open(&install)?;
+    let exported = cyrus_assets::game::prepare(&files, "hud/overlay.hud")?;
+    let hud: HudAsset = serde_json::from_slice(&exported["hud/overlay.hud"])?;
+    let preferences = Preferences::new(NoWrites);
+    let mut paths = std::fs::read_dir(slots)?.collect::<std::io::Result<Vec<_>>>()?;
+    paths.sort_by_key(|entry| entry.path());
+    let path = paths
+        .iter()
+        .find(|entry| entry.path().join("SAVEGAME.SAV").is_file())
+        .context("original alternate-player fixture absent")?;
+    let mut slot = load_save_slot(path.path())?;
+    let globals = slot
+        .game
+        .sections
+        .iter_mut()
+        .find(|section| section.name == *b"SVG2")
+        .context("original session globals absent")?;
+    let mut saved = rgpre::import::savegame::SaveSessionGlobals::parse(&globals.data)?;
+    saved.selected_player_switch = 1;
+    globals.data = saved.encode();
+    verify_slot(&slot, &files, &install, &hud, &preferences)
+}
+
+#[test]
 fn synthetic_retained_world_composes_repeated_created_records() -> Result<()> {
     use rgpre::import::savegame::{SaveActorBinding, encode_save_objects, parse_save_objects};
     let (Some(root), Some(slots)) = (
@@ -248,6 +281,28 @@ fn verify_slot(
         retained: &retained,
     }
     .verify(&mut app, snapshot, prepare)?;
+    let globals = slot
+        .game
+        .sections
+        .iter()
+        .find(|section| section.name == *b"SVG2")
+        .context("original session globals absent")?;
+    let saved = rgpre::import::savegame::SaveSessionGlobals::parse(&globals.data)?;
+    let expected = if saved.selected_player_switch == 0 {
+        "CYRUS"
+    } else {
+        "GREMLIN"
+    };
+    let current = app
+        .world()
+        .resource::<ScriptActors>()
+        .current
+        .as_ref()
+        .context("published current world absent")?;
+    let selected = current
+        .selected_player()
+        .context("published selected player absent")?;
+    assert_eq!(current.actors()[selected.index].name(), expected);
     assert_imported_clock(&mut app, slot)
 }
 

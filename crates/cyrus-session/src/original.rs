@@ -62,8 +62,8 @@ impl RuntimeSessionSnapshot {
             .as_ref()
             .context("original runtime current world absent")?;
         let source = &sources[&current.world];
-        let recipes = self.prepare_original_entities(current, source, &aliases)?;
         self.prepare_original_player(current, &aliases)?;
+        let recipes = self.prepare_original_entities(current, source, &aliases)?;
         self.dialogue = self.dialogue.for_saved_world()?;
         self.logical = logical.actors.snapshot_session(
             sources,
@@ -167,12 +167,14 @@ impl RuntimeSessionSnapshot {
         let player = current
             .selected_player()
             .context("original runtime player absent")?;
-        ensure!(
-            aliases.iter().any(
-                |(old, new)| (old.generation, old.index) == self.player.actor && *new == player
-            ),
-            "original runtime selected player owner differs"
-        );
+        (self.player.entity, self.player.actor) =
+            original_player_owner(player, aliases, &self.entity_bindings).with_context(|| {
+                format!(
+                    "world {} selected player {}",
+                    current.world,
+                    current.actors()[player.index].name()
+                )
+            })?;
         let spatial = current.spatial(player)?;
         let pose = spatial.query_pose()?;
         let projection = match current.model_presentation(player)? {
@@ -203,6 +205,27 @@ impl RuntimeSessionSnapshot {
         }
         Ok(())
     }
+}
+
+fn original_player_owner(
+    selected: ScriptActorId,
+    aliases: &[(ScriptActorId, ScriptActorId)],
+    bindings: &[EntityBindingSnapshot],
+) -> Result<(u64, (u64, usize))> {
+    let mut owners = bindings.iter().filter(|binding| {
+        aliases
+            .iter()
+            .any(|&(old, new)| old == binding.actor() && new == selected)
+    });
+    let owner = owners.next().with_context(|| {
+        format!("original runtime selected player {selected:?} external owner absent")
+    })?;
+    ensure!(
+        owners.next().is_none(),
+        "original runtime selected player {selected:?} external owner ambiguous"
+    );
+    let actor = owner.actor();
+    Ok((owner.saved_entity(), (actor.generation, actor.index)))
 }
 
 impl OriginalRuntimeAdmission {
@@ -246,5 +269,62 @@ impl OriginalRuntimeAdmission {
             world,
             Some(self.aliases),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actor(generation: u64, index: usize) -> ScriptActorId {
+        ScriptActorId { generation, index }
+    }
+
+    fn binding(entity: u64, index: usize, name: &str) -> EntityBindingSnapshot {
+        serde_json::from_value(serde_json::json!({
+            "entity": entity,
+            "actor": [4, index],
+            "name": name,
+            "role": if name == "CYRUS" { "player" } else { "alternate_player" },
+            "displayed": null,
+            "surface": null,
+            "transform": null,
+            "visibility": null,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn selected_player_uses_its_own_host_entity_without_swapping_actor_identities() -> Result<()> {
+        let bindings = [binding(10, 0, "CYRUS"), binding(11, 1, "GREMLIN")];
+        let aliases = [(actor(4, 0), actor(9, 3)), (actor(4, 1), actor(9, 7))];
+        assert_eq!(
+            original_player_owner(actor(9, 7), &aliases, &bindings)?,
+            (11, (4, 1))
+        );
+        assert_eq!(
+            original_player_owner(actor(9, 3), &aliases, &bindings)?,
+            (10, (4, 0))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn selected_player_rejects_missing_alias_and_missing_external_owner() {
+        let bindings = [binding(10, 0, "CYRUS")];
+        let selected = actor(9, 7);
+        assert!(original_player_owner(selected, &[], &bindings).is_err());
+        assert!(original_player_owner(selected, &[(actor(4, 1), selected)], &bindings).is_err());
+    }
+
+    #[test]
+    fn selected_player_rejects_ambiguous_external_owners() {
+        let selected = actor(9, 7);
+        let aliases = [(actor(4, 1), selected)];
+        let bindings = [binding(11, 1, "GREMLIN"), binding(12, 1, "GREMLIN")];
+        assert!(original_player_owner(selected, &aliases, &bindings).is_err());
+        let bindings = [binding(10, 0, "CYRUS"), binding(11, 1, "GREMLIN")];
+        let aliases = [(actor(4, 0), selected), (actor(4, 1), selected)];
+        assert!(original_player_owner(selected, &aliases, &bindings).is_err());
     }
 }

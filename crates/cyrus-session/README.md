@@ -45,6 +45,8 @@ requests on `SessionBoundary`:
   encoding and rereading a native file or persisting a save. It prepares the logical
   transaction before requesting hidden scene/model roots, joins exact external
   owners, and publishes at one exclusive boundary. Sample playback stops;
+  the saved selected player retains its own actor identity and host entity,
+  including a switch between CYRUS and GREMLIN before model staging;
   live CD transport remains. The old subset admission operation rejects without
   changing the session. Player-facing admission remains unavailable until strict
   matched continuation acceptance is complete.

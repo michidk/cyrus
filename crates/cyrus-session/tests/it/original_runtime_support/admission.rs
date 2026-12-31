@@ -470,6 +470,13 @@ fn assert_projection(app: &mut App) -> Result<()> {
     let player_id = current
         .selected_player()
         .context("published player absent")?;
+    assert_eq!(
+        app.world()
+            .get::<ScriptBinding>(replacement)
+            .context("published player actor binding absent")?
+            .actor,
+        player_id
+    );
     let model = current
         .model_presentation(player_id)?
         .context("published player model absent")?;
