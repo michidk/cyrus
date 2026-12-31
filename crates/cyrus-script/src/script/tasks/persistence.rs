@@ -125,6 +125,19 @@ impl NativeTasks {
                 Native::MoveNodePosition => Task::MoveNodePosition,
                 Native::MoveToLocation => Task::Location,
                 Native::MoveToMarker => Task::Marker,
+                Native::FacePlayer => Task::FacePlayer,
+                Native::WanderToLocation => {
+                    let &[_, speed, _, phase] = retained.with_context(|| {
+                        format!(
+                            "original WanderToLocation token {} requires saved words",
+                            call.token
+                        )
+                    })?;
+                    Task::WanderLocation {
+                        started: phase as u16 != 0,
+                        speed: speed as i32,
+                    }
+                }
                 Native::PlayAnimation => Task::AnimationRequest,
                 // World load rebuilds group and user channels with zero posts and cleared releases;
                 // the save holds no channel tables, so the task posts again when next invoked.

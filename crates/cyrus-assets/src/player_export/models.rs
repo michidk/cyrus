@@ -9,6 +9,87 @@ use std::{
     path::Path,
 };
 
+/// Validated actor GLBs reused only within one immutable source request.
+/// The byte limit bounds retained media; eviction changes work, never outputs.
+pub(crate) struct ActorModelCache {
+    entries: BTreeMap<[u8; 32], Vec<u8>>,
+    bytes: usize,
+    limit: usize,
+    #[cfg(test)]
+    pub(crate) hits: usize,
+}
+
+impl Default for ActorModelCache {
+    fn default() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            bytes: 0,
+            limit: 32 * 1024 * 1024,
+            #[cfg(test)]
+            hits: 0,
+        }
+    }
+}
+
+impl ActorModelCache {
+    fn publish(
+        &mut self,
+        key: [u8; 32],
+        path: &Path,
+        output: &mut dyn crate::preparation::Output,
+        build: impl FnOnce() -> anyhow::Result<(Vec<u8>, bool)>,
+    ) -> anyhow::Result<()> {
+        if let Some(bytes) = self.entries.get(&key) {
+            output.publish(path, bytes)?;
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+            return Ok(());
+        }
+        let (bytes, reusable) = build()?;
+        output.publish(path, &bytes)?;
+        if reusable && bytes.len() <= self.limit {
+            while self.bytes + bytes.len() > self.limit {
+                let (_, removed) = self
+                    .entries
+                    .pop_first()
+                    .expect("retained bytes have an entry");
+                self.bytes -= removed.len();
+            }
+            self.bytes += bytes.len();
+            self.entries.insert(key, bytes);
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn model_key(
+    name: &str,
+    model: &rgpre::import::model3d::Model3DFile,
+    palette: &Palette,
+    zero_flags: bool,
+) -> anyhow::Result<[u8; 32]> {
+    let mut hash = blake3::Hasher::new();
+    // Positioned-model GLBs contain only the base pose. Animation tables and
+    // later poses are prepared separately, never read by this static exporter.
+    hash.update(&serde_json::to_vec(&(
+        name,
+        &model.header,
+        &model.version,
+        &model.face_data,
+        &model.vertex_coords,
+        &model.face_normals,
+        &model.normal_indices,
+        &model.vertex_normals,
+        zero_flags,
+    ))?);
+    for colour in &palette.colors {
+        hash.update(colour);
+    }
+    Ok(*hash.finalize().as_bytes())
+}
+
 // Independent export inputs, as in the other preparation entry points.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare(
@@ -20,6 +101,7 @@ pub(crate) fn prepare(
     out: &Path,
     output: &mut dyn crate::preparation::Output,
     weapons: &crate::animation_export::WeaponModels,
+    mut cache: Option<&mut ActorModelCache>,
 ) -> anyhow::Result<BTreeMap<String, f32>> {
     let metadata = rgm::export_rgm_metadata_json(map, None);
     let actors = metadata["actors"]
@@ -118,34 +200,78 @@ pub(crate) fn prepare(
             render_attributes: None,
             flat: None,
         };
-        let (mut root, buffer) =
-            convert_positioned_models_to_gltf(&[model], &[], Some(palette), Some(textures), false)
-                .with_context(|| {
+        let zero_flags = !weapons.names.contains(&name)
+            && initialized.get(&(name.clone(), texture_set)) == Some(&true);
+        let path = directory.join(crate::animation::frame_source_file(&name, texture_set));
+        let texture_refs = model
+            .model
+            .face_data
+            .iter()
+            .filter_map(|face| match face.texture_data {
+                rgpre::import::model3d::TextureData::Texture {
+                    texture_id,
+                    image_id,
+                } => Some((texture_id, image_id)),
+                rgpre::import::model3d::TextureData::SolidColor(_) => None,
+            })
+            .collect::<BTreeSet<_>>();
+        let reusable = |textures: &TextureCache| {
+            !map.flat_records()
+                .any(|flat| texture_refs.contains(&(flat.archive_id, flat.image_id)))
+                && !textures
+                    .missing_requests()
+                    .keys()
+                    .any(|key| texture_refs.contains(key))
+        };
+        let key = if cache.is_some() && reusable(textures) {
+            Some(
+                model_key(&name, &model.model, palette, zero_flags).with_context(|| {
+                    format!("actor model {name} texture set {texture_set:?}: media identity")
+                })?,
+            )
+        } else {
+            None
+        };
+        let build = || {
+            let bytes =
+                model_glb(model, &name, palette, textures, zero_flags).with_context(|| {
                     format!("actor model {name} texture set {texture_set:?}: GLB export")
                 })?;
-        if !weapons.names.contains(&name)
-            && initialized.get(&(name.clone(), texture_set)) == Some(&true)
-        {
-            for node in &mut root.nodes {
-                if node.name.as_deref() == Some(name.as_str()) {
-                    let mut extras: serde_json::Value = serde_json::from_str(
-                        node.extras
-                            .as_ref()
-                            .context("actor render node extras absent")?
-                            .get(),
-                    )?;
-                    extras["cyrus_actor_render"] =
-                        serde_json::json!({"version": 1, "draw_flags": 0});
-                    node.extras = Some(serde_json::value::to_raw_value(&extras)?);
-                }
-            }
+            Ok((bytes, reusable(textures)))
+        };
+        if let (Some(cache), Some(key)) = (cache.as_deref_mut(), key) {
+            cache.publish(key, &path, output, build)?;
+        } else {
+            output.publish(&path, &build()?.0)?;
         }
-        output.publish(
-            &directory.join(crate::animation::frame_source_file(&name, texture_set)),
-            &to_glb(&root, &buffer)?,
-        )?;
     }
     Ok(radii)
+}
+
+fn model_glb(
+    model: rgm::PositionedModel,
+    name: &str,
+    palette: &Palette,
+    textures: &mut TextureCache,
+    zero_flags: bool,
+) -> anyhow::Result<Vec<u8>> {
+    let (mut root, buffer) =
+        convert_positioned_models_to_gltf(&[model], &[], Some(palette), Some(textures), false)?;
+    if zero_flags {
+        for node in &mut root.nodes {
+            if node.name.as_deref() == Some(name) {
+                let mut extras: serde_json::Value = serde_json::from_str(
+                    node.extras
+                        .as_ref()
+                        .context("actor render node extras absent")?
+                        .get(),
+                )?;
+                extras["cyrus_actor_render"] = serde_json::json!({"version": 1, "draw_flags": 0});
+                node.extras = Some(serde_json::value::to_raw_value(&extras)?);
+            }
+        }
+    }
+    Ok(to_glb(&root, &buffer)?)
 }
 
 /// Resolve zero flags only when initialization and every possible first-model ROB match agree.
@@ -176,6 +302,48 @@ fn retains_initialized_flags(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reused_actor_media_still_publishes_and_respects_the_byte_budget() -> anyhow::Result<()> {
+        let mut cache = ActorModelCache {
+            limit: 3,
+            ..Default::default()
+        };
+        let mut output = BTreeMap::<String, Vec<u8>>::new();
+        cache.publish([1; 32], Path::new("first.glb"), &mut output, || {
+            Ok((vec![1, 2], true))
+        })?;
+        cache.publish([1; 32], Path::new("second.glb"), &mut output, || {
+            anyhow::bail!("unexpected reconversion")
+        })?;
+        assert_eq!(output["first.glb"], output["second.glb"]);
+        cache.publish([2; 32], Path::new("third.glb"), &mut output, || {
+            Ok((vec![3, 4], true))
+        })?;
+        assert!(cache.bytes <= cache.limit);
+        assert_eq!(output["third.glb"], vec![3, 4]);
+        assert!(
+            cache
+                .publish([2; 32], Path::new("../invalid.glb"), &mut output, || Ok((
+                    vec![],
+                    true
+                )))
+                .is_err()
+        );
+        cache.publish([3; 32], Path::new("fallback.glb"), &mut output, || {
+            Ok((vec![5], false))
+        })?;
+        cache.publish([3; 32], Path::new("retry.glb"), &mut output, || {
+            Ok((vec![6], true))
+        })?;
+        assert_eq!(
+            output["retry.glb"],
+            vec![6],
+            "fallback diagnostics must be freshly resolved"
+        );
+
+        Ok(())
+    }
 
     #[test]
     fn zero_actor_flags_require_all_possible_first_archive_matches_to_agree() {

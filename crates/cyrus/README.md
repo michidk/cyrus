@@ -415,3 +415,5 @@ acknowledgement. Actual decision observations and the final sample must establis
 equivalence to the recording separately. Ordinary gameplay retains its existing
 clock path; the replay timeline does not replace effective intervals with sample
 gaps or alter RNG, combat state or inputs.
+
+Original-session admission batches its fresh saved-world exports, reusing bounded actor media within that request while preserving complete logical validation and publication failures.

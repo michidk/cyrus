@@ -71,9 +71,34 @@ impl ScriptWorld {
     /// task, global and shared service replacements must join the same off-live
     /// candidate before session publication. Attached families require their own
     /// complete load binding and reject here; detached link caches are retained.
+    /// Currently attached receivers require combined actor and rope restoration.
     pub fn restore_original_actor_states(
         &mut self,
         bindings: &[(ScriptActorId, &SaveObject)],
+    ) -> Result<()> {
+        for &(actor, _) in bindings {
+            let index = self.resolve(actor)?;
+            anyhow::ensure!(
+                !self.actors[index]
+                    .control
+                    .as_ref()
+                    .is_some_and(|control| control.rope_attached)
+                    && !self
+                        .ropes
+                        .iter()
+                        .any(|rope| rope.attachments.iter().any(|entry| entry.actor == index)),
+                "world {} actor {index}: existing rope attachment requires combined actor and rope restoration",
+                self.world
+            );
+        }
+        self.restore_original_actor_states_with_rope_bindings(bindings, &BTreeSet::new())
+    }
+
+    /// Rope receivers have already passed the complete rope component's validation.
+    pub(super) fn restore_original_actor_states_with_rope_bindings(
+        &mut self,
+        bindings: &[(ScriptActorId, &SaveObject)],
+        rope_actors: &BTreeSet<usize>,
     ) -> Result<()> {
         let mut indices = BTreeSet::new();
         let mut initialized = Vec::with_capacity(bindings.len());
@@ -134,8 +159,8 @@ impl ScriptWorld {
                     })
                     .transpose()?;
                 anyhow::ensure!(
-                    object.attachment.is_none(),
-                    "original rope attachment binding unsupported"
+                    object.rope_attachment()?.is_none() || rope_actors.contains(&id.index),
+                    "original rope attachment requires complete actor/rope binding"
                 );
                 let translation = state.model_transform.translation();
                 let matrix = state.model_transform.matrix();
@@ -215,6 +240,7 @@ impl ScriptWorld {
                 .as_mut()
                 .expect("original actor preparation requires control");
             apply_controller(control, retained.controller, retained.spatial);
+            control.rope_attached = rope_actors.contains(&index);
             if let ScriptActorSource::Created(name) = &actor.source {
                 actor.source = ScriptActorSource::RestoredCreated(name.clone());
             }

@@ -45,10 +45,11 @@ pub(super) fn prepare(
         snapshot.current_scene_name(),
         prior_ids.union(&saved_ids).copied(),
     );
+    let mut exporter = cyrus_assets::scene::SceneExportBatch::open(install)?;
     let worlds = prior_ids
         .union(&saved_ids)
         .map(|&id| {
-            let world = InstalledWorld::load(id, &names[&id], install)?;
+            let world = InstalledWorld::load(id, &names[&id], install, &mut exporter)?;
             for saved in std::iter::once(&slot.game)
                 .chain(slot.maps.values())
                 .filter(|saved| saved.metadata.world_id == id)
@@ -207,24 +208,25 @@ fn sources<'a>(
 }
 
 impl InstalledWorld {
-    fn load(id: u32, name: &str, install: &GameInstall) -> Result<Self> {
+    fn load(
+        id: u32,
+        name: &str,
+        install: &GameInstall,
+        exporter: &mut cyrus_assets::scene::SceneExportBatch,
+    ) -> Result<Self> {
         let started = std::time::Instant::now();
         ensure!(
             cyrus_assets::scene::world_index(install, name)? == id,
             "original import world {id}: installed scene {name:?} identity differs"
         );
         let cache = cyrus_config::cache_dir();
-        let prepared = cyrus_assets::scene::export_scene_sources_reporting(
-            install,
-            name,
-            &cache.join(format!("{name}.glb")),
-            &|_, _, stage| {
+        let prepared =
+            exporter.export_sources(name, &cache.join(format!("{name}.glb")), &|_, _, stage| {
                 log::debug!(
                     "original import world {id}: {stage} at {:?}",
                     started.elapsed()
                 );
-            },
-        )?;
+            })?;
         let scripts = prepared.scripts;
         let animations = prepared.animations;
         let player = PlayerScene::from_data(prepared.player)
@@ -305,9 +307,11 @@ mod tests {
             return Ok(());
         };
         let install = GameInstall::locate(Some(Path::new(&root)))?;
+        let mut exporter = cyrus_assets::scene::SceneExportBatch::open(&install)?;
         for name in ["START", "DRINT"] {
             let id = cyrus_assets::scene::world_index(&install, name)?;
-            let worlds = BTreeMap::from([(id, InstalledWorld::load(id, name, &install)?)]);
+            let worlds =
+                BTreeMap::from([(id, InstalledWorld::load(id, name, &install, &mut exporter)?)]);
             let cache = cyrus_config::cache_dir();
             let legacy_scripts: Scripts =
                 serde_json::from_slice(&std::fs::read(cache.join(format!("{name}.scripts")))?)?;

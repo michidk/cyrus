@@ -120,7 +120,7 @@ impl ScriptWorld {
             }
         }
         self.prepare_original_combat_allocations(sources.animations, &combat_order)?;
-        self.restore_original_actor_states(&bindings)?;
+        self.restore_original_actors_and_ropes(&bindings, allocations.ropes, &ropes)?;
         self.restore_original_actor_lists(&bindings)?;
         self.restore_original_combat(&bindings)?;
         let animated = bindings
@@ -132,7 +132,6 @@ impl ScriptWorld {
         self.restore_original_model_presentations(&bindings, sources.animations)?;
         self.restore_original_presentation(&bindings)?;
         self.restore_original_families(&bindings, &families)?;
-        self.restore_original_ropes(allocations.ropes, &ropes, &objects)?;
         self.restore_original_camera(&bindings, &cameras, &camera_globals)?;
         self.globals.dialogue = Some(super::super::DialogueState::from_original_load(
             &sources.scripts.dialogue,

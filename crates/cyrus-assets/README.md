@@ -54,6 +54,14 @@ publishes all sidecars and generated media; stale disk sidecars never supply the
 request-owned records. Existing export-only APIs keep their unit-returning contract.
 Only JSON metadata takes the legacy decimal decode step, preserving source
 fingerprints without reparsing large typed frame, collision and environment arrays.
+`scene::SceneExportBatch` shares one fresh read-only scan across a multi-world
+request and reuses up to 32 MiB of equivalent actor-model GLBs. Base-pose geometry,
+name, palette and initialized drawing flags identify reusable media within that
+immutable source request. Models with matching world-flat overrides or missing-texture
+reports are exported afresh so texture context and diagnostics remain unchanged.
+Every world's logical records are freshly prepared,
+and every generated output is still published and checked. Batches do not
+persist across requests or installation changes.
 
 `docs/MAP.md` lists every module. HUD font styles retain the installed colour scale
 and independent main/shadow alpha; legacy alpha-only records retain full colour.

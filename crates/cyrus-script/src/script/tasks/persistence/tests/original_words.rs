@@ -197,6 +197,127 @@ fn original_native_factory_validates_contracts_and_rejects_unbound_state() {
 }
 
 #[test]
+fn original_wander_words_restore_signed_speed_and_low_word_phase() {
+    let vm = contract_vm(Native::WanderToLocation, CallKind::Multitask, &[0, 4]);
+    for (phase, started) in [(0, false), (1, true), (2, true), (0xffff0000, false)] {
+        let native = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [17, (-81i32) as u32, 29, phase])]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(native.snapshot()).unwrap()["tasks"][0]["state"],
+            json!({"WanderLocation":{"started":started,"speed":-81}})
+        );
+        let restored = NativeTasks::from_snapshot(
+            native.snapshot(),
+            &vm,
+            &BTreeMap::from([(1, 1)]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(restored.snapshot()).unwrap(),
+            serde_json::to_value(native.snapshot()).unwrap()
+        );
+    }
+    assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_err());
+    for words in [BTreeMap::new(), BTreeMap::from([(2, [0; 4])])] {
+        assert!(
+            NativeTasks::from_original_with_words(&vm, &words, NativeTaskBindings::default())
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn original_face_player_restores_without_starting_or_reading_unused_words() {
+    let vm = contract_vm(Native::FacePlayer, CallKind::Task, &[10]);
+    let restored = NativeTasks::from_original_with_words(
+        &vm,
+        &BTreeMap::from([(1, [17, 29, 41, 53])]),
+        NativeTaskBindings::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(restored.snapshot()).unwrap()["tasks"][0]["state"],
+        json!("FacePlayer")
+    );
+    assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_ok());
+}
+
+#[test]
+fn original_wander_continues_without_a_callback_or_recomputing_saved_speed() {
+    let program = code(Native::WanderToLocation, CallKind::Task, &[0, 0]);
+    let sources = BTreeMap::from([(CodeOrigin(10), program)]);
+    let saved = contract_vm(Native::WanderToLocation, CallKind::Task, &[0, 0]);
+    let native = NativeTasks::from_original_with_words(
+        &saved,
+        &BTreeMap::from([(1, [0, 1000, 0, 1])]),
+        NativeTaskBindings::default(),
+    )
+    .unwrap();
+    let mut runtime = Runtime::from_snapshot(
+        CodeOrigin(10),
+        saved,
+        &sources,
+        &BTreeMap::from([(1, 1)]),
+        "original wander TEST".into(),
+    )
+    .unwrap();
+    let mut host = NativeHost {
+        native,
+        position: [100, 200, 2300],
+        ..Default::default()
+    };
+    runtime.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    assert_eq!(host.position, [100, 200, 1300]);
+    assert_eq!(runtime.active_tasks(), 1);
+    let saved = runtime.snapshot(&sources).unwrap();
+    let (mut runtime, mut host) = resume(&saved, host.native.snapshot(), &sources, &host);
+    runtime.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    assert_eq!(host.position, [100, 200, 300]);
+    assert_eq!(runtime.active_tasks(), 0);
+    assert_eq!(host.calls, 0);
+    assert_eq!(host.polls, 1);
+}
+
+#[test]
+fn original_wander_unstarted_phase_computes_speed_on_first_resumed_poll() {
+    let program = code(Native::WanderToLocation, CallKind::Task, &[0, 4]);
+    let sources = BTreeMap::from([(CodeOrigin(10), program)]);
+    let saved = contract_vm(Native::WanderToLocation, CallKind::Task, &[0, 4]);
+    let native = NativeTasks::from_original_with_words(
+        &saved,
+        &BTreeMap::from([(1, [0, 9999, 0, 0xffff0000])]),
+        NativeTaskBindings::default(),
+    )
+    .unwrap();
+    let mut runtime = Runtime::from_snapshot(
+        CodeOrigin(10),
+        saved,
+        &sources,
+        &BTreeMap::from([(1, 1)]),
+        "unstarted original wander TEST".into(),
+    )
+    .unwrap();
+    let mut host = NativeHost {
+        native,
+        position: [100, 200, 4300],
+        ..Default::default()
+    };
+    runtime.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();
+    assert_eq!(host.position, [100, 200, 3300]);
+    assert_eq!(host.calls, 0);
+    assert_eq!(host.polls, 1);
+    assert_eq!(
+        serde_json::to_value(host.native.snapshot()).unwrap()["tasks"][0]["state"],
+        json!({"WanderLocation":{"started":true,"speed":1000}})
+    );
+}
+
+#[test]
 fn original_spatial_words_resume_the_saved_target_on_the_first_update() {
     let (mut vm, mut host, sources) = begin(Native::MoveByAxis, &[0, 4096, 8]);
     vm.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();

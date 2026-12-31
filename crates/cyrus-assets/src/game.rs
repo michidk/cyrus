@@ -50,6 +50,16 @@ pub(crate) fn scene(
     out: &Path,
     output: &mut dyn Output,
 ) -> Result<SceneSources> {
+    scene_with_model_cache(source, name, out, output, None)
+}
+
+pub(crate) fn scene_with_model_cache(
+    source: &dyn ReadAssets,
+    name: &str,
+    out: &Path,
+    output: &mut dyn Output,
+    models: Option<&mut crate::player_export::models::ActorModelCache>,
+) -> Result<SceneSources> {
     source.progress(0, 6, "World geometry");
     let mut world = crate::runtime::geometry::world(source, name)?;
     let entry = &world.entry;
@@ -73,6 +83,7 @@ pub(crate) fn scene(
         out,
         output,
         &prepared.weapons,
+        models,
     )?;
     crate::runtime::geometry::report_textures(source, &world.textures);
     source.progress(3, 6, "Environment");

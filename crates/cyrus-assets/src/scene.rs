@@ -59,6 +59,44 @@ fn decode_exported_metadata(value: &serde_json::Value) -> anyhow::Result<serde_j
     Ok(serde_json::from_slice(&serde_json::to_vec(value)?)?)
 }
 
+/// A fresh read-only source scan and bounded actor-media reuse for one multi-world request.
+/// Logical records are prepared afresh and every output is published for each world.
+/// Drop the batch when the request ends; sources must remain unchanged during its lifetime.
+pub struct SceneExportBatch {
+    files: crate::native::Files,
+    models: crate::player_export::models::ActorModelCache,
+}
+
+impl SceneExportBatch {
+    /// Capture the source manifest for one request against an unchanged installation.
+    pub fn open(install: &GameInstall) -> anyhow::Result<Self> {
+        Ok(Self {
+            files: crate::native::Files::scan(install, false)?,
+            models: Default::default(),
+        })
+    }
+
+    /// Run the complete export, retaining the same decoded logical records as a single export.
+    pub fn export_sources(
+        &mut self,
+        name: &str,
+        out: &Path,
+        progress: &dyn Fn(usize, usize, &str),
+    ) -> anyhow::Result<crate::game::SceneSources> {
+        let mut sources = export_from_files(
+            &self.files,
+            name,
+            out,
+            progress,
+            &|_| {},
+            Some(&mut self.models),
+        )?;
+        sources.animations.metadata = decode_exported_metadata(&sources.animations.metadata)?;
+        sources.player.definition = decode_exported_metadata(&sources.player.definition)?;
+        Ok(sources)
+    }
+}
+
 fn export_scene_sources_observing(
     install: &GameInstall,
     name: &str,
@@ -66,8 +104,20 @@ fn export_scene_sources_observing(
     progress: &dyn Fn(usize, usize, &str),
     diagnostic: &dyn Fn(crate::source::PreparationDiagnostic),
 ) -> anyhow::Result<crate::game::SceneSources> {
+    let files = crate::native::Files::scan(install, false)?;
+    export_from_files(&files, name, out, progress, diagnostic, None)
+}
+
+fn export_from_files(
+    files: &crate::native::Files,
+    name: &str,
+    out: &Path,
+    progress: &dyn Fn(usize, usize, &str),
+    diagnostic: &dyn Fn(crate::source::PreparationDiagnostic),
+    models: Option<&mut crate::player_export::models::ActorModelCache>,
+) -> anyhow::Result<crate::game::SceneSources> {
     struct Reporting<'a> {
-        files: crate::native::Files,
+        files: &'a crate::native::Files,
         progress: &'a dyn Fn(usize, usize, &str),
         diagnostic: &'a dyn Fn(crate::source::PreparationDiagnostic),
     }
@@ -86,7 +136,7 @@ fn export_scene_sources_observing(
         }
     }
     let source = Reporting {
-        files: crate::native::Files::scan(install, false)?,
+        files,
         progress,
         diagnostic,
     };
@@ -94,11 +144,12 @@ fn export_scene_sources_observing(
         out.file_name()
             .ok_or_else(|| anyhow::anyhow!("scene output has no filename"))?,
     );
-    let sources = crate::game::scene(
+    let sources = crate::game::scene_with_model_cache(
         &source,
         name,
         filename,
         &mut crate::preparation::DiskOutput(out.parent().unwrap_or(Path::new("."))),
+        models,
     )?;
     info!("scene {name}: exported to {}", out.display());
     Ok(sources)
@@ -106,6 +157,135 @@ fn export_scene_sources_observing(
 
 #[cfg(test)]
 mod source_tests {
+    #[test]
+    fn batch_actor_media_matches_fresh_exports_and_reuses_identical_inputs() -> anyhow::Result<()> {
+        let Ok(install) = crate::install::GameInstall::locate(None) else {
+            eprintln!("skipped: no install (batch actor export equivalence)");
+            return Ok(());
+        };
+        struct Scratch(std::path::PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let scratch = Scratch(std::env::temp_dir().join(format!(
+            "cyrus-batch-actors-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        )));
+        let expected = scratch.0.join("expected");
+        let first = scratch.0.join("first");
+        let second = scratch.0.join("second");
+        let third = scratch.0.join("third");
+        for path in [&expected, &first, &second, &third] {
+            std::fs::create_dir_all(path)?;
+        }
+        let baseline = super::export_scene_sources_reporting(
+            &install,
+            "DRINT",
+            &expected.join("world.glb"),
+            &|_, _, _| {},
+        )?;
+        let mut batch = super::SceneExportBatch::open(&install)?;
+        batch.export_sources("START", &first.join("world.glb"), &|_, _, _| {})?;
+        let actual = batch.export_sources("DRINT", &second.join("world.glb"), &|_, _, _| {})?;
+        let hits = batch.models.hits;
+        batch.export_sources("DRINT", &third.join("world.glb"), &|_, _, _| {})?;
+        assert!(
+            batch.models.hits > hits,
+            "identical actor inputs must reuse conversion"
+        );
+        assert_eq!(
+            serde_json::to_vec(&baseline.scripts)?,
+            serde_json::to_vec(&actual.scripts)?
+        );
+        assert_eq!(
+            serde_json::to_vec(&baseline.animations)?,
+            serde_json::to_vec(&actual.animations)?
+        );
+        assert_eq!(
+            serde_json::to_vec(&baseline.player)?,
+            serde_json::to_vec(&actual.player)?
+        );
+        assert_eq!(
+            serde_json::to_vec(&baseline.environment)?,
+            serde_json::to_vec(&actual.environment)?
+        );
+        fn actor_files(
+            root: &std::path::Path,
+        ) -> anyhow::Result<std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>> {
+            let directory = root.join("world.player-models");
+            walkdir::WalkDir::new(&directory)
+                .into_iter()
+                .filter_map(|item| match item {
+                    Ok(item) if item.file_type().is_file() => Some(Ok(item.into_path())),
+                    Ok(_) => None,
+                    Err(error) => Some(Err(error)),
+                })
+                .map(|path| {
+                    let path = path?;
+                    Ok((
+                        path.strip_prefix(&directory)?.to_owned(),
+                        std::fs::read(path)?,
+                    ))
+                })
+                .collect()
+        }
+        let expected = actor_files(&expected)?;
+        assert!(!expected.is_empty());
+        assert_eq!(expected, actor_files(&second)?);
+        assert_eq!(expected, actor_files(&third)?);
+        Ok(())
+    }
+
+    #[test]
+    fn actor_media_key_distinguishes_geometry_palette_name_and_draw_flags() -> anyhow::Result<()> {
+        let Ok(install) = crate::install::GameInstall::locate(None) else {
+            eprintln!("skipped: no install (actor media input identity)");
+            return Ok(());
+        };
+        let files = crate::native::Files::scan(&install, false)?;
+        let world = crate::runtime::geometry::world(&files, "START")?;
+        let model = &world
+            .models
+            .first()
+            .expect("START has installed models")
+            .model;
+        let key = crate::player_export::models::model_key("MODEL", model, &world.palette, false)?;
+        let mut animation_only = model.clone();
+        animation_only
+            .frame_vertex_data
+            .push(rgpre::import::model3d::FrameVertexData { coords: vec![] });
+        assert_eq!(
+            key,
+            crate::player_export::models::model_key(
+                "MODEL",
+                &animation_only,
+                &world.palette,
+                false
+            )?,
+            "separately prepared animation poses do not enter static GLBs"
+        );
+        let mut changed = model.clone();
+        changed.header.radius = changed.header.radius.wrapping_add(1);
+        let mut palette = rgpre::import::palette::Palette {
+            colors: world.palette.colors,
+        };
+        palette.colors[1][0] ^= 1;
+        for other in [
+            crate::player_export::models::model_key("OTHER", model, &world.palette, false)?,
+            crate::player_export::models::model_key("MODEL", &changed, &world.palette, false)?,
+            crate::player_export::models::model_key("MODEL", model, &palette, false)?,
+            crate::player_export::models::model_key("MODEL", model, &world.palette, true)?,
+        ] {
+            assert_ne!(key, other);
+        }
+        Ok(())
+    }
+
     #[test]
     fn prepared_metadata_retains_legacy_decimal_decode() -> anyhow::Result<()> {
         let value = serde_json::json!({

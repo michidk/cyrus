@@ -1,5 +1,9 @@
 # cyrus-script
 
+Original-save continuation restores WanderToLocation's retained signed speed and
+low-word started phase without restarting the task. FacePlayer resumes from its
+saved VM timer and restored receiver/player poses; it has no task-local words.
+
 Game scripting host, player input and controller rules, the shared simulation
 clock and the in-game screens (logbook, inventory, item viewer, island map,
 console). It runs SOUP programs from `cyrus-soup` against `cyrus-world`,
@@ -338,6 +342,12 @@ model transforms, torch counters and detached position-link caches. The camera
 has a controller allocation alongside its independent spatial owner. Invalid
 bindings leave the existing world unchanged. Attached families and rope
 attachments require additional load bindings and are rejected by this operation.
+`restore_original_actors_and_ropes` binds saved attachment identities and nodes to
+initialized ropes, then replaces actor and rope state together without callbacks.
+Invalid owners or nodes leave both components unchanged. The composed original
+world importer uses this transaction before publishing its candidate.
+Actor-only and rope-only restoration reject replacements of existing attachments
+so neither owner can be changed independently of the other.
 This component transaction does not enable original session admission. The host
 must compose it with interpreter, task, navigation, animation and shared service
 replacements off-live before publishing a complete session.
