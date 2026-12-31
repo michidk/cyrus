@@ -36,3 +36,7 @@ the session random stream, `AppState`, movie unlocks and ropes. It builds on
 cargo test -p cyrus-game
 just verify game
 ```
+
+The random draw tracing contract runs in its own integration-test executable so
+concurrent unit tests cannot register its tracing callsite without a subscriber.
+The test checks all three events and their exact consumer locations and states.
