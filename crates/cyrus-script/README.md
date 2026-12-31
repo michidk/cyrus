@@ -3,6 +3,13 @@
 Original-save continuation restores WanderToLocation's retained signed speed and
 low-word started phase without restarting the task. FacePlayer resumes from its
 saved VM timer and restored receiver/player poses; it has no task-local words.
+WalkForward likewise resumes without private words. ShowObjLoc retains its
+wrapping invocation counter without replaying camera setup. RtxAnim retains its
+dialogue record, sample and animation-cycle index against restored playback and
+the original-load cleared dialogue owner; it does not recreate a cleared line.
+Sequential original loads retain actor aliases only when the allocation match
+is unique in both sessions. Repeated created objects or shells do not collapse
+onto one receiver; a retained owner requiring an ambiguous alias still rejects.
 
 Game scripting host, player input and controller rules, the shared simulation
 clock and the in-game screens (logbook, inventory, item viewer, island map,

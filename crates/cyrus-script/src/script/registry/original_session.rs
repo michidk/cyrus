@@ -152,43 +152,21 @@ impl ScriptActors {
             )?;
             worlds.insert(world_id, world);
         }
-        let actor_bindings =
-            self.current
-                .iter()
-                .chain(self.visited.values())
-                .flat_map(|old| {
-                    worlds.get(&old.world).into_iter().flat_map(move |new| {
-                        old.actors
-                            .iter()
-                            .enumerate()
-                            .filter_map(move |(index, actor)| {
-                                let replacement = new.actors.iter().enumerate().find(
-                                    |(destination, candidate)| {
-                                        (!matches!(actor.source, ScriptActorSource::Map(_))
-                                            || *destination == index)
-                                            && std::mem::discriminant(&candidate.source)
-                                                == std::mem::discriminant(&actor.source)
-                                            && candidate.name() == actor.name()
-                                            && candidate.runtime_identifier
-                                                == actor.runtime_identifier
-                                    },
-                                );
-                                replacement.map(|(destination, _)| {
-                                    (
-                                        ScriptActorId {
-                                            generation: old.generation,
-                                            index,
-                                        },
-                                        ScriptActorId {
-                                            generation: new.generation,
-                                            index: destination,
-                                        },
-                                    )
-                                })
-                            })
-                    })
+        let actor_bindings = self
+            .current
+            .iter()
+            .chain(self.visited.values())
+            .flat_map(|old| {
+                worlds.get(&old.world).into_iter().flat_map(move |new| {
+                    retained_actor_bindings(
+                        old.generation,
+                        &old.actors,
+                        new.generation,
+                        &new.actors,
+                    )
                 })
-                .collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
         let prior = self
             .current
             .as_ref()
@@ -267,6 +245,57 @@ impl ScriptActors {
     }
 }
 
+fn retained_allocation_matches(
+    old_index: usize,
+    old: &ScriptActor,
+    new_index: usize,
+    new: &ScriptActor,
+) -> bool {
+    (!matches!(old.source, ScriptActorSource::Map(_)) || old_index == new_index)
+        && std::mem::discriminant(&new.source) == std::mem::discriminant(&old.source)
+        && new.name() == old.name()
+        && new.runtime_identifier == old.runtime_identifier
+}
+
+fn retained_actor_bindings(
+    old_generation: u64,
+    old: &[ScriptActor],
+    new_generation: u64,
+    new: &[ScriptActor],
+) -> Vec<(ScriptActorId, ScriptActorId)> {
+    old.iter()
+        .enumerate()
+        .filter_map(|(index, actor)| {
+            let mut candidates = new.iter().enumerate().filter(|(destination, candidate)| {
+                retained_allocation_matches(index, actor, *destination, candidate)
+            });
+            let (destination, candidate) = candidates.next()?;
+            if candidates.next().is_some()
+                || old
+                    .iter()
+                    .enumerate()
+                    .filter(|(source, prior)| {
+                        retained_allocation_matches(*source, prior, destination, candidate)
+                    })
+                    .count()
+                    != 1
+            {
+                return None;
+            }
+            Some((
+                ScriptActorId {
+                    generation: old_generation,
+                    index,
+                },
+                ScriptActorId {
+                    generation: new_generation,
+                    index: destination,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Original document and independently prepared sources for atomic logical admission.
 /// Audio and rendered host owners must join the enclosing session publication.
 pub struct OriginalSessionImport<'a> {
@@ -306,5 +335,150 @@ impl LogicalSessionCandidate {
             toggles: self.toggles,
             bios_tick: self.clock.bios_sample(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::script::activation::NativeSource;
+
+    fn restored_actor(name: &str) -> ScriptActor {
+        let mut actor = ScriptActor::shell(1, 0, name, None);
+        actor.source = ScriptActorSource::RestoredCreated(name.to_owned());
+        actor.runtime_identifier = Some(0);
+        actor
+    }
+
+    #[test]
+    fn repeated_restored_allocations_do_not_collapse_or_invent_identity() {
+        for (old_count, new_count) in [(2, 1), (1, 2), (2, 2)] {
+            let old = (0..old_count)
+                .map(|_| restored_actor("BOLT"))
+                .collect::<Vec<_>>();
+            let new = (0..new_count)
+                .map(|_| restored_actor("BOLT"))
+                .collect::<Vec<_>>();
+            assert!(retained_actor_bindings(1, &old, 2, &new).is_empty());
+        }
+    }
+
+    #[test]
+    fn unambiguous_allocations_keep_their_bindings_beside_duplicates() {
+        let old = [
+            restored_actor("BOLT"),
+            restored_actor("BOLT"),
+            restored_actor("UNIQUE"),
+        ];
+        let new = [restored_actor("UNIQUE"), restored_actor("BOLT")];
+        assert_eq!(
+            retained_actor_bindings(1, &old, 2, &new),
+            vec![(
+                ScriptActorId {
+                    generation: 1,
+                    index: 2
+                },
+                ScriptActorId {
+                    generation: 2,
+                    index: 0
+                }
+            )]
+        );
+    }
+
+    #[test]
+    fn duplicate_shells_are_not_retained_as_one_owner() {
+        let old = [
+            ScriptActor::shell(1, 0, "COMMON", None),
+            ScriptActor::shell(1, 1, "COMMON", None),
+        ];
+        let new = [ScriptActor::shell(1, 0, "COMMON", None)];
+        assert!(retained_actor_bindings(1, &old, 2, &new).is_empty());
+    }
+
+    #[test]
+    fn ambiguous_referenced_owner_still_rejects_original_restoration() -> Result<()> {
+        let old = [restored_actor("BOLT"), restored_actor("BOLT")];
+        let new = [restored_actor("BOLT")];
+        let bindings = retained_actor_bindings(1, &old, 2, &new);
+        let mut globals = super::super::super::GameplayGlobals::new_session();
+        globals.native_source = NativeSource::Actor {
+            generation: 1,
+            index: 0,
+        };
+        let settings = cyrus_assets::script::DialogueSettings {
+            menu_start: [0; 2],
+            max_menu_items: 300,
+            max_dialog_lines: 16,
+            max_text_width: 150,
+            menu_traverse_delay: 1,
+            print_text: false,
+            use_speech: false,
+            max_distance: 0,
+            rtx_filename: String::new(),
+        };
+        let saved = SaveGameplayGlobals::parse(&[0; 1542])?;
+        let session = SaveSessionGlobals::parse(&[0; 1666])?;
+        let error = super::super::super::GameplayGlobals::from_original_load(
+            &globals,
+            &saved,
+            &session,
+            &settings,
+            &bindings,
+            &BTreeMap::new(),
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("retained native source actor 1/0 replacement absent"),
+            "{error:#}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn allocation_roles_do_not_alias_shared_names() {
+        let shell = || {
+            let mut actor = ScriptActor::shell(1, 0, "BOLT", None);
+            actor.runtime_identifier = Some(0);
+            actor
+        };
+        let old = [shell(), restored_actor("BOLT")];
+        let new = [restored_actor("BOLT"), shell()];
+        let bindings = retained_actor_bindings(1, &old, 2, &new);
+        assert_eq!(bindings.len(), 2);
+        assert_eq!(bindings[0].1.index, 1);
+        assert_eq!(bindings[1].1.index, 0);
+    }
+
+    #[test]
+    fn authored_allocations_keep_their_indices_even_with_shared_names() {
+        let map_actor = || {
+            let mut actor = restored_actor("BOLT");
+            actor.source = ScriptActorSource::Map(Instance {
+                object_id: 1,
+                actor: "BOLT".into(),
+                object_type: Default::default(),
+                active: 0,
+                model_name: String::new(),
+                model_mode: 0,
+                light_intensity: 0,
+                light_radius: 0,
+                light_rgb: [0; 3],
+                texture: 0,
+                map_position: [0; 3],
+                angles: [0; 3],
+            });
+            actor
+        };
+        let bindings = retained_actor_bindings(
+            1,
+            &[map_actor(), map_actor()],
+            2,
+            &[map_actor(), map_actor()],
+        );
+        assert_eq!(bindings.len(), 2);
+        assert!(bindings.iter().all(|(old, new)| old.index == new.index));
     }
 }

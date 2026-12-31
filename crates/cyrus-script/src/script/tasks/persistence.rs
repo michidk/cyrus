@@ -126,6 +126,19 @@ impl NativeTasks {
                 Native::MoveToLocation => Task::Location,
                 Native::MoveToMarker => Task::Marker,
                 Native::FacePlayer => Task::FacePlayer,
+                Native::WalkForward => Task::WalkForward,
+                Native::ShowObjLoc => {
+                    let &[counter, _, _, _] = retained.with_context(|| {
+                        format!(
+                            "original showObjLoc token {} requires saved words",
+                            call.token
+                        )
+                    })?;
+                    Task::ShowLocation {
+                        command: crate::script::camera::LocationCommand::ObjectLoc,
+                        counter,
+                    }
+                }
                 Native::WanderToLocation => {
                     let &[_, speed, _, phase] = retained.with_context(|| {
                         format!(
@@ -208,6 +221,45 @@ impl NativeTasks {
                             Lookup::Done
                         },
                     })
+                }
+                Native::RtxAnim => {
+                    let &[sample, packed, _, _] = retained.with_context(|| {
+                        format!("original rtxAnim token {} requires saved words", call.token)
+                    })?;
+                    ensure!(
+                        sample < 16 || sample == u32::MAX,
+                        "original rtxAnim token {} has unsupported sample slot",
+                        call.token
+                    );
+                    let dialogue = bindings
+                        .dialogue
+                        .context("original rtxAnim cleared dialogue owner unavailable")?;
+                    dialogue.validate_original_load()?;
+                    let record = u32::from(packed as u16);
+                    ensure!(
+                        record < dialogue.settings().max_dialog_lines,
+                        "original rtxAnim token {} record {record} exceeds installed dialogue table",
+                        call.token
+                    );
+                    let index = packed >> u16::BITS;
+                    ensure!(
+                        index < 3,
+                        "original rtxAnim token {} cycle index {index} exceeds three",
+                        call.token
+                    );
+                    Task::SpeakerAnimation {
+                        speech: Speech {
+                            record: record as i32,
+                            sample: (sample != u32::MAX).then_some(sample as u8),
+                            lookup: if packed == 0 {
+                                Lookup::Idle
+                            } else {
+                                Lookup::Done
+                            },
+                        },
+                        index: index as u8,
+                        player: false,
+                    }
                 }
                 Native::AmbientSound => {
                     let &[sample, second, third, fourth] = retained.with_context(|| {

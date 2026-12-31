@@ -249,6 +249,136 @@ fn original_face_player_restores_without_starting_or_reading_unused_words() {
 }
 
 #[test]
+fn original_walk_forward_restores_without_reading_unused_words() {
+    let vm = contract_vm(Native::WalkForward, CallKind::Task, &[10]);
+    let native = NativeTasks::from_original_with_words(
+        &vm,
+        &BTreeMap::from([(1, [17, 29, 41, 53])]),
+        NativeTaskBindings::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(native.snapshot()).unwrap()["tasks"][0]["state"],
+        json!("WalkForward")
+    );
+    assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_ok());
+}
+
+#[test]
+fn original_location_camera_retains_its_counter_without_starting_the_camera() {
+    let vm = contract_vm(Native::ShowObjLoc, CallKind::Task, &[10, 20, 30]);
+    for counter in [0, 1, 2, u32::MAX] {
+        let native = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [counter, 17, 29, 41])]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(native.snapshot()).unwrap()["tasks"][0]["state"],
+            json!({"ShowLocation":{"command":"ObjectLoc","counter":counter}})
+        );
+        let rebound = NativeTasks::from_snapshot(
+            native.snapshot(),
+            &vm,
+            &BTreeMap::from([(1, 1)]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(rebound.snapshot()).unwrap(),
+            serde_json::to_value(native.snapshot()).unwrap()
+        );
+    }
+    assert!(NativeTasks::from_original(&vm, NativeTaskBindings::default()).is_err());
+    assert!(
+        NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(2, [0; 4])]),
+            NativeTaskBindings::default(),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn original_animated_dialogue_retains_cycle_and_cleared_service_owners() {
+    use cyrus_assets::animation::Animations;
+    let data = Animations {
+        version: 2,
+        world: 0,
+        metadata: json!({"actors":[{"script_name":"ACTOR","animation_groups":[
+            {"group_index":0,"anim_id":1,"anim_type":0,"commands":[{"opcode":0,"frame_reference":0},{"opcode":2,"value":0}]}
+        ]}]}),
+        sections: Default::default(),
+        models: Default::default(),
+        unsupported: Default::default(),
+    };
+    let animation = ActorAnimation::from_asset(&data, "ACTOR", AnimationGroup::PANIC).unwrap();
+    let owner = crate::script::DialogueState::from_original_load(dialogue().settings()).unwrap();
+    let animation_before = serde_json::to_value(animation.snapshot()).unwrap();
+    let dialogue_before = serde_json::to_value(owner.snapshot()).unwrap();
+    let vm = contract_vm(Native::RtxAnim, CallKind::Task, &[123, 10, 11, 12]);
+    let bindings = || NativeTaskBindings {
+        animation: Some(&animation),
+        dialogue: Some(&owner),
+        ..Default::default()
+    };
+    for (record, index, lookup) in [
+        (0, 0, "Idle"),
+        (1, 0, "Done"),
+        (0, 2, "Done"),
+        (19, 1, "Done"),
+    ] {
+        let packed = (index << u16::BITS) | record;
+        let native = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [u32::MAX, packed, 17, 29])]),
+            bindings(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(native.snapshot()).unwrap()["tasks"][0]["state"],
+            json!({"SpeakerAnimation":{"speech":{"record":record,"sample":null,"lookup":lookup},"index":index,"player":false}})
+        );
+        let rebound = NativeTasks::from_snapshot(
+            native.snapshot(),
+            &vm,
+            &BTreeMap::from([(1, 1)]),
+            bindings(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(rebound.snapshot()).unwrap(),
+            serde_json::to_value(native.snapshot()).unwrap()
+        );
+    }
+    for words in [[16, 1, 0, 0], [0, 20, 0, 0], [0, 3 << u16::BITS, 0, 0]] {
+        assert!(
+            NativeTasks::from_original_with_words(&vm, &BTreeMap::from([(1, words)]), bindings(),)
+                .is_err()
+        );
+    }
+    assert!(
+        NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [0, 1, 0, 0])]),
+            NativeTaskBindings::default(),
+        )
+        .is_err()
+    );
+    assert!(NativeTasks::from_original(&vm, bindings()).is_err());
+    assert_eq!(
+        serde_json::to_value(animation.snapshot()).unwrap(),
+        animation_before
+    );
+    assert_eq!(
+        serde_json::to_value(owner.snapshot()).unwrap(),
+        dialogue_before
+    );
+}
+
+#[test]
 fn original_wander_continues_without_a_callback_or_recomputing_saved_speed() {
     let program = code(Native::WanderToLocation, CallKind::Task, &[0, 0]);
     let sources = BTreeMap::from([(CodeOrigin(10), program)]);
@@ -282,6 +412,165 @@ fn original_wander_continues_without_a_callback_or_recomputing_saved_speed() {
     assert_eq!(runtime.active_tasks(), 0);
     assert_eq!(host.calls, 0);
     assert_eq!(host.polls, 1);
+}
+
+#[test]
+fn original_location_camera_resumes_without_replaying_initial_setup() {
+    use crate::script::camera::{CameraSettings, CameraState};
+    use crate::script::tasks::{CameraCall, CameraTarget};
+    let actor = crate::script::ScriptActorId {
+        generation: 1,
+        index: 0,
+    };
+    let vm = contract_vm(Native::ShowObjLoc, CallKind::Task, &[10, 20, 30]);
+    for (counter, elapsed) in [(1, 0), (1, 37), (0, 37), (u32::MAX, 0)] {
+        let mut tasks = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [counter, 17, 29, 41])]),
+            NativeTaskBindings::default(),
+        )
+        .unwrap();
+        let mut camera = CameraState::new(&CameraSettings::default(), actor, actor, 0).unwrap();
+        let mut expected = camera.clone();
+        expected.release_scripted(0, elapsed);
+        assert!(
+            tasks
+                .poll(
+                    1,
+                    &[10, 20, 30].map(Argument::Integer),
+                    Invocation {
+                        elapsed: Some(elapsed),
+                        unpaused_tasks: 1,
+                        unpaused_blocking_tasks: 0,
+                    },
+                    &mut None,
+                    &mut None,
+                    NativeServices {
+                        camera: Some(CameraCall {
+                            state: &mut camera,
+                            requested_slot: Err("unused requested slot".into()),
+                            bound_pose: Err("unused bound pose".into()),
+                            receiver: Ok(CameraTarget {
+                                actor,
+                                camera_move: 0,
+                                pan_type: 0,
+                                offsets: [0; 6],
+                                pose: Ok(([100, 200, 300], [0; 3])),
+                                selected_bound_position: Err("unused bound position".into()),
+                                holding_weapon: Err("unused weapon state".into()),
+                            }),
+                            selected_player: Err("unused selected player".into()),
+                            update: None,
+                        }),
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(camera.snapshot()).unwrap(),
+            serde_json::to_value(expected.snapshot()).unwrap()
+        );
+    }
+}
+
+#[test]
+fn original_animated_dialogue_resumes_without_replaying_speech_or_animation() {
+    use crate::script::tasks::{AnimationCall, PlayerDialogueCall};
+    use crate::script::{DialogueSource, ScriptActorId};
+    #[derive(Debug)]
+    struct Source;
+    impl DialogueSource for Source {
+        fn player_line(
+            &self,
+            _: [u8; 4],
+            _: ScriptActorId,
+            _: u32,
+        ) -> Result<std::task::Poll<Option<crate::script::DialogueLine>>> {
+            panic!("a resumed animated line must not repeat its label lookup")
+        }
+        fn stop_sample(&self, _: u8) -> Result<()> {
+            panic!("a cleared original sample must not be stopped again")
+        }
+        fn update_ambient_rtx(&self, _: u8, _: [i32; 3], _: i32, _: bool) -> Result<bool> {
+            panic!("animated dialogue must not update ambient playback")
+        }
+    }
+    let data = cyrus_assets::animation::Animations {
+        version: 2,
+        world: 0,
+        metadata: json!({"actors":[{"script_name":"ACTOR","animation_groups":[
+            {"group_index":0,"anim_id":1,"anim_type":0,"commands":[{"opcode":0,"frame_reference":0},{"opcode":2,"value":0}]}
+        ]}]}),
+        sections: Default::default(),
+        models: Default::default(),
+        unsupported: Default::default(),
+    };
+    let vm = contract_vm(Native::RtxAnim, CallKind::Task, &[123, 10, 11, 12]);
+    for (record, index, elapsed) in [(1, 0, 0), (1, 0, 37), (0, 2, 0), (19, 1, 37)] {
+        let mut animation =
+            ActorAnimation::from_asset(&data, "ACTOR", AnimationGroup::PANIC).unwrap();
+        let mut owner =
+            crate::script::DialogueState::from_original_load(dialogue().settings()).unwrap();
+        let mut tasks = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [0, (index << u16::BITS) | record, 17, 29])]),
+            NativeTaskBindings {
+                animation: Some(&animation),
+                dialogue: Some(&owner),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let animation_before = serde_json::to_value(animation.snapshot()).unwrap();
+        let dialogue_before = serde_json::to_value(owner.snapshot()).unwrap();
+        let mut frame = None;
+        assert!(
+            tasks
+                .poll(
+                    1,
+                    &[123, 10, 11, 12].map(Argument::Integer),
+                    Invocation {
+                        elapsed: Some(elapsed),
+                        unpaused_tasks: 1,
+                        unpaused_blocking_tasks: 0,
+                    },
+                    &mut Some(AnimationCall {
+                        animation: &mut animation,
+                        ticks: 1,
+                        frame: &mut frame,
+                        sounds: None,
+                    }),
+                    &mut None,
+                    NativeServices {
+                        dialogue: Some(&mut owner),
+                        player_dialogue: Some(PlayerDialogueCall {
+                            source: Some(&Source),
+                            player: None,
+                            reset: Some(false),
+                            speaker: ScriptActorId {
+                                generation: 1,
+                                index: 0
+                            },
+                            speaker_distance: Ok(0),
+                            player_distance: Err("unused player distance".into()),
+                            player_is_receiver: false,
+                        }),
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+        );
+        assert!(frame.is_none());
+        assert_eq!(
+            serde_json::to_value(animation.snapshot()).unwrap(),
+            animation_before
+        );
+        assert_eq!(
+            serde_json::to_value(owner.snapshot()).unwrap(),
+            dialogue_before
+        );
+    }
 }
 
 #[test]
