@@ -199,7 +199,8 @@ fn original_native_factory_validates_contracts_and_rejects_unbound_state() {
 #[test]
 fn original_wander_words_restore_signed_speed_and_low_word_phase() {
     let vm = contract_vm(Native::WanderToLocation, CallKind::Multitask, &[0, 4]);
-    for (phase, started) in [(0, false), (1, true), (2, true), (0xffff0000, false)] {
+    let upper_phase = u32::from(u16::MAX) << u16::BITS;
+    for (phase, started) in [(0, false), (1, true), (2, true), (upper_phase, false)] {
         let native = NativeTasks::from_original_with_words(
             &vm,
             &BTreeMap::from([(1, [17, (-81i32) as u32, 29, phase])]),
@@ -290,7 +291,7 @@ fn original_wander_unstarted_phase_computes_speed_on_first_resumed_poll() {
     let saved = contract_vm(Native::WanderToLocation, CallKind::Task, &[0, 4]);
     let native = NativeTasks::from_original_with_words(
         &saved,
-        &BTreeMap::from([(1, [0, 9999, 0, 0xffff0000])]),
+        &BTreeMap::from([(1, [0, 9999, 0, u32::from(u16::MAX) << u16::BITS])]),
         NativeTaskBindings::default(),
     )
     .unwrap();
