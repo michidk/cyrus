@@ -75,6 +75,15 @@ impl ModelPack {
         let _ = keys;
         false
     }
+
+    fn supports_model(&self, model: &str) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(manifest) = &self.manifest {
+            return manifest.models.contains(model);
+        }
+        let _ = model;
+        false
+    }
 }
 
 pub(crate) fn register(app: &mut App) {
@@ -124,7 +133,11 @@ pub(crate) struct Replacement {
     generated_material: Option<Handle<crate::fog::SceneMaterial>>,
     hidden: bool,
     original_visibility: Option<Visibility>,
+    parts: Vec<Entity>,
 }
+
+#[derive(Component)]
+pub(crate) struct GeneratedPart;
 
 #[derive(Component)]
 pub(crate) struct Unchanged;
@@ -296,6 +309,7 @@ fn replacement(original: &Mesh, extras: &str, refined: &Refined) -> Result<(Mesh
     Ok((mesh, serde_json::to_string(&extras)?))
 }
 
+#[derive(Clone)]
 struct Candidate {
     entity: Entity,
     mesh: Handle<Mesh>,
@@ -311,6 +325,7 @@ struct PreparedReplacement {
     surface: Option<Surface>,
     material: Option<crate::fog::SceneMaterial>,
     vertices: usize,
+    parts: Vec<PreparedReplacement>,
 }
 
 fn static_owner(world: &World, mut entity: Entity) -> Option<(Entity, String)> {
@@ -341,6 +356,7 @@ fn prepare_group(
     world: &World,
     pack: &mut ModelPack,
     sources: Vec<Candidate>,
+    model: &str,
 ) -> Result<Option<Vec<PreparedReplacement>>> {
     let meshes = world.resource::<Assets<Mesh>>();
     let mut originals = Vec::new();
@@ -350,17 +366,14 @@ fn prepare_group(
             .ok_or_else(|| anyhow::anyhow!("source mesh is unavailable"))?;
         let geometry = geometry(original)?;
         let extras: serde_json::Value = serde_json::from_str(&source.extras)?;
-        if extras.get("rgpre_geometry").is_some()
-            || geometry.positions.len() > 60_000
-            || geometry.indices.len() > 15_000
-        {
+        if extras.get("rgpre_geometry").is_some() || geometry.validate().is_err() {
             return Ok(None);
         }
         originals.push((source, geometry));
     }
     let keys = originals
         .iter()
-        .map(|(_, geometry)| geometry.model_key("barrel"))
+        .map(|(_, geometry)| geometry.model_key(model))
         .collect::<Result<Vec<_>>>()?;
     if !pack.supports(keys) {
         return Ok(None);
@@ -368,58 +381,144 @@ fn prepare_group(
     let mut prepared = Vec::new();
     for (source, geometry) in originals {
         let refined = pack
-            .load(&geometry, "barrel")?
+            .load(&geometry, model)?
             .ok_or_else(|| anyhow::anyhow!("completed model group has no artifact"))?;
-        if refined.hidden {
-            prepared.push(PreparedReplacement {
-                extras: source.extras.clone(),
-                source,
-                mesh: None,
-                surface: None,
-                material: None,
-                vertices: 0,
-            });
-            continue;
-        }
-        ensure!(
-            refined.surface.is_some(),
-            "barrel remodel has no independent atlas"
-        );
-        let original = meshes
-            .get(&source.mesh)
-            .ok_or_else(|| anyhow::anyhow!("source mesh disappeared"))?;
-        let (mesh, extras) = replacement(original, &source.extras, refined)?;
-        let material = if refined.surface.is_some() {
-            Some(
-                source
-                    .material
-                    .as_ref()
-                    .and_then(|handle| {
-                        world
-                            .resource::<Assets<crate::fog::SceneMaterial>>()
-                            .get(handle)
-                    })
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("original material is unavailable"))?,
-            )
-        } else {
-            None
-        };
-        let vertices = mesh.count_vertices();
-        prepared.push(PreparedReplacement {
+        prepared.push(prepare_part(world, source, refined)?);
+    }
+    ensure!(
+        prepared.iter().any(|part| part.mesh.is_some()),
+        "completed model group has no visible upstream geometry"
+    );
+    Ok(Some(prepared))
+}
+
+fn prepare_part(
+    world: &World,
+    source: Candidate,
+    refined: &Refined,
+) -> Result<PreparedReplacement> {
+    if refined.hidden {
+        return Ok(PreparedReplacement {
+            extras: source.extras.clone(),
             source,
-            mesh: Some(mesh),
-            extras,
-            surface: refined.surface.clone(),
-            material,
-            vertices,
+            mesh: None,
+            surface: None,
+            material: None,
+            vertices: 0,
+            parts: Vec::new(),
         });
     }
     ensure!(
-        prepared.len() == 2 && prepared.iter().all(|part| part.mesh.is_some()),
-        "barrel group must contain both upstream material parts"
+        refined.surface.is_some(),
+        "upstream remodel has no independent material"
     );
-    Ok(Some(prepared))
+    let meshes = world.resource::<Assets<Mesh>>();
+    let original = meshes
+        .get(&source.mesh)
+        .ok_or_else(|| anyhow::anyhow!("source mesh disappeared"))?;
+    let (mesh, extras) = replacement(original, &source.extras, refined)?;
+    let material = source
+        .material
+        .as_ref()
+        .and_then(|handle| {
+            world
+                .resource::<Assets<crate::fog::SceneMaterial>>()
+                .get(handle)
+        })
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("original material is unavailable"))?;
+    let parts = refined
+        .parts
+        .iter()
+        .map(|part| prepare_part(world, source.clone(), part))
+        .collect::<Result<Vec<_>>>()?;
+    let vertices = mesh.count_vertices() + parts.iter().map(|part| part.vertices).sum::<usize>();
+    Ok(PreparedReplacement {
+        source,
+        mesh: Some(mesh),
+        extras,
+        surface: refined.surface.clone(),
+        material: Some(material),
+        vertices,
+        parts,
+    })
+}
+
+fn generated_material(
+    world: &mut World,
+    surface: Surface,
+    material: crate::fog::SceneMaterial,
+) -> Handle<crate::fog::SceneMaterial> {
+    let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..default()
+    });
+    let mut image = Image::new(
+        Extent3d {
+            width: surface.dimensions[0],
+            height: surface.dimensions[1],
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        surface.rgba,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = sampler.clone();
+    let image = world.resource_mut::<Assets<Image>>().add(image);
+    let normal = if surface.normal_rgba.is_empty() {
+        None
+    } else {
+        let mut normal = Image::new(
+            Extent3d {
+                width: surface.dimensions[0],
+                height: surface.dimensions[1],
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            surface.normal_rgba,
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::default(),
+        );
+        normal.sampler = sampler;
+        Some(world.resource_mut::<Assets<Image>>().add(normal))
+    };
+    let mut material = crate::fog::remodeled_material(&material, image, normal);
+    if surface.both_sides {
+        material.base.cull_mode = None;
+    }
+    world
+        .resource_mut::<Assets<crate::fog::SceneMaterial>>()
+        .add(material)
+}
+
+fn spawn_part(world: &mut World, part: PreparedReplacement, parent: Entity) -> Entity {
+    let mesh = world
+        .resource_mut::<Assets<Mesh>>()
+        .add(part.mesh.expect("visible material part was validated"));
+    let material = generated_material(
+        world,
+        part.surface.expect("material part has its surface"),
+        part.material.expect("source material was prepared"),
+    );
+    let layers = crate::fog::model_render_layers(world, parent);
+    let entity = world
+        .spawn((
+            GeneratedPart,
+            crate::fog::PreparedModel,
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            GltfExtras { value: part.extras },
+            Transform::IDENTITY,
+            Visibility::Hidden,
+            ChildOf(parent),
+        ))
+        .id();
+    if let Some(layers) = layers {
+        world.entity_mut(entity).insert(layers);
+    }
+    entity
 }
 
 fn update_selection(world: &mut World, entity: Entity, selection: Selection) {
@@ -442,6 +541,16 @@ fn update_selection(world: &mut World, entity: Entity, selection: Selection) {
         Selection::Original => current.original_visibility,
         Selection::Reworked => Some(Visibility::Hidden),
     });
+    let parts = current.parts.clone();
+    for part in parts {
+        world
+            .entity_mut(part)
+            .insert(if selection == Selection::Original {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
+    }
     let bounds = world
         .resource::<Assets<Mesh>>()
         .get(&mesh)
@@ -473,7 +582,7 @@ pub(crate) fn apply(world: &mut World) {
         return;
     }
     world.resource_scope(|world, mut pack: Mut<ModelPack>| {
-        let mut query = world.query_filtered::<(Entity, &Mesh3d, &GltfExtras, Option<&Replacement>), (With<crate::fog::PreparedModel>, Without<Unchanged>)>();
+        let mut query = world.query_filtered::<(Entity, &Mesh3d, &GltfExtras, Option<&Replacement>), (With<crate::fog::PreparedModel>, Without<Unchanged>, Without<GeneratedPart>)>();
         let mut groups = std::collections::BTreeMap::<Entity, Vec<Candidate>>::new();
         let mut switch = Vec::new();
         let mut unchanged = Vec::new();
@@ -486,7 +595,7 @@ pub(crate) fn apply(world: &mut World) {
             }
             if pack.selected == Selection::Original { continue; }
             let Some((owner, model)) = static_owner(world, entity) else { continue };
-            if model != "barrel" { unchanged.push(entity); continue; }
+            if !pack.supports_model(&model) { unchanged.push(entity); continue; }
             groups.entry(owner).or_default().push(Candidate {
                 entity, mesh: mesh.0.clone(), extras: extras.value.clone(),
                 material: world.get::<MeshMaterial3d<crate::fog::SceneMaterial>>(entity).map(|material| material.0.clone()),
@@ -502,16 +611,17 @@ pub(crate) fn apply(world: &mut World) {
         }
         let mut remaining = 1_000_000_usize.saturating_sub(allocated);
         for (owner, mut sources) in groups.into_iter().filter(|(owner, _)| !pending.contains(owner)).take(4) {
+            let Some((_, model)) = static_owner(world, owner) else { continue };
             for source in &mut sources {
                 crate::fog::modern_lighting::retain_own_material(world, source.entity);
                 source.material = world.get::<MeshMaterial3d<crate::fog::SceneMaterial>>(source.entity).map(|material| material.0.clone());
             }
             let entities: Vec<_> = sources.iter().map(|source| source.entity).collect();
-            let prepared = match prepare_group(world, &mut pack, sources) {
+            let prepared = match prepare_group(world, &mut pack, sources, &model) {
                 Ok(Some(prepared)) if prepared.iter().map(|part| part.vertices).sum::<usize>() <= remaining => prepared,
                 result => {
                     let problem = match result {
-                        Err(error) => Some(format!("BARREL {owner:?}: {error:#}; retaining the whole Original model.")),
+                        Err(error) => Some(format!("{model} {owner:?}: {error:#}; retaining the whole Original model.")),
                         Ok(Some(_)) => Some("Scene remodel budget reached; remaining models retain Original.".into()),
                         Ok(None) => None,
                     };
@@ -525,32 +635,15 @@ pub(crate) fn apply(world: &mut World) {
                 let original = prepared.source.mesh.clone();
                 let generated = prepared.mesh.map(|mesh| world.resource_mut::<Assets<Mesh>>().add(mesh)).unwrap_or_else(|| original.clone());
                 let generated_material = if let (Some(surface), Some(material)) = (prepared.surface, prepared.material) {
-                    let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                        address_mode_u: ImageAddressMode::Repeat,
-                        address_mode_v: ImageAddressMode::Repeat,
-                        ..default()
-                    });
-                    let mut image = Image::new(
-                        Extent3d { width: surface.dimensions[0], height: surface.dimensions[1], depth_or_array_layers: 1 },
-                        TextureDimension::D2, surface.rgba, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
-                    );
-                    image.sampler = sampler.clone();
-                    let image = world.resource_mut::<Assets<Image>>().add(image);
-                    let normal = if surface.normal_rgba.is_empty() { None } else {
-                        let mut normal = Image::new(
-                            Extent3d { width: surface.dimensions[0], height: surface.dimensions[1], depth_or_array_layers: 1 },
-                            TextureDimension::D2, surface.normal_rgba, TextureFormat::Rgba8Unorm, RenderAssetUsages::default(),
-                        );
-                        normal.sampler = sampler;
-                        Some(world.resource_mut::<Assets<Image>>().add(normal))
-                    };
-                    Some(world.resource_mut::<Assets<crate::fog::SceneMaterial>>().add(crate::fog::remodeled_material(&material, image, normal)))
+                    Some(generated_material(world, surface, material))
                 } else { None };
-                remaining -= prepared.vertices;
-                info!("Upstream BARREL {owner:?}: {} render vertices; hidden source layer: {hidden}; scanned material bound: {}",
-                    prepared.vertices, generated_material.is_some());
                 let entity = prepared.source.entity;
+                let parts = prepared.parts.into_iter().map(|part| spawn_part(world, part, entity)).collect();
+                remaining -= prepared.vertices;
+                info!("Upstream {model} {owner:?}: {} render vertices; hidden source layer: {hidden}; scanned material bound: {}",
+                    prepared.vertices, generated_material.is_some());
                 world.entity_mut(entity).insert(Replacement {
+                    parts,
                     original, original_extras: prepared.source.extras,
                     generated, generated_extras: prepared.extras,
                     selected: Selection::Original, vertices: prepared.vertices,
@@ -569,6 +662,7 @@ mod tests {
 
     fn material_fixture(source: &Geometry) -> Refined {
         Refined {
+            parts: Vec::new(),
             vertices: source
                 .indices
                 .iter()
@@ -582,6 +676,7 @@ mod tests {
                 .collect(),
             hidden: false,
             surface: Some(Surface {
+                both_sides: false,
                 dimensions: [2, 2],
                 rgba: vec![100; 16],
                 normal_rgba: [128, 128, 255, 128].repeat(4),
@@ -620,6 +715,7 @@ mod tests {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0., 1.]; source.positions.len()]);
         mesh.insert_indices(bevy::mesh::Indices::U32(source.indices.clone()));
         let refined = Refined {
+            parts: Vec::new(),
             vertices: source
                 .indices
                 .iter()
@@ -660,30 +756,46 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn completed_pack_switches_live_mesh_and_restores_original() {
+        exercise_pack_switch("barrel", false);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn multi_material_non_barrel_pack_switches_all_parts_and_restores_original() {
+        exercise_pack_switch("mkcrate1", true);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn exercise_pack_switch(model: &str, with_parts: bool) {
         use cyrus_assets::model_pack::native::Manifest;
         let source = Geometry {
             positions: vec![[-1.6, -1.6, -1.4], [1.6, 1.6, 1.4], [1.6, -1.6, 1.4]],
             indices: vec![0, 1, 2],
         };
-        let refined = material_fixture(&source);
+        let mut refined = material_fixture(&source);
+        if with_parts {
+            refined.parts.push(material_fixture(&source));
+        }
         let expected_uv = refined.surface.as_ref().unwrap().uv.clone();
-        let key = source.model_key("barrel").unwrap();
-        assert_ne!(key, source.model_key("mkcrate1").unwrap());
+        let key = source.model_key(model).unwrap();
+        assert_ne!(key, source.model_key("unrelated").unwrap());
         let bytes = serde_json::to_vec(&refined).unwrap();
         let caps = Geometry {
             positions: vec![[-1.2, -1.6, -1.0], [1.2, 1.6, 1.0], [1.2, -1.6, 1.0]],
             indices: vec![0, 1, 2],
         };
-        let caps_key = caps.model_key("barrel").unwrap();
+        let caps_key = caps.model_key(model).unwrap();
         let caps_bytes = serde_json::to_vec(&material_fixture(&caps)).unwrap();
         let digest = blake3::hash(&bytes).to_hex().to_string();
         let caps_digest = blake3::hash(&caps_bytes).to_hex().to_string();
-        let folder = std::env::temp_dir().join(format!("cyrus-pack-live-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(format!("cyrus-pack-live-{model}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{digest}.json")), &bytes).unwrap();
         std::fs::write(folder.join(format!("{caps_digest}.json")), &caps_bytes).unwrap();
         let manifest = Manifest {
-            version: 3,
+            version: 4,
+            models: [model.to_owned()].into(),
             install: Default::default(),
             groups: [(key.clone(), vec![key.clone(), caps_key.clone()])].into(),
             meshes: [(key, digest), (caps_key.clone(), caps_digest.clone())].into(),
@@ -715,7 +827,10 @@ mod tests {
                 ..Default::default()
             })
             .add_systems(Update, apply);
-        let root = app.world_mut().spawn(Name::new("S000_BARREL")).id();
+        let root = app
+            .world_mut()
+            .spawn(Name::new(format!("S000_{model}")))
+            .id();
         let caps_entity = app
             .world_mut()
             .spawn((
@@ -771,6 +886,20 @@ mod tests {
             app.world().get::<Mesh3d>(caps_entity).unwrap().0,
             original_caps
         );
+        let additional = app
+            .world()
+            .get::<Replacement>(entity)
+            .unwrap()
+            .parts
+            .clone();
+        assert_eq!(additional.len(), usize::from(with_parts));
+        for part in &additional {
+            assert_eq!(app.world().get::<ChildOf>(*part).unwrap().parent(), entity);
+            assert_eq!(
+                app.world().get::<Visibility>(*part),
+                Some(&Visibility::Inherited)
+            );
+        }
         let generated_material = app
             .world()
             .get::<MeshMaterial3d<crate::fog::SceneMaterial>>(entity)
@@ -840,6 +969,12 @@ mod tests {
         assert!(app.world().resource::<Assets<Mesh>>().contains(&original));
         app.world_mut().resource_mut::<ModelPack>().selected = Selection::Original;
         app.update();
+        for part in &additional {
+            assert_eq!(
+                app.world().get::<Visibility>(*part),
+                Some(&Visibility::Hidden)
+            );
+        }
         assert_eq!(app.world().get::<Mesh3d>(entity).unwrap().0, original);
         assert_eq!(
             app.world().get::<Mesh3d>(caps_entity).unwrap().0,
@@ -869,7 +1004,10 @@ mod tests {
         );
         let meshes_before = app.world().resource::<Assets<Mesh>>().len();
         std::fs::write(folder.join(format!("{caps_digest}.json")), b"corrupt").unwrap();
-        let rejected_root = app.world_mut().spawn(Name::new("S001_BARREL")).id();
+        let rejected_root = app
+            .world_mut()
+            .spawn(Name::new(format!("S001_{model}")))
+            .id();
         let rejected_body = app
             .world_mut()
             .spawn((
@@ -913,7 +1051,10 @@ mod tests {
             .get_mut::<Replacement>(entity)
             .unwrap()
             .vertices = 1_000_000;
-        let budget_root = app.world_mut().spawn(Name::new("S002_BARREL")).id();
+        let budget_root = app
+            .world_mut()
+            .spawn(Name::new(format!("S002_{model}")))
+            .id();
         let budget_body = app
             .world_mut()
             .spawn((

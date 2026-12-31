@@ -294,9 +294,9 @@ fn debug_menu(
             use cyrus_render::model_pack::Selection;
             ui.separator();
             ui.heading("Asset pack");
-            ui.small("Independent of Faithful / Modern graphics. Currently remodels BARREL only; other models stay Original.");
+            ui.small("Independent of Faithful / Modern graphics. Uses generated compatible static models; uncovered models stay Original.");
             ui.horizontal(|ui| {
-                for (selection, label) in [(Selection::Original, "Original"), (Selection::Reworked, "Reworked (barrels)")] {
+                for (selection, label) in [(Selection::Original, "Original"), (Selection::Reworked, "Reworked")] {
                     let enabled = selection == Selection::Original || pack.available;
                     if ui.add_enabled(enabled, egui::Button::new(label).selected(pack.selected == selection)).clicked()
                         && let Err(error) = pack.select(selection)

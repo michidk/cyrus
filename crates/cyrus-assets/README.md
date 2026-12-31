@@ -4,14 +4,18 @@
 native module generates local artifacts and publishes a completion manifest;
 it never exports music or writes into the installation. The
 `generate_reworked_models` example runs this path without a graphics device.
-`model_pack::cooperage` mechanically converts the pinned upstream BARREL output.
-Generation runs the actual audited Python recipe, scanned-material painters,
-Blender AO bake and simplifier. It retains separate red-oak/iron parts, repeating
-UVs, per-corner tints, and original colour/normal maps. No local artistic
-generator or custom texture fallback remains. No other family or external game
-is used. Generation requires Python packages and Blender; playing the completed
+`model_pack::cooperage` mechanically converts pinned upstream recipe output.
+Generation inventories the pinned static-model families in isolated Python processes,
+then runs unique compatible recipes against the installed static-model catalogue.
+It retains independent material parts, repeating UVs, per-corner tints and original
+colour/normal maps. `coverage.json` records every candidate's generated/Original result.
+Recipes requiring an original source-shell adapter, separate build paths, rigs or
+unsupported materials remain explicitly unavailable. No local artistic generator,
+custom texture fallback or external game is used. Generation requires Python packages and Blender; playing the completed
 pack does not. Artifacts are content addressed so cancellation preserves the
 previous completed manifest and files.
+Verified per-model checkpoints avoid repeating completed recipes after an
+interruption; changed tools, sources, material inputs or output invalidate reuse.
 See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
 
 Renderer-independent asset handling for the game and the asset viewer. It

@@ -1,5 +1,6 @@
 //! Documented Glide fog and clipping for exported scene materials.
 mod clipping;
+pub(crate) use clipping::model_render_layers;
 mod compositing;
 mod effects;
 pub mod geometry;

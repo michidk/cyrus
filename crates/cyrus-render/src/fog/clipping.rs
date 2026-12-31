@@ -77,6 +77,16 @@ pub(super) fn register(app: &mut App) {
 #[derive(Component)]
 struct ModernDrawn(RenderLayers);
 
+pub(crate) fn model_render_layers(world: &World, entity: Entity) -> Option<RenderLayers> {
+    if let Some(ModernDrawn(layers)) = world.get::<ModernDrawn>(entity) {
+        return Some(layers.clone());
+    }
+    let drawn = world
+        .get::<Source>(entity)
+        .map_or(entity, |source| source.draw);
+    world.get::<RenderLayers>(drawn).cloned()
+}
+
 /// While `Area::Lighting` is Modern, traced or not, a clipped model draws its full
 /// world-space source mesh, which can cast shadows, fill the depth prepass and be traced, and its
 /// camera-space draw stops drawing.

@@ -3,10 +3,12 @@
 ## Optional reworked static models
 
 Original assets remain the default. The independently selected native Reworked
-asset pack runs the pinned upstream cooperage recipe for supported BARREL
-models, including scanned materials, baked occlusion and simplification.
+asset pack runs compatible pinned upstream static-model recipes,
+including scanned materials, baked occlusion and simplification. Generation
+records per-model coverage; incompatible recipes retain Original rather than
+using an invented approximation.
 This is an explicitly requested artistic deviation, not an original engine
-rule. Other models, characters, animation, collision and gameplay stay
+rule. Unsupported models, characters, animation, collision and gameplay stay
 original. Faithful / Modern graphics do not select the asset pack; either mode
 can use Original or Reworked. See [generation and scope](SETUP.md#reworked-model-pack).
 

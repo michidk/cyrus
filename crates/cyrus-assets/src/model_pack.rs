@@ -40,6 +40,10 @@ pub struct Refined {
     pub surface: Option<Surface>,
     #[serde(default)]
     pub hidden: bool,
+    /// Independent upstream material parts using this same source primitive's attribute mapping.
+    /// Only the outer record may own parts; each part is a complete visible triangle mesh.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Refined>,
 }
 
 /// Upstream material pixels and repeating UVs. Colour is RGBA8 sRGB; normals are
@@ -47,6 +51,8 @@ pub struct Refined {
 /// the upstream per-corner variation and baked occlusion, each channel in 0..=1.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Surface {
+    #[serde(default)]
+    pub both_sides: bool,
     pub dimensions: [u32; 2],
     pub rgba: Vec<u8>,
     pub uv: Vec<[f32; 2]>,
@@ -100,7 +106,7 @@ impl Geometry {
     /// Bind an artifact to both the named source model and its exact original geometry.
     pub fn model_key(&self, model: &str) -> Result<String> {
         Ok(
-            blake3::hash(format!("cyrus-remodel-v3:{model}:{}", self.key()?).as_bytes())
+            blake3::hash(format!("cyrus-remodel-v4:{model}:{}", self.key()?).as_bytes())
                 .to_hex()
                 .to_string(),
         )
@@ -110,9 +116,20 @@ impl Geometry {
 impl Refined {
     /// Validate generated records before interpolation or allocation by the renderer.
     pub fn validate(&self, source_vertices: usize) -> Result<()> {
+        ensure!(
+            self.parts.len() <= 63,
+            "model pack: too many material parts"
+        );
+        for part in &self.parts {
+            ensure!(
+                !part.hidden && part.parts.is_empty(),
+                "model pack: nested or hidden material part"
+            );
+            part.validate(source_vertices)?;
+        }
         if self.hidden {
             ensure!(
-                self.vertices.is_empty() && self.surface.is_none(),
+                self.vertices.is_empty() && self.surface.is_none() && self.parts.is_empty(),
                 "model pack: hidden source primitive must carry no replacement geometry or material"
             );
             return Ok(());
@@ -191,6 +208,7 @@ mod tests {
     #[test]
     fn invalid_mapping_maps_and_tints_are_rejected() {
         let mut refined = Refined {
+            parts: Vec::new(),
             vertices: (0..3)
                 .map(|index| Vertex {
                     position: [0.0; 3],
@@ -201,6 +219,7 @@ mod tests {
                 .collect(),
             hidden: false,
             surface: Some(Surface {
+                both_sides: false,
                 dimensions: [1, 1],
                 rgba: vec![255; 4],
                 normal_rgba: vec![128, 128, 255, 37],

@@ -70,6 +70,7 @@ type Unsorted<'w, 's> = Query<
         Without<Unshared>,
         Without<KeepsOwn>,
         Without<crate::model_pack::Replacement>,
+        Without<crate::model_pack::GeneratedPart>,
         With<super::glow::GlowChecked>,
     ),
 >;

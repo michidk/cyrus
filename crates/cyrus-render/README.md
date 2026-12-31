@@ -9,8 +9,9 @@ Decoded pack artifacts are reused across placements; every use still checks the
 current disk checksum and source vertex mappings.
 Browser hosts keep Original. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
 Cyrus retains its configured lighting rather than reproducing Skyrim's shader,
-gloss response or reflection cubemap. Both original primitives host one complete
-two-material replacement and restore together when selecting Original.
+gloss response or reflection cubemap. Each complete source group switches together;
+additional materials draw as owned children on the active render layers. Selecting
+Original restores the source primitives and hides every generated child.
 
 Shared native and browser presentation: the exported world scene and its
 materials (Glide fog, sky, water, terrain, texture animation), model lighting

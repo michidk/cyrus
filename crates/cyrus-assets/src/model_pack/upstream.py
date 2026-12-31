@@ -1,4 +1,4 @@
-"""Run pinned TESRACT cooperage code; only source loading and Cyrus export are local.
+"""Run compatible pinned TESRACT recipes; only source loading and Cyrus export are local.
 
 No artistic recipe, noise, scan processing, occlusion or simplification is
 reimplemented here. Skyrim-only imports are disconnected, not substituted with
@@ -8,11 +8,14 @@ alternative art. Unsupported entry points fail instead of fabricating output.
 import argparse
 import ast
 import hashlib
+import importlib
+import importlib.metadata
 import json
 import os
 from pathlib import Path
 import sys
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -152,22 +155,226 @@ def generate(cache, output, blender):
     print(f"Upstream barrel complete: {sum(len(part) for part in rows.values())} corners", flush=True)
 
 
+def load_catalog(cache, catalog):
+    if catalog["revision"] != REVISION:
+        raise RuntimeError("Upstream catalogue revision mismatch")
+    FILES.update(catalog["files"])
+    family, sources = load_upstream(cache)
+    family.__path__ = [str(cache / "source" / REVISION / "cooperage")]
+    sys.modules["cooperage.build"] = family
+    bridge = types.ModuleType("overhaul_build")
+    bridge.ROOT, bridge.OUTPUT, bridge.ARCHIVE = cache, cache / "output", None
+    bridge.source_image = bridge.model_references = bridge.archive_files = bridge.publish = unavailable
+    sys.modules["overhaul_build"] = bridge
+    sys.path.insert(0, str(cache / "source" / REVISION))
+    return family, sources
+
+
+def export_model(family, model, cache, output, blender):
+    import numpy as np
+    from remodel import bake_openness, finish_job, payloads, Look
+
+    if not model or any(not (letter.isascii() and (letter.isalnum() or letter in "_#")) for letter in model):
+        raise RuntimeError("Invalid upstream model filename")
+    if model in family.rigs or family.wind is not None:
+        raise RuntimeError("Upstream rig/wind requires a compatible Redguard animation bridge")
+    rows = family.models[model](None).joined()
+    if not 1 <= len(rows) <= 64:
+        raise RuntimeError("Upstream recipe exceeds supported material count or returned no geometry")
+    for key in rows:
+        look = family.looks.get(key, Look())
+        if look.files or look.cutout or look.solid != 1 or look.glow or look.mapped or look.through:
+            raise RuntimeError(f"Upstream {key} needs an unsupported imported/transparent/emissive material")
+        if key not in family.skins:
+            raise RuntimeError(f"Upstream {key} has no procedural skin painter")
+    work = cache / "work" / family.folder / model
+    openness = bake_openness({model: rows}, blender, work, family.reach)[model]
+    rows = finish_job((rows, openness, family.shade, family.thin))
+    materials = {}
+    for key, corners in rows.items():
+        chunks = [np.asarray(part["verts"])[np.asarray(part["tris"], dtype=int)].reshape(-1, 11)
+                  for part in payloads(corners)]
+        skin = family.skins[key]()
+        color, normal = skin.images()
+        if max(color.size) > 1024:
+            raise RuntimeError(f"Upstream {key} exceeds the supported map size; refusing to resample")
+        materials[key] = {
+            "rows": np.concatenate(chunks).tolist(), "dimensions": list(color.size),
+            "color": list(color.convert("RGBA").tobytes()),
+            "normal": list(normal.convert("RGBA").tobytes()),
+            "look": vars(family.looks.get(key, Look())),
+        }
+    output.mkdir(parents=True, exist_ok=True)
+    temporary = output / f"{model}.{os.getpid()}.json.tmp"
+    with temporary.open("w") as stream:
+        json.dump({"revision": REVISION, "materials": materials}, stream, separators=(",", ":"), allow_nan=False)
+    if temporary.stat().st_size > 96 * 1024 * 1024:
+        temporary.unlink()
+        raise RuntimeError("Upstream model exceeds the supported decoding budget")
+    temporary.replace(output / f"{model}.json")
+    print(f"Upstream {family.folder}/{model}: {len(materials)} materials", flush=True)
+
+
+def family_job(cache, output, blender, catalog, name, requested, inventory):
+    cooperage, _ = load_catalog(cache, catalog)
+    module = cooperage if name == "cooperage" else importlib.import_module(f"{name}.build")
+    family = getattr(module, "FAMILY", None)
+    if family is None:
+        raise RuntimeError("Separate upstream build path; no compatible Family entry point")
+    result = {"status": "loaded", "models": sorted(family.models), "results": {}}
+    if not inventory:
+        identity = generation_identity(catalog, blender)
+        for model in sorted(requested & family.models.keys()):
+            try:
+                if completed_model(cache, output, model, identity):
+                    result["results"][model] = {"status": "generated", "family": name, "checkpoint": "verified"}
+                    print(f"Reusing verified upstream {name}/{model}", flush=True)
+                    continue
+                print(f"Building upstream {name}/{model}", flush=True)
+                export_model(family, model, cache, output, blender)
+                checkpoint = {
+                    "identity": identity, "output": source_digest(output / f"{model}.json"),
+                    "references": reference_digests(cache),
+                }
+                temporary = output / f"{model}-checkpoint.{os.getpid()}.tmp"
+                temporary.write_text(json.dumps(checkpoint, indent=2) + "\n")
+                temporary.replace(output / f"{model}-checkpoint.json")
+                result["results"][model] = {"status": "generated", "family": name}
+            except Exception as error:
+                result["results"][model] = {"status": "original", "family": name, "reason": str(error)}
+                print(f"Retaining Original {model}: {error}", flush=True)
+    return result
+
+
+def generation_identity(catalog, blender):
+    versions = {}
+    for package in ("numpy", "scipy", "Pillow", "shapely", "opencv-python-headless", "opencv-python"):
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            versions[package] = None
+    version = managed_run([str(blender), "--version"], check=True, capture_output=True, timeout=20).stdout.decode()
+    return {"catalog": catalog, "adapter": source_digest(Path(__file__)),
+            "python": sys.version, "packages": versions, "blender": version}
+
+
+def reference_digests(cache):
+    return {str(path.relative_to(cache)): source_digest(path)
+            for path in sorted((cache / "references").rglob("*")) if path.is_file()}
+
+
+def completed_model(cache, output, model, identity):
+    try:
+        checkpoint = json.loads((output / f"{model}-checkpoint.json").read_text())
+        if checkpoint["identity"] != identity or checkpoint["output"] != source_digest(output / f"{model}.json"):
+            return False
+        for relative, expected in checkpoint["references"].items():
+            path = (cache / relative).resolve()
+            if not path.is_relative_to(cache.resolve()) or source_digest(path) != expected:
+                return False
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def run_family(cache, output, blender, catalog_path, name, requested, inventory):
+    work = output / "jobs" / str(os.getpid())
+    work.mkdir(parents=True, exist_ok=True)
+    request = work / f"{name}-request.json"
+    receipt = work / f"{name}-receipt.json"
+    request.write_text(json.dumps({"models": sorted(requested), "inventory": inventory}))
+    command = [sys.executable, str(Path(__file__).resolve()), "--cache", str(cache), "--output", str(output),
+               "--blender", str(blender), "--catalog", str(catalog_path), "--family", name,
+               "--requested", str(request), "--receipt", str(receipt), "--parent", str(os.getpid())]
+    try:
+        managed_run(command, check=True, timeout=3600, start_new_session=os.name != "nt")
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        return {"status": "unavailable", "reason": str(error)}
+    return json.loads(receipt.read_text())
+
+
+def generate_catalog(cache, output, blender, catalog, requested):
+    if catalog["revision"] != REVISION:
+        raise RuntimeError("Upstream catalogue revision mismatch")
+    FILES.update(catalog["files"])
+    folder = cache / "source" / REVISION
+    for relative in FILES:
+        checked_source(folder, relative)
+    output.mkdir(parents=True, exist_ok=True)
+    catalog_path = output / f"catalog-{os.getpid()}.json"
+    catalog_path.write_text(json.dumps(catalog))
+    recipes, coverage = {}, {"revision": REVISION, "families": {}, "models": {}}
+    try:
+        for name in catalog["families"]:
+            print(f"Inventorying pinned upstream family {name}", flush=True)
+            result = run_family(cache, output, blender, catalog_path, name, requested, True)
+            coverage["families"][name] = result
+            for model in result.get("models", []):
+                if model in requested:
+                    recipes.setdefault(model, []).append(name)
+        grouped = {}
+        for model in sorted(requested):
+            owners = recipes.get(model, [])
+            if len(owners) == 1:
+                grouped.setdefault(owners[0], set()).add(model)
+            else:
+                coverage["models"][model] = {
+                    "status": "original", "families": owners,
+                    "reason": "Ambiguous upstream ownership" if owners else "No compatible upstream recipe",
+                }
+        for name, models in grouped.items():
+            result = run_family(cache, output, blender, catalog_path, name, models, False)
+            coverage["families"][name]["generation_dependencies"] = result.get("dependencies", {})
+            for model in models:
+                coverage["models"][model] = result.get("results", {}).get(model, {
+                    "status": "original", "family": name, "reason": result.get("reason", "Family returned no model result")})
+    finally:
+        catalog_path.unlink(missing_ok=True)
+    generated = sorted(model for model, result in coverage["models"].items() if result["status"] == "generated")
+    coverage["provenance"] = {
+        "sources": catalog["files"], "python": sys.version,
+        "references": reference_digests(cache),
+    }
+    for name, value in (("coverage.json", coverage), ("models.json", generated)):
+        temporary = output / f"{name}.{os.getpid()}.tmp"
+        temporary.write_text(json.dumps(value, indent=2) + "\n")
+        temporary.replace(output / name)
+    if not generated:
+        raise RuntimeError("No requested upstream recipes completed; see coverage.json")
+
+
+def source_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def watch_parent(parent):
     while True:
         if not parent_alive(parent):
             with CHILDREN_LOCK:
-                for child in list(CHILDREN):
-                    try:
-                        child.kill()
-                        child.wait()
-                    except OSError:
-                        pass
+                for child, group in list(CHILDREN.items()):
+                    stop_child(child, group)
                 os._exit(1)
         time.sleep(.2)
 
 
-CHILDREN = set()
+CHILDREN = {}
 CHILDREN_LOCK = threading.Lock()
+
+
+def stop_child(child, group):
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(child.pid), "/T", "/F"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        elif group:
+            os.killpg(child.pid, signal.SIGKILL)
+        else:
+            child.kill()
+        child.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        child.kill()
+        child.wait()
 
 
 def parent_alive(parent):
@@ -188,23 +395,28 @@ def parent_alive(parent):
 
 
 def managed_run(command, **kwargs):
+    group = kwargs.get("start_new_session", False)
     with CHILDREN_LOCK:
-        child = subprocess.Popen(command, stdout=kwargs.get("stdout"))
-        CHILDREN.add(child)
+        child = subprocess.Popen(command,
+                                 stdout=subprocess.PIPE if kwargs.get("capture_output") else kwargs.get("stdout"),
+                                 stderr=subprocess.PIPE if kwargs.get("capture_output") else None,
+                                 start_new_session=group)
+        CHILDREN[child] = group
     try:
         with child:
             try:
-                result = child.wait(timeout=240)
+                stdout, stderr = child.communicate(timeout=kwargs.get("timeout", 240))
+                result = child.returncode
             except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
+                stop_child(child, group)
                 raise
             if kwargs.get("check") and result:
+                stop_child(child, group)
                 raise subprocess.CalledProcessError(result, command)
-            return subprocess.CompletedProcess(command, result)
+            return subprocess.CompletedProcess(command, result, stdout, stderr)
     finally:
         with CHILDREN_LOCK:
-            CHILDREN.discard(child)
+            CHILDREN.pop(child, None)
 
 
 def main():
@@ -213,13 +425,38 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--blender", type=Path, required=True)
     parser.add_argument("--parent", type=int)
+    parser.add_argument("--catalog", type=Path)
+    parser.add_argument("--requested", type=Path)
+    parser.add_argument("--family")
+    parser.add_argument("--receipt", type=Path)
     args = parser.parse_args()
     if args.parent is not None:
         threading.Thread(target=watch_parent, args=(args.parent,), daemon=True).start()
     blender = shutil.which(str(args.blender))
     if blender is None:
         raise RuntimeError(f"Blender executable not found: {args.blender}")
-    generate(args.cache.resolve(), args.output.resolve(), Path(blender))
+    if args.family:
+        if not (args.catalog and args.requested and args.receipt):
+            parser.error("--family requires --catalog, --requested and --receipt")
+        catalog = json.loads(args.catalog.read_text())
+        if args.family not in catalog["families"]:
+            parser.error("unrecognised pinned family")
+        request = json.loads(args.requested.read_text())
+        try:
+            result = family_job(args.cache.resolve(), args.output.resolve(), Path(blender), catalog,
+                                args.family, set(request["models"]), request["inventory"])
+        except Exception as error:
+            result = {"status": "unavailable", "reason": str(error)}
+        result["dependencies"] = {name: getattr(sys.modules.get(name), "__version__", "not loaded")
+                                  for name in ("numpy", "scipy", "PIL", "shapely", "cv2")}
+        args.receipt.write_text(json.dumps(result, indent=2) + "\n")
+    elif args.catalog:
+        if args.requested is None:
+            parser.error("--catalog requires --requested")
+        generate_catalog(args.cache.resolve(), args.output.resolve(), Path(blender),
+                         json.loads(args.catalog.read_text()), set(json.loads(args.requested.read_text())))
+    else:
+        generate(args.cache.resolve(), args.output.resolve(), Path(blender))
 
 
 if __name__ == "__main__":

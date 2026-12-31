@@ -1,5 +1,5 @@
 //! Native generation and content-checked local pack publication, without game-install writes.
-use super::{Geometry, Refined, Selection, cooperage::UpstreamBarrel};
+use super::{Geometry, Refined, Selection, cooperage::UpstreamModel};
 use crate::install::GameInstall;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ pub struct Manifest {
     pub install: PathBuf,
     pub meshes: BTreeMap<String, String>,
     pub groups: BTreeMap<String, Vec<String>>,
+    pub models: std::collections::BTreeSet<String>,
 }
 
 /// Decoded content for one running pack. Disk checksums are still checked on every use.
@@ -22,7 +23,7 @@ pub struct Manifest {
 pub struct ArtifactCache(BTreeMap<String, Refined>);
 
 pub fn directory() -> PathBuf {
-    cyrus_config::cache_dir().join("reworked-models/v3")
+    cyrus_config::cache_dir().join("reworked-models/v4")
 }
 
 pub fn selection_file() -> PathBuf {
@@ -60,8 +61,18 @@ impl Manifest {
         let manifest: Self =
             serde_json::from_slice(&bytes).with_context(|| file.display().to_string())?;
         ensure!(
-            manifest.version == 3 && !manifest.meshes.is_empty(),
+            manifest.version == 4 && !manifest.meshes.is_empty(),
             "{}: incomplete or unsupported model pack",
+            file.display()
+        );
+        ensure!(
+            !manifest.models.is_empty()
+                && manifest.models.len() <= 100_000
+                && manifest.models.iter().all(|model| !model.is_empty()
+                    && model
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"_#".contains(&byte))),
+            "{}: invalid model coverage",
             file.display()
         );
         ensure!(
@@ -78,7 +89,7 @@ impl Manifest {
                 && manifest.groups.iter().all(|(identity, parts)| {
                     valid_digest(identity)
                         && !parts.is_empty()
-                        && parts.len() <= 8
+                        && parts.len() <= 64
                         && parts.iter().all(|key| manifest.meshes.contains_key(key))
                 }),
             "{}: invalid model replacement groups",
@@ -111,13 +122,18 @@ impl Manifest {
                 serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
             artifact.validate(60_000)?;
             ensure!(
-                !artifact.hidden
-                    && artifact
+                artifact.hidden
+                    || (artifact
                         .surface
                         .as_ref()
                         .is_some_and(
                             |surface| !surface.normal_rgba.is_empty() && !surface.tint.is_empty()
-                        ),
+                        )
+                        && artifact.parts.iter().all(|part| part
+                            .surface
+                            .as_ref()
+                            .is_some_and(|surface| !surface.normal_rgba.is_empty()
+                                && !surface.tint.is_empty()))),
                 "{}: artifact does not contain its declared remodel or covered source layer",
                 path.display()
             );
@@ -130,9 +146,8 @@ impl Manifest {
                 .iter()
                 .filter(|key| visible.contains(key))
                 .count()
-                == 2
-                && parts.len() == 2),
-            "{}: each source group must contain both upstream material parts",
+                >= 1),
+            "{}: each source group must contain a complete visible remodel",
             file.display()
         );
         Ok(manifest)
@@ -230,74 +245,188 @@ fn publish(folder: &Path, name: &str, bytes: &[u8]) -> Result<()> {
 /// A failed generation never publishes a completion manifest or changes the current selection.
 pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -> Result<Manifest> {
     let folder = install.cache_path(folder)?;
+    std::fs::create_dir_all(&folder)?;
     let output = folder.join("upstream-output");
+    let source = crate::native::Files::scan(install, false)?;
+    let mut groups = BTreeMap::new();
+    for [world, name] in crate::game::world_options(&source)? {
+        progress(&format!(
+            "Inventorying original static models: {name} ({world})"
+        ));
+        let geometry = crate::runtime::geometry::world(&source, &world)?;
+        collect_glb(&geometry.glb, &mut groups)
+            .with_context(|| format!("world {world} {name}: inventorying model pack sources"))?;
+    }
+    let requested: std::collections::BTreeSet<_> =
+        groups.values().map(|(model, _)| model).collect();
+    publish(&folder, "requested.json", &serde_json::to_vec(&requested)?)?;
+    publish(
+        &folder,
+        "upstream-sources.json",
+        include_bytes!("upstream-sources.json"),
+    )?;
+    publish(
+        &folder,
+        "upstream-adapter.py",
+        include_bytes!("upstream.py"),
+    )?;
     progress(
-        "Running pinned upstream cooperage, scanned materials and Blender AO; no custom fallback",
+        "Running compatible pinned upstream recipes; unsupported models remain Original with a coverage report",
     );
     let status = std::process::Command::new(std::env::var_os("CYRUS_REWORKED_PYTHON").unwrap_or_else(|| "python3".into()))
-        .arg("-c").arg(include_str!("upstream.py"))
+        .arg(folder.join("upstream-adapter.py"))
         .arg("--cache").arg(folder.join("upstream-cache"))
         .arg("--output").arg(&output)
+        .arg("--catalog").arg(folder.join("upstream-sources.json"))
+        .arg("--requested").arg(folder.join("requested.json"))
         .arg("--blender").arg(std::env::var_os("CYRUS_REWORKED_BLENDER").unwrap_or_else(|| "blender".into()))
         .arg("--parent").arg(std::process::id().to_string())
         .env("OPENBLAS_NUM_THREADS", "2").env("OMP_NUM_THREADS", "2")
         .status().context("upstream generation needs Python with numpy, scipy, Pillow, plus Blender; see setup documentation")?;
     ensure!(
         status.success(),
-        "upstream cooperage generation failed ({status}); previous pack and selection retained, no custom material fallback"
+        "upstream generation failed ({status}); previous pack and selection retained"
     );
-    let upstream = UpstreamBarrel::read(&output)?;
-    let source = crate::native::Files::scan(install, false)?;
-    let options = crate::game::world_options(&source)?;
+    let generated: std::collections::BTreeSet<String> =
+        serde_json::from_slice(&std::fs::read(output.join("models.json"))?)?;
     let mut manifest = Manifest {
-        version: 3,
+        version: 4,
         install: install.root.clone(),
         meshes: BTreeMap::new(),
         groups: BTreeMap::new(),
+        models: Default::default(),
     };
-    let mut seen = std::collections::BTreeSet::new();
-    for [world, name] in options {
-        progress(&format!(
-            "Generating supported barrel remodels: {name} ({world})"
-        ));
-        let geometry = crate::runtime::geometry::world(&source, &world)?;
-        generate_glb(&geometry.glb, &folder, &mut manifest, &mut seen, &upstream)
-            .with_context(|| format!("world {world} {name}: generating model pack"))?;
+    let mut coverage: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(output.join("coverage.json"))?)?;
+    let mut bindings = BTreeMap::new();
+    let mut current_model = String::new();
+    let mut current = None;
+    let mut ordered: Vec<_> = groups.into_iter().collect();
+    ordered.sort_by(|(_, (first, _)), (_, (second, _))| first.cmp(second));
+    for (identity, (model, parts)) in ordered {
+        if !generated.contains(&model) {
+            continue;
+        }
+        if current_model != model {
+            current = Some(UpstreamModel::read(&output, &model)?);
+            current_model = model.clone();
+        }
+        let upstream = current.as_ref().context("upstream model was loaded")?;
+        let bound = bind_model(
+            &folder,
+            &mut manifest,
+            identity.clone(),
+            &model,
+            &parts,
+            upstream,
+        )?;
+        bindings.insert(identity, serde_json::json!({
+            "model": model,
+            "status": if bound { "reworked" } else { "original" },
+            "reason": if bound { "complete source group" } else { "source primitive shared by incompatible model variants" },
+        }));
     }
     ensure!(
         !manifest.meshes.is_empty(),
-        "no supported BARREL source geometry was found in {}",
-        install.root.display()
+        "no compatible static upstream remodel completed"
     );
     publish(
         &folder,
         "ATTRIBUTION.txt",
         super::cooperage::ATTRIBUTION.as_bytes(),
     )?;
+    coverage["bindings"] = serde_json::to_value(bindings)?;
+    coverage["bound_models"] = serde_json::to_value(&manifest.models)?;
+    publish(
+        &folder,
+        "coverage.json",
+        &serde_json::to_vec_pretty(&coverage)?,
+    )?;
     publish(&folder, "manifest.json", &serde_json::to_vec(&manifest)?)?;
     progress(&format!(
-        "Generated {} unique barrel remodels with new geometry and materials",
-        manifest.groups.len()
+        "Generated {} source groups from {} upstream model recipes; see coverage.json for Original models",
+        manifest.groups.len(),
+        manifest.models.len()
     ));
     Ok(manifest)
 }
 
-fn generate_glb(
-    bytes: &[u8],
+fn bind_model(
     folder: &Path,
     manifest: &mut Manifest,
-    seen: &mut std::collections::BTreeSet<String>,
-    upstream: &UpstreamBarrel,
-) -> Result<()> {
+    identity: String,
+    model: &str,
+    parts: &[Geometry],
+    upstream: &UpstreamModel,
+) -> Result<bool> {
+    let materials = upstream.materials();
+    let mut keys = Vec::new();
+    let mut pending = Vec::new();
+    for (index, geometry) in parts.iter().enumerate() {
+        let key = geometry.model_key(model)?;
+        keys.push(key.clone());
+        let names: Vec<_> = if model == "barrel" && parts.len() == 2 {
+            vec![if super::cooperage::source_part(geometry, true) {
+                "iron"
+            } else {
+                "red oak"
+            }]
+        } else {
+            materials
+                .iter()
+                .enumerate()
+                .filter(|(number, _)| number % parts.len() == index)
+                .map(|(_, name)| *name)
+                .collect()
+        };
+        let mut refined = if let Some(name) = names.first() {
+            upstream.convert(geometry, name)?
+        } else {
+            Refined {
+                vertices: Vec::new(),
+                surface: None,
+                hidden: true,
+                parts: Vec::new(),
+            }
+        };
+        for name in names.iter().skip(1) {
+            let mut part = upstream.convert(geometry, name)?;
+            refined.parts.append(&mut part.parts);
+            refined.parts.push(part);
+        }
+        refined.validate(geometry.positions.len())?;
+        let bytes = serde_json::to_vec(&refined)?;
+        ensure!(
+            bytes.len() <= 64 * 1024 * 1024,
+            "{model}: generated material group exceeds artifact decoding budget"
+        );
+        let digest = blake3::hash(&bytes).to_hex().to_string();
+        if manifest
+            .meshes
+            .get(&key)
+            .is_some_and(|existing| existing != &digest)
+        {
+            return Ok(false);
+        }
+        pending.push((key, digest, bytes));
+    }
+    for (key, digest, bytes) in pending {
+        publish(folder, &format!("{digest}.json"), &bytes)?;
+        manifest.meshes.insert(key, digest);
+    }
+    keys.sort();
+    manifest.groups.insert(identity, keys);
+    manifest.models.insert(model.to_owned());
+    Ok(true)
+}
+fn collect_glb(bytes: &[u8], groups: &mut BTreeMap<String, (String, Vec<Geometry>)>) -> Result<()> {
     let glb = gltf::Gltf::from_slice(bytes)?;
     let buffer = glb
         .blob
         .as_deref()
         .context("world GLB has no embedded geometry buffer")?;
-    let mut meshes = std::collections::BTreeSet::new();
     for node in glb.nodes() {
-        let Some(name) = node.name() else { continue };
-        let Some((index, model)) = name.split_once('_') else {
+        let Some((index, model)) = node.name().and_then(|name| name.split_once('_')) else {
             continue;
         };
         if index.strip_prefix('S').is_none_or(|digits| {
@@ -305,29 +434,29 @@ fn generate_glb(
         }) {
             continue;
         }
-        if !model.eq_ignore_ascii_case("barrel") {
+        let Some(mesh) = node.mesh() else { continue };
+        if mesh.primitives().count() > 64 {
             continue;
         }
-        if let Some(mesh) = node.mesh()
-            && mesh.primitives().count() == 2
+        let model = model.to_ascii_lowercase();
+        if model.is_empty()
+            || !model
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_#".contains(&byte))
         {
-            meshes.insert(mesh.index());
+            continue;
         }
-    }
-    for mesh in glb.meshes().filter(|mesh| meshes.contains(&mesh.index())) {
         let mut parts = Vec::new();
         for primitive in mesh.primitives() {
-            if primitive.mode() != gltf::mesh::Mode::Triangles {
-                parts.clear();
-                break;
-            }
             let extras: serde_json::Value = primitive
                 .extras()
                 .as_ref()
                 .map(|value| serde_json::from_str(value.get()))
                 .transpose()?
                 .unwrap_or_default();
-            if extras.get("rgpre_geometry").is_some() {
+            if primitive.mode() != gltf::mesh::Mode::Triangles
+                || extras.get("rgpre_geometry").is_some()
+            {
                 parts.clear();
                 break;
             }
@@ -341,42 +470,40 @@ fn generate_glb(
                 .map(|indices| indices.into_u32().collect())
                 .unwrap_or_else(|| (0..positions.len() as u32).collect());
             let geometry = Geometry { positions, indices };
-            if geometry.positions.len() > 60_000 || geometry.indices.len() > 15_000 {
+            if geometry.positions.is_empty() || geometry.validate().is_err() {
                 parts.clear();
                 break;
             }
-            let key = geometry.model_key("barrel")?;
-            parts.push((key, geometry));
+            parts.push(geometry);
         }
-        if manifest.supports(parts.iter().map(|(key, _)| key.clone()).collect()) {
+        if parts.is_empty() {
             continue;
         }
-        let body = parts
-            .iter()
-            .filter(|(_, geometry)| super::cooperage::source_part(geometry, false))
-            .count();
-        let caps = parts
-            .iter()
-            .filter(|(_, geometry)| super::cooperage::source_part(geometry, true))
-            .count();
-        if parts.len() != 2 || body != 1 || caps != 1 {
+        if model == "barrel"
+            && (parts.len() != 2
+                || parts
+                    .iter()
+                    .filter(|part| super::cooperage::source_part(part, true))
+                    .count()
+                    != 1
+                || parts
+                    .iter()
+                    .filter(|part| super::cooperage::source_part(part, false))
+                    .count()
+                    != 1)
+        {
             continue;
         }
-        let mut keys: Vec<_> = parts.iter().map(|(key, _)| key.clone()).collect();
+        let mut keys = parts
+            .iter()
+            .map(|geometry| geometry.model_key(&model))
+            .collect::<Result<Vec<_>>>()?;
         keys.sort();
-        let identity = blake3::hash(keys.join(":").as_bytes()).to_hex().to_string();
-        manifest.groups.insert(identity, keys);
-        for (key, geometry) in parts {
-            if seen.insert(key.clone()) {
-                let refined =
-                    upstream.convert(&geometry, super::cooperage::source_part(&geometry, true))?;
-                refined.validate(geometry.positions.len())?;
-                let bytes = serde_json::to_vec(&refined)?;
-                let digest = blake3::hash(&bytes).to_hex().to_string();
-                publish(folder, &format!("{digest}.json"), &bytes)?;
-                manifest.meshes.insert(key, digest);
-            }
+        if keys.windows(2).any(|pair| pair[0] == pair[1]) {
+            continue;
         }
+        let identity = blake3::hash(keys.join(":").as_bytes()).to_hex().to_string();
+        groups.entry(identity).or_insert((model, parts));
     }
     Ok(())
 }
@@ -386,12 +513,83 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shared_primitive_cannot_reuse_an_incompatible_material_assignment() {
+        let folder =
+            std::env::temp_dir().join(format!("cyrus-pack-variant-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let material = serde_json::json!({
+            "rows": [[0.,0.,0.,0.,0.,1.,0.,0.,1.,1.,1.],
+                     [1.,0.,0.,0.,0.,1.,1.,0.,1.,1.,1.],
+                     [0.,1.,0.,0.,0.,1.,0.,1.,1.,1.,1.]],
+            "dimensions": [1,1], "color": [255,255,255,255],
+            "normal": [128,128,255,255],
+        });
+        let output = serde_json::json!({
+            "revision": super::super::cooperage::REVISION,
+            "materials": {"first": material.clone(), "second": material},
+        });
+        std::fs::write(
+            folder.join("fixture.json"),
+            serde_json::to_vec(&output).unwrap(),
+        )
+        .unwrap();
+        let upstream = UpstreamModel::read(&folder, "fixture").unwrap();
+        let first = Geometry {
+            positions: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
+            indices: vec![0, 1, 2],
+        };
+        let second = Geometry {
+            positions: vec![[0., 0., 1.], [1., 0., 1.], [0., 1., 1.]],
+            indices: vec![0, 1, 2],
+        };
+        let mut manifest = Manifest {
+            version: 4,
+            models: Default::default(),
+            install: Default::default(),
+            meshes: Default::default(),
+            groups: Default::default(),
+        };
+        assert!(
+            bind_model(
+                &folder,
+                &mut manifest,
+                "a".repeat(64),
+                "fixture",
+                &[
+                    Geometry {
+                        positions: first.positions.clone(),
+                        indices: first.indices.clone(),
+                    },
+                    second,
+                ],
+                &upstream
+            )
+            .unwrap()
+        );
+        let before = serde_json::to_vec(&manifest).unwrap();
+        assert!(
+            !bind_model(
+                &folder,
+                &mut manifest,
+                "b".repeat(64),
+                "fixture",
+                &[first],
+                &upstream
+            )
+            .unwrap()
+        );
+        assert_eq!(before, serde_json::to_vec(&manifest).unwrap());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn cached_artifacts_reuse_decoding_but_reject_changed_disk_bytes() {
         let source = Geometry {
             positions: vec![[0.0; 3]; 3],
             indices: vec![0, 1, 2],
         };
         let refined = Refined {
+            parts: Vec::new(),
             vertices: (0..3)
                 .map(|_| crate::model_pack::Vertex {
                     position: [0.0; 3],
@@ -410,7 +608,8 @@ mod tests {
         let path = folder.join(format!("{digest}.json"));
         std::fs::write(&path, bytes).unwrap();
         let manifest = Manifest {
-            version: 3,
+            version: 4,
+            models: ["barrel".to_owned()].into(),
             install: Default::default(),
             meshes: [(source.model_key("barrel").unwrap(), digest)].into(),
             groups: Default::default(),
@@ -455,21 +654,21 @@ mod tests {
         let upstream_folder = std::env::var_os("CYRUS_REWORKED_UPSTREAM_OUTPUT").expect(
             "installed model-pack tests require CYRUS_REWORKED_UPSTREAM_OUTPUT from upstream.py",
         );
-        let upstream = UpstreamBarrel::read(Path::new(&upstream_folder)).unwrap();
+        let upstream = UpstreamModel::read(Path::new(&upstream_folder), "barrel").unwrap();
         let mut manifest = Manifest {
-            version: 3,
+            version: 4,
+            models: ["barrel".to_owned()].into(),
             install: install.root,
             meshes: BTreeMap::new(),
             groups: BTreeMap::new(),
         };
-        generate_glb(
-            &world.glb,
-            &folder,
-            &mut manifest,
-            &mut Default::default(),
-            &upstream,
-        )
-        .unwrap();
+        let mut sources = BTreeMap::new();
+        collect_glb(&world.glb, &mut sources).unwrap();
+        for (identity, (model, parts)) in sources {
+            if model == "barrel" {
+                bind_model(&folder, &mut manifest, identity, &model, &parts, &upstream).unwrap();
+            }
+        }
         assert!(
             !manifest.meshes.is_empty(),
             "installed barrels must generate actual remodels"
@@ -501,7 +700,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cyrus-model-pack-{}", std::process::id()));
         assert!(Manifest::load(&dir).is_err());
         let manifest = Manifest {
-            version: 3,
+            version: 4,
+            models: ["barrel".to_owned()].into(),
             install: PathBuf::new(),
             meshes: BTreeMap::from([("../escape".into(), "a".repeat(64))]),
             groups: BTreeMap::new(),
@@ -526,7 +726,8 @@ mod tests {
         };
         let key = geometry.model_key("barrel").unwrap();
         let manifest = Manifest {
-            version: 3,
+            version: 4,
+            models: ["barrel".to_owned()].into(),
             install: PathBuf::new(),
             meshes: BTreeMap::from([(key.clone(), "a".repeat(64))]),
             groups: BTreeMap::from([(key.clone(), vec![key.clone()])]),

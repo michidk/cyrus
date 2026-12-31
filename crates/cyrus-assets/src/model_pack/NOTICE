@@ -3,9 +3,8 @@ Upstream artistic reference and attribution
 Project: bryantmh/tes4skyrim (TESRACT), by bryantmh and contributors
 Source: https://github.com/bryantmh/tes4skyrim
 Reference commit: a375fc10a7448c5698a90305c2edc8c939b7c013
-Files: assets/redguard/visual_overhaul/cooperage/build.py; remodel.py;
-joinery.py; scans.py; parts.py; cage_sculpt.py; skins.py; ornament.py;
-thin.py; ao_blender.py; refine.py
+Files: the Python source catalogue in upstream-sources.json, under
+assets/redguard/visual_overhaul/ at the reference commit above.
 
 The upstream README declares its own code MIT, excluding external/.
 It supplies no separate project copyright notice at this reference commit.
@@ -15,8 +14,10 @@ imports, manages process paths/lifetimes and converts output to Cyrus records.
 It does not replace recipes, materials, baked occlusion or simplification with
 custom approximations. The helper is included in the executable; upstream code
 and generated outputs remain in the local cache.
-Wood067 and Metal023 scans come from ambientCG under its separate CC0 terms:
+Scans come from ambientCG under its separate CC0 terms:
 https://docs.ambientcg.com/license/
+Some upstream recipes also use Poly Haven CC0 materials:
+https://polyhaven.com/license
 Scan source-map hashes and source/dependency provenance accompany generation.
 No external/ component, game asset, reflection cubemap or finished pack is used.
 This attribution does not license Bethesda art or third-party game assets.

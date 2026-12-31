@@ -13,7 +13,7 @@ pub const REVISION: &str = "a375fc10a7448c5698a90305c2edc8c939b7c013";
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 #[derive(serde::Deserialize)]
-pub(crate) struct UpstreamBarrel {
+pub(crate) struct UpstreamModel {
     revision: String,
     materials: std::collections::BTreeMap<String, Material>,
 }
@@ -25,12 +25,27 @@ struct Material {
     dimensions: [u32; 2],
     color: Vec<u8>,
     normal: Vec<u8>,
+    #[serde(default)]
+    look: Look,
 }
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
-impl UpstreamBarrel {
-    pub(crate) fn read(folder: &std::path::Path) -> Result<Self> {
-        let file = folder.join("barrel.json");
+#[derive(Default, serde::Deserialize)]
+struct Look {
+    #[serde(default)]
+    both_sides: bool,
+}
+
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+impl UpstreamModel {
+    pub(crate) fn read(folder: &std::path::Path, model: &str) -> Result<Self> {
+        ensure!(
+            model
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_#".contains(&byte)),
+            "invalid upstream model name"
+        );
+        let file = folder.join(format!("{model}.json"));
         ensure!(
             file.metadata()?.len() <= 96 * 1024 * 1024,
             "{}: upstream output exceeds budget",
@@ -40,24 +55,50 @@ impl UpstreamBarrel {
             .with_context(|| format!("{}: upstream cooperage output", file.display()))?;
         ensure!(
             result.revision == REVISION
-                && result.materials.len() == 2
-                && result.materials.contains_key("red oak")
-                && result.materials.contains_key("iron"),
-            "{}: not the pinned upstream barrel recipe",
+                && !result.materials.is_empty()
+                && result.materials.len() <= 64,
+            "{}: not a pinned upstream model recipe",
             file.display()
         );
         Ok(result)
     }
 
-    pub(crate) fn convert(&self, source: &Geometry, iron: bool) -> Result<Refined> {
+    pub(crate) fn materials(&self) -> Vec<&str> {
+        self.materials.keys().map(String::as_str).collect()
+    }
+
+    pub(crate) fn convert(&self, source: &Geometry, key: &str) -> Result<Refined> {
         source.validate()?;
         ensure!(
             !source.positions.is_empty(),
-            "BARREL: source primitive is empty"
+            "upstream model: source primitive is empty"
         );
-        let material = &self.materials[if iron { "iron" } else { "red oak" }];
-        let vertices = material
-            .rows
+        let material = self
+            .materials
+            .get(key)
+            .with_context(|| format!("missing upstream material {key}"))?;
+        let mut chunks = material.rows.chunks(60_000);
+        let mut result = self.convert_rows(
+            source,
+            material,
+            chunks.next().context("empty upstream material")?,
+        )?;
+        for rows in chunks {
+            result
+                .parts
+                .push(self.convert_rows(source, material, rows)?);
+        }
+        result.validate(source.positions.len())?;
+        Ok(result)
+    }
+
+    fn convert_rows(
+        &self,
+        source: &Geometry,
+        material: &Material,
+        rows: &[[f32; 11]],
+    ) -> Result<Refined> {
+        let vertices = rows
             .iter()
             .map(|row| {
                 let position = Vec3::new(row[0], row[2], -row[1]) / 20.0;
@@ -81,18 +122,16 @@ impl UpstreamBarrel {
             })
             .collect();
         let refined = Refined {
+            parts: Vec::new(),
             vertices,
             hidden: false,
             surface: Some(Surface {
                 dimensions: material.dimensions,
                 rgba: material.color.clone(),
                 normal_rgba: material.normal.clone(),
-                uv: material.rows.iter().map(|row| [row[6], row[7]]).collect(),
-                tint: material
-                    .rows
-                    .iter()
-                    .map(|row| [row[8], row[9], row[10]])
-                    .collect(),
+                both_sides: material.look.both_sides,
+                uv: rows.iter().map(|row| [row[6], row[7]]).collect(),
+                tint: rows.iter().map(|row| [row[8], row[9], row[10]]).collect(),
             }),
         };
         refined.validate(source.positions.len())?;
@@ -130,6 +169,28 @@ pub(crate) fn source_part(source: &Geometry, iron: bool) -> bool {
 mod tests {
     #[cfg(feature = "native")]
     #[test]
+    fn large_material_chunks_keep_their_own_rows() {
+        use super::*;
+        let mut rows = vec![[0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]; 60_003];
+        rows[60_000][0] = 20.0;
+        let upstream: UpstreamModel = serde_json::from_value(serde_json::json!({
+            "revision": REVISION,
+            "materials": {"wood": {"rows": rows, "dimensions": [1,1], "color": [80,40,20,255], "normal": [128,128,255,37]}}
+        })).unwrap();
+        let source = Geometry {
+            positions: vec![[0.0; 3]; 3],
+            indices: vec![0, 1, 2],
+        };
+        let result = upstream.convert(&source, "wood").unwrap();
+        assert_eq!(result.vertices.len(), 60_000);
+        assert_eq!(result.parts.len(), 1);
+        assert_eq!(result.parts[0].vertices.len(), 3);
+        assert_eq!(result.parts[0].vertices[0].position, [1.0, 0.0, 0.0]);
+        assert!(result.parts[0].parts.is_empty());
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
     fn mechanical_export_preserves_rows_maps_and_baked_tint() {
         use super::*;
         let rows = vec![[20.0, 40.0, 60.0, 0.0, 0.0, 1.0, -0.25, 2.0, 0.5, 0.6, 0.7]; 3];
@@ -137,7 +198,7 @@ mod tests {
             "rows": rows,
             "dimensions": [1,1], "color": [80,40,20,255], "normal": [128,128,255,37]
         });
-        let upstream: UpstreamBarrel = serde_json::from_value(serde_json::json!({
+        let upstream: UpstreamModel = serde_json::from_value(serde_json::json!({
             "revision": REVISION, "materials": {"red oak": material.clone(), "iron": material}
         }))
         .unwrap();
@@ -145,7 +206,7 @@ mod tests {
             positions: vec![[0.0; 3]; 3],
             indices: vec![0, 1, 2],
         };
-        let result = upstream.convert(&source, false).unwrap();
+        let result = upstream.convert(&source, "red oak").unwrap();
         assert_eq!(result.vertices[0].position, [1.0, 3.0, -2.0]);
         assert_eq!(result.vertices[0].normal, [0.0, 1.0, 0.0]);
         let surface = result.surface.unwrap();
