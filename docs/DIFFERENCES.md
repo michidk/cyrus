@@ -94,6 +94,15 @@ keeping the track's length and timing. This disc-reading artefact is excluded
 from playback by maintainer decision. The installed source remains unchanged.
 **Unknown:** whether the original's playback path makes the noise audible.
 
+## Book viewport coverage
+
+Cyrus supports window sizes beyond the original 640 by 480 menu frame. A far-depth
+backdrop repeats the installed tabletop texture outside the finite table model,
+using that face's plane and texture coordinates with the active camera. It leaves
+the authored book and table meshes intact. At extreme portrait camera angles the
+projective repeat continues across the table's horizon so the viewport stays
+covered. This is a viewport adaptation, not recovered original engine behavior.
+
 ## Book texture edges
 
 **Verified:** the settled retail book menu has thin dark lines at page material

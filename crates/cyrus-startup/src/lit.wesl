@@ -9,10 +9,12 @@ import bevy_render::color_operations::srgb_to_linear;
 @group(MATERIAL_BIND_GROUP) @binding(0) var lit_texture: texture_2d<f32>;
 @group(MATERIAL_BIND_GROUP) @binding(1) var lit_sampler: sampler;
 @group(MATERIAL_BIND_GROUP) @binding(2) var<uniform> four_bit_filter: vec4<u32>;
+@group(MATERIAL_BIND_GROUP) @binding(3) var<uniform> table_from_clip: mat4x4<f32>;
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
+    @location(2) table_uv: vec3<f32>,
     @if(!WEBGL2)
     @location(1) @interpolate(linear) level: vec4<f32>,
     @if(WEBGL2)
@@ -28,6 +30,11 @@ fn vertex(
     var out: VertexOutput;
     out.position = view.clip_from_world * vec4(position, 1.0);
     out.uv = uv;
+    out.table_uv = vec3(0.0, 0.0, 1.0);
+    if four_bit_filter.w != 0u {
+        out.position = vec4(position.xy, 0.0, 1.0);
+        out.table_uv = (table_from_clip * vec4(position.xy, 0.0, 1.0)).xyz;
+    }
     out.level = level;
     // Cancel perspective interpolation on WebGL, which has no noperspective qualifier.
     @if(WEBGL2) {
@@ -81,7 +88,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         screen_level *= in.position.w;
     }
     let half_texel = vec2<f32>(0.5) / vec2<f32>(textureDimensions(lit_texture));
-    let sample_uv = select(in.uv, clamp(in.uv, half_texel, vec2<f32>(1.0) - half_texel),
+    var uv = in.uv;
+    if four_bit_filter.w != 0u {
+        // Continue the tabletop's projective repeat on either side of its horizon.
+        // Bound the denominator at the horizon and wrap before integer texel conversion.
+        let denominator = max(abs(in.table_uv.z), 0.000001)
+            * select(-1.0, 1.0, in.table_uv.z >= 0.0);
+        uv = fract(in.table_uv.xy / denominator);
+    }
+    let sample_uv = select(uv, clamp(uv, half_texel, vec2<f32>(1.0) - half_texel),
         four_bit_filter.yz != vec2<u32>(0u));
     let texel = textureSample(lit_texture, lit_sampler, sample_uv);
     // Alpha zero is the colour key: the original draws no pixel there.

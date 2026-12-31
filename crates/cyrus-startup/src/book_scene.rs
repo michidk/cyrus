@@ -52,6 +52,7 @@ pub(super) struct BookScene {
     overlay: Handle<Image>,
     overlay_entity: Entity,
     groups: Vec<Group>,
+    backdrop: Option<Handle<LitMaterial>>,
     shown: [Option<Shown>; 5],
     /// The camera pose last taken from the book's motion.
     camera: Option<([f32; 3], i32)>,
@@ -137,6 +138,121 @@ fn group_mesh(book: &MenuAsset, group: &Group, shown: Shown) -> Mesh {
     )
 }
 
+/// The tabletop's largest face supplies its plane and affine texture coordinates.
+/// Model order is the portable menu cache contract: cover, page one, table, pages two and three.
+fn table_surface(book: &MenuAsset) -> Option<(&MenuModel, &cyrus_assets::menu::MenuModelFace)> {
+    let [_, _, table, _, _] = book.models.as_slice() else {
+        return None;
+    };
+    let area = |face: &cyrus_assets::menu::MenuModelFace| {
+        let a = Vec3::from(point(table, 0, 0.0, face.corners[0].vertex));
+        let b = Vec3::from(point(table, 0, 0.0, face.corners[1].vertex));
+        let c = Vec3::from(point(table, 0, 0.0, face.corners[2].vertex));
+        (b - a).cross(c - a).length_squared()
+    };
+    table
+        .faces
+        .iter()
+        .filter(|face| face.texture.is_some() && face.corners.len() >= 3)
+        .max_by(|a, b| area(a).total_cmp(&area(b)))
+        .map(|face| (table, face))
+}
+
+/// Maps clip coordinates to homogeneous tabletop UVs without changing the authored meshes.
+/// Dividing XY by Z intersects the camera ray with the installed tabletop plane.
+fn table_from_clip(book: &MenuAsset, camera: Transform, projection: &Projection) -> Option<Mat4> {
+    let (table, face) = table_surface(book)?;
+    let texture = &book.textures[face.texture?];
+    let extent = Vec2::new(f32::from(texture.width), f32::from(texture.height));
+    let a = Vec3::from(point(table, 0, 0.0, face.corners[0].vertex));
+    let b = Vec3::from(point(table, 0, 0.0, face.corners[1].vertex));
+    let c = Vec3::from(point(table, 0, 0.0, face.corners[2].vertex));
+    let normal = (b - a).cross(c - a).normalize();
+    let basis = Mat3::from_cols(b - a, c - a, normal).inverse();
+    if !basis.is_finite() {
+        return None;
+    }
+    let uv_a = Vec2::from(face.corners[0].uv) / extent;
+    let uv_b = Vec2::from(face.corners[1].uv) / extent - uv_a;
+    let uv_c = Vec2::from(face.corners[2].uv) / extent - uv_a;
+    let view_from_clip = projection.get_clip_from_view().inverse();
+    let distance = normal.dot(a - camera.translation);
+    let sample = |x, y| {
+        let view = view_from_clip * Vec4::new(x, y, 1.0, 1.0);
+        let ray = camera.rotation * view.truncate();
+        let denominator = normal.dot(ray);
+        let local = basis * ((camera.translation - a) * denominator + ray * distance);
+        let uv = uv_a * denominator + uv_b * local.x + uv_c * local.y;
+        Vec4::new(uv.x, uv.y, denominator, 0.0)
+    };
+    let origin = sample(0.0, 0.0);
+    Some(Mat4::from_cols(
+        sample(1.0, 0.0) - origin,
+        sample(0.0, 1.0) - origin,
+        Vec4::ZERO,
+        origin,
+    ))
+}
+
+fn spawn_table_backdrop(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<LitMaterial>,
+    book: &MenuAsset,
+    textures: &[Handle<Image>],
+) -> Option<Handle<LitMaterial>> {
+    let (_, face) = table_surface(book)?;
+    let material = materials.add(LitMaterial::table_backdrop(textures[face.texture?].clone()));
+    let mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]],
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 3])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; 3])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[255.0, 255.0, 255.0, 1.0]; 3]);
+    commands.spawn((
+        StartupContent,
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(material.clone()),
+        Transform::IDENTITY,
+        NoFrustumCulling,
+        RenderLayers::layer(BOOK_LAYER),
+    ));
+    Some(material)
+}
+
+fn fit_table(drawing: &mut BookDrawing, scene: &BookScene, book: &MenuAsset, pose: &BookPose) {
+    let (Some(materials), Some(handle)) = (drawing.materials.as_mut(), scene.backdrop.as_ref())
+    else {
+        return;
+    };
+    let size = drawing
+        .windows
+        .single()
+        .map_or(UVec2::new(WIDTH, HEIGHT), Window::physical_size);
+    let camera = drawing
+        .cameras
+        .single()
+        .copied()
+        .unwrap_or_else(|_| camera_transform(pose.camera, pose.pitch));
+    let Some(mapping) = table_from_clip(book, camera, &super::view3d::fitted_projection(size))
+    else {
+        return;
+    };
+    // Avoid re-preparing an unchanged material on every settled menu frame.
+    if materials
+        .get(handle)
+        .is_some_and(|material| material.table_from_clip != mapping)
+        && let Some(mut material) = materials.get_mut(handle)
+    {
+        material.table_from_clip = mapping;
+    }
+}
+
 /// The camera transform for an engine camera position and pitch (2048 units per revolution).
 fn camera_transform(position: [f32; 3], pitch: i32) -> Transform {
     let angle = table_radians(wrap(pitch)) as f32;
@@ -165,6 +281,7 @@ pub(super) struct BookDrawing<'w, 's> {
     visibility: Query<'w, 's, &'static mut Visibility>,
     cameras: Query<'w, 's, &'static mut Transform, With<BookCamera>>,
     projections: Query<'w, 's, (&'static Camera, &'static mut Projection), With<BookCamera>>,
+    targets: Query<'w, 's, &'static mut bevy::camera::RenderTarget, With<BookCamera>>,
     windows: Query<'w, 's, &'static Window>,
     fidelity: Option<Res<'w, Fidelity>>,
 }
@@ -291,6 +408,7 @@ fn create(
         .as_ref()
         .map_or_else(BookPose::default, |motion| motion.pose.clone());
     let groups = spawn_groups(commands, meshes, materials, book, &textures, images, &pose);
+    let backdrop = spawn_table_backdrop(commands, meshes, materials, book, &textures);
     let overlay = images.add(super::view3d::texture_image(
         WIDTH as u16,
         HEIGHT as u16,
@@ -320,6 +438,7 @@ fn create(
         overlay,
         overlay_entity,
         groups,
+        backdrop,
         shown: std::array::from_fn(|model| {
             Some(Shown {
                 frame: pose.frames[model],
@@ -331,6 +450,7 @@ fn create(
         modern_textures: false,
     };
     update_sampling(drawing, &mut scene);
+    fit_table(drawing, &scene, book, &pose);
     Ok(scene)
 }
 
@@ -357,29 +477,32 @@ fn update_sampling(drawing: &mut BookDrawing, scene: &mut BookScene) {
 }
 
 /// Matches the window's physical pixels while retaining the original coordinates for dialogs.
-fn fit_view(drawing: &mut BookDrawing, scene: &BookScene) {
-    let Ok(window) = drawing.windows.single() else {
-        return;
-    };
-    let Ok((camera, mut projection)) = drawing.projections.single_mut() else {
-        return;
-    };
+fn fit_view(drawing: &mut BookDrawing, scene: &mut BookScene) -> Option<Handle<Image>> {
+    let window = drawing.windows.single().ok()?;
+    let (camera, mut projection) = drawing.projections.single_mut().ok()?;
     if !camera.is_active {
-        return;
+        return None;
     }
     let size = window.physical_size().max(UVec2::ONE);
-    if drawing
+    let replacement = if drawing
         .images
         .get(&scene.target)
         .is_some_and(|image| image.size() != size)
-        && let Some(mut image) = drawing.images.get_mut(&scene.target)
     {
-        image.resize(bevy::render::render_resource::Extent3d {
-            width: size.x,
-            height: size.y,
-            depth_or_array_layers: 1,
-        });
-    }
+        // Move the camera and display binding together; an in-place resize can leave a cached
+        // display binding sampling the previous GPU texture and stretching its old extent.
+        let mut camera_target = drawing.targets.single_mut().ok()?;
+        let target = drawing.images.add(super::view3d::target_image_sized(
+            size.x,
+            size.y,
+            [0, 0, 0, 255],
+        ));
+        *camera_target = bevy::camera::RenderTarget::Image(target.clone().into());
+        scene.target = target.clone();
+        Some(target)
+    } else {
+        None
+    };
     if let (Projection::Perspective(current), Projection::Perspective(fitted)) =
         (&mut *projection, super::view3d::fitted_projection(size))
         && (current.fov != fitted.fov || current.aspect_ratio != fitted.aspect_ratio)
@@ -391,8 +514,10 @@ fn fit_view(drawing: &mut BookDrawing, scene: &BookScene) {
     if scale > 0.0
         && let Ok((_, mut sprite)) = drawing.sprite.single_mut()
     {
+        sprite.image = scene.target.clone();
         sprite.custom_size = Some(logical_size / scale);
     }
+    replacement
 }
 
 /// Uploads what the last redraw painted: the page surfaces, or a dialog over the scene.
@@ -490,7 +615,9 @@ pub(super) fn present(
         }
         return;
     };
-    fit_view(&mut drawing, &scene);
+    if let Some(target) = fit_view(&mut drawing, &mut scene) {
+        menu.image = target;
+    }
     update_sampling(&mut drawing, &mut scene);
     upload(&mut drawing, &scene, menu.painted.take());
     let Some(motion) = menu.motion.as_ref() else {
@@ -498,6 +625,7 @@ pub(super) fn present(
     };
     let flying = flycam.is_some_and(|flycam| flycam.0);
     follow_pose(&mut drawing, &mut scene, book, &motion.pose, flying);
+    fit_table(&mut drawing, &scene, book, &motion.pose);
 }
 
 #[cfg(test)]
@@ -555,6 +683,35 @@ mod tests {
         cyrus_assets::startup::export_menu(&install, &cache).unwrap();
         let book: MenuAsset =
             serde_json::from_slice(&std::fs::read(cache.join("menu/book.menu")).unwrap()).unwrap();
+        // The extension must continue the installed affine UVs at every camera pose and aspect.
+        let (table, face) = table_surface(&book).unwrap();
+        let texture = &book.textures[face.texture.unwrap()];
+        for size in [
+            UVec2::new(640, 480),
+            UVec2::new(1920, 540),
+            UVec2::new(320, 1280),
+        ] {
+            let projection = super::super::view3d::fitted_projection(size);
+            for (position, pitch) in [([0.0; 3], 0), ([172.0, 204.0, -152.0], -116)] {
+                let camera = camera_transform(position, pitch);
+                let mapping = table_from_clip(&book, camera, &projection).unwrap();
+                let clip_from_world =
+                    projection.get_clip_from_view() * camera.to_matrix().inverse();
+                for corner in &face.corners {
+                    let world = Vec3::from(point(table, 0, 0.0, corner.vertex));
+                    let clip = clip_from_world * world.extend(1.0);
+                    let homogeneous =
+                        mapping * Vec4::new(clip.x / clip.w, clip.y / clip.w, 0.0, 1.0);
+                    let actual = homogeneous.truncate().truncate() / homogeneous.z;
+                    let expected = Vec2::from(corner.uv)
+                        / Vec2::new(f32::from(texture.width), f32::from(texture.height));
+                    assert!(
+                        actual.abs_diff_eq(expected, 0.0001),
+                        "{actual:?} != {expected:?}"
+                    );
+                }
+            }
+        }
         let surfaces = book.textures.clone();
         let frame_counts = std::array::from_fn(|index| book.models[index].frames.len());
         let mut app = App::new();
@@ -683,14 +840,23 @@ mod tests {
     #[test]
     fn book_fills_resized_windows_and_leaves_paused_backdrops_untouched() {
         let mut app = App::new();
-        app.init_resource::<Assets<Image>>().add_systems(
-            Update,
-            (
-                super::super::fit_image,
-                |mut drawing: BookDrawing, scene: Res<BookScene>| fit_view(&mut drawing, &scene),
+        app.init_resource::<Assets<Image>>()
+            .init_resource::<bevy::render::texture::ManualTextureViews>()
+            .add_message::<bevy::window::WindowCreated>()
+            .add_message::<bevy::window::WindowResized>()
+            .add_message::<bevy::window::WindowScaleFactorChanged>()
+            .add_message::<bevy::asset::AssetEvent<Image>>()
+            .add_systems(
+                Update,
+                (
+                    super::super::fit_image,
+                    |mut drawing: BookDrawing, mut scene: ResMut<BookScene>| {
+                        let _ = fit_view(&mut drawing, &mut scene);
+                    },
+                )
+                    .chain(),
             )
-                .chain(),
-        );
+            .add_systems(PostUpdate, bevy::render::camera::camera_system);
         let target = app
             .world_mut()
             .resource_mut::<Assets<Image>>()
@@ -701,6 +867,7 @@ mod tests {
             overlay: Handle::default(),
             overlay_entity: Entity::PLACEHOLDER,
             groups: Vec::new(),
+            backdrop: None,
             shown: [None; 5],
             camera: None,
             was_flying: false,
@@ -716,6 +883,7 @@ mod tests {
             .spawn((
                 BookCamera,
                 Camera::default(),
+                bevy::camera::RenderTarget::Image(target.clone().into()),
                 super::super::view3d::projection(),
                 Transform::default(),
             ))
@@ -727,12 +895,19 @@ mod tests {
                 .resolution
                 .set_physical_resolution(size.x, size.y);
             app.update();
-            let image = app
-                .world()
-                .resource::<Assets<Image>>()
-                .get(&target)
-                .unwrap();
+            let active = &app.world().resource::<BookScene>().target;
+            assert_ne!(active.id(), target.id());
+            let image = app.world().resource::<Assets<Image>>().get(active).unwrap();
             assert_eq!(image.size(), size);
+            assert_eq!(&app.world().get::<Sprite>(sprite).unwrap().image, active);
+            let bevy::camera::RenderTarget::Image(camera_target) = app
+                .world()
+                .get::<bevy::camera::RenderTarget>(camera)
+                .unwrap()
+            else {
+                panic!("book target must remain an image");
+            };
+            assert_eq!(&camera_target.handle, active);
             let displayed = app
                 .world()
                 .get::<Sprite>(sprite)
@@ -746,7 +921,14 @@ mod tests {
                     .scale
                     .truncate();
             assert!((displayed - size.as_vec2()).length() < 0.001);
+            let camera = app.world().get::<Camera>(camera).unwrap();
+            assert_eq!(camera.physical_target_size(), Some(size));
+            assert!(camera.clip_from_view().abs_diff_eq(
+                super::super::view3d::fitted_projection(size).get_clip_from_view(),
+                1e-6
+            ));
         }
+        let paused_target = app.world().resource::<BookScene>().target.clone();
         app.world_mut().get_mut::<Camera>(camera).unwrap().is_active = false;
         app.world_mut()
             .get_mut::<Window>(window)
@@ -757,7 +939,7 @@ mod tests {
         assert_eq!(
             app.world()
                 .resource::<Assets<Image>>()
-                .get(&target)
+                .get(&paused_target)
                 .unwrap()
                 .size(),
             UVec2::new(480, 800),

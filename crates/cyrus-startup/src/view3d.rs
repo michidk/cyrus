@@ -218,9 +218,18 @@ pub struct LitMaterial {
     #[uniform(2)]
     // WebGL uniform blocks require a 16-byte binding, including this scalar flag.
     four_bit_filter: UVec4,
+    #[uniform(3)]
+    pub(super) table_from_clip: Mat4,
 }
 
 impl LitMaterial {
+    /// A far-depth backdrop repeats the installed tabletop beyond its finite model.
+    pub(super) fn table_backdrop(texture: Handle<Image>) -> Self {
+        let mut material = Self::book(texture);
+        material.four_bit_filter.w = 1;
+        material
+    }
+
     pub(super) fn clamp_book_edges(&mut self, axes: UVec2) {
         self.four_bit_filter.y = axes.x;
         self.four_bit_filter.z = axes.y;
@@ -231,6 +240,7 @@ impl LitMaterial {
         Self {
             texture,
             four_bit_filter: UVec4::new(1, 0, 0, 0),
+            table_from_clip: Mat4::IDENTITY,
         }
     }
 }
@@ -354,6 +364,7 @@ impl LitModel {
                         MeshMaterial3d(materials.add(LitMaterial {
                             texture: handle.clone(),
                             four_bit_filter: UVec4::new(u32::from(scene.framebuffer), 0, 0, 0),
+                            table_from_clip: Mat4::IDENTITY,
                         })),
                         LitMesh(layer),
                         Transform::IDENTITY,
@@ -409,6 +420,11 @@ mod tests {
             "WebGL uniform bindings need 16-byte size"
         );
         assert_eq!(&bytes[..4], &1u32.to_le_bytes());
+        let mut matrix = UniformBuffer::new(Vec::<u8>::new());
+        matrix.write(&material.table_from_clip).unwrap();
+        assert_eq!(matrix.into_inner().len(), 64);
+        let backdrop = LitMaterial::table_backdrop(Handle::default());
+        assert_eq!(backdrop.four_bit_filter, UVec4::new(1, 0, 0, 1));
     }
 
     #[test]
