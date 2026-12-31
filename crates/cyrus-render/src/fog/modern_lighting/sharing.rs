@@ -69,6 +69,7 @@ type Unsorted<'w, 's> = Query<
     (
         Without<Unshared>,
         Without<KeepsOwn>,
+        Without<crate::model_pack::Replacement>,
         With<super::glow::GlowChecked>,
     ),
 >;
@@ -81,6 +82,42 @@ pub(super) struct Placement<'w, 's> {
     parents: Query<'w, 's, &'static ChildOf>,
     excluded: Query<'w, 's, (), Or<(With<ScriptBinding>, With<StagedRenderRoot>)>>,
     cameras: Query<'w, 's, Option<&'static RenderLayers>, With<ViewCamera>>,
+}
+
+/// Detach a pending asset override from batching while retaining its private
+/// original-lighting material and the shared material's current environment.
+pub(crate) fn retain_own_material(world: &mut World, entity: Entity) {
+    let Some(own) = world.get::<Unshared>(entity).map(|source| source.0.clone()) else {
+        return;
+    };
+    let Some(current) = world
+        .get::<MeshMaterial3d<SceneMaterial>>(entity)
+        .map(|source| source.0.clone())
+    else {
+        return;
+    };
+    {
+        let mut materials = world.resource_mut::<Assets<SceneMaterial>>();
+        let Some(current) = materials.get(&current).cloned() else {
+            return;
+        };
+        let Some(mut original) = materials.get_mut(&own) else {
+            return;
+        };
+        refresh_environment(&mut original, &current);
+    }
+    world
+        .entity_mut(entity)
+        .insert(MeshMaterial3d(own))
+        .remove::<Unshared>();
+}
+
+fn refresh_environment(original: &mut SceneMaterial, current: &SceneMaterial) {
+    let terrain = original.extension.fog.water.y;
+    original.base.base_color_texture = current.base.base_color_texture.clone();
+    original.extension.fog = current.extension.fog.clone();
+    original.extension.fog.water.y = terrain;
+    original.extension.lights = current.extension.lights.clone();
 }
 
 /// Moves visible static scene models onto shared materials.
@@ -138,18 +175,17 @@ pub(super) fn unshare(
     commands: &mut Commands,
     shared: &mut SharedMaterials,
     materials: &mut Assets<SceneMaterial>,
-    models: &mut Query<(Entity, &mut MeshMaterial3d<SceneMaterial>, &Unshared)>,
+    models: &mut Query<
+        (Entity, &mut MeshMaterial3d<SceneMaterial>, &Unshared),
+        Without<crate::model_pack::Replacement>,
+    >,
     kept: &Query<Entity, With<KeepsOwn>>,
 ) {
     for (entity, mut handle, Unshared(own)) in models.iter_mut() {
         if let Some(current) = materials.get(&handle.0).cloned()
             && let Some(mut material) = materials.get_mut(own)
         {
-            let terrain = material.extension.fog.water.y;
-            material.base.base_color_texture = current.base.base_color_texture;
-            material.extension.fog = current.extension.fog;
-            material.extension.fog.water.y = terrain;
-            material.extension.lights = current.extension.lights;
+            refresh_environment(&mut material, &current);
         }
         handle.0 = own.clone();
         commands.entity(entity).try_remove::<Unshared>();
@@ -209,6 +245,36 @@ mod tests {
     }
 
     #[test]
+    fn asset_override_retains_private_material_and_current_environment() {
+        let mut world = World::new();
+        world.init_resource::<Assets<SceneMaterial>>();
+        world.init_resource::<SharedMaterials>();
+        world.insert_resource(EnvironmentRequest(Handle::default()));
+        world.spawn(ViewCamera);
+        let entity = model(&mut world, 10, Vec4::ZERO);
+        let own = material(&world, entity);
+        world.run_system_cached(share).unwrap();
+        assert_ne!(material(&world, entity), own);
+        let shared = world
+            .get::<MeshMaterial3d<SceneMaterial>>(entity)
+            .unwrap()
+            .0
+            .clone();
+        world
+            .resource_mut::<Assets<SceneMaterial>>()
+            .get_mut(&shared)
+            .unwrap()
+            .extension
+            .fog = fog(0.0);
+        retain_own_material(&mut world, entity);
+        assert_eq!(material(&world, entity), own);
+        assert!(!world.entity(entity).contains::<Unshared>());
+        let restored = world.resource::<Assets<SceneMaterial>>().get(own).unwrap();
+        assert!(!restored.extension.fog.modern_lighting());
+        assert_eq!(restored.extension.lighting.x, 10.0 / 256.0);
+    }
+
+    #[test]
     fn equal_modern_values_share_a_material_until_faithful_restores_each_own() {
         let mut world = World::new();
         world.init_resource::<Assets<SceneMaterial>>();
@@ -246,7 +312,10 @@ mod tests {
                 |mut commands: Commands,
                  mut shared: ResMut<SharedMaterials>,
                  mut materials: ResMut<Assets<SceneMaterial>>,
-                 mut models: Query<(Entity, &mut MeshMaterial3d<SceneMaterial>, &Unshared)>,
+                 mut models: Query<
+                    (Entity, &mut MeshMaterial3d<SceneMaterial>, &Unshared),
+                    Without<crate::model_pack::Replacement>,
+                >,
                  kept: Query<Entity, With<KeepsOwn>>| {
                     unshare(
                         &mut commands,

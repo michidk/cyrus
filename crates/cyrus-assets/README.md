@@ -4,10 +4,14 @@
 native module generates local artifacts and publishes a completion manifest;
 it never exports music or writes into the installation. The
 `generate_reworked_models` example runs this path without a graphics device.
-`model_pack::cooperage` rebuilds supported BARREL models with individual staves,
-heads, hoops and rivets, plus an independent procedural wood/iron atlas. It is a
-limited adaptation of the upstream cooperage construction, not its complete
-scan-based material pipeline. No other model family or external game is used.
+`model_pack::cooperage` mechanically converts the pinned upstream BARREL output.
+Generation runs the actual audited Python recipe, scanned-material painters,
+Blender AO bake and simplifier. It retains separate red-oak/iron parts, repeating
+UVs, per-corner tints, and original colour/normal maps. No local artistic
+generator or custom texture fallback remains. No other family or external game
+is used. Generation requires Python packages and Blender; playing the completed
+pack does not. Artifacts are content addressed so cancellation preserves the
+previous completed manifest and files.
 See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
 
 Renderer-independent asset handling for the game and the asset viewer. It
@@ -119,6 +123,11 @@ Installed-data tests use `REDGUARD_DIR` or the repository's test install link
 and report a skip when neither is available; `tests/it/software_edition.rs` uses
 `REDGUARD_SOFTWARE_DIR` for a software-only install. Exported content stays in the
 ignored local cache.
+
+With an install present, the native cooperage acceptance test also requires
+`CYRUS_REWORKED_UPSTREAM_OUTPUT` to point at the `upstream-output` folder from
+a completed [reworked-pack generation](../../docs/SETUP.md#reworked-model-pack).
+It reads that actual upstream output without downloading or baking during tests.
 
 Examples (all need `--features native` and an install; keep output under local research storage):
 

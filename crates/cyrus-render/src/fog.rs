@@ -71,11 +71,16 @@ impl RenderDistance {
 
 pub(crate) type SceneMaterial = ExtendedMaterial<StandardMaterial, ModelExtension>;
 
-pub(crate) fn remodeled_material(original: &SceneMaterial, image: Handle<Image>) -> SceneMaterial {
+pub(crate) fn remodeled_material(
+    original: &SceneMaterial,
+    image: Handle<Image>,
+    normal: Option<Handle<Image>>,
+) -> SceneMaterial {
     let mut material = original.clone();
     material.base.base_color = Color::WHITE;
     material.base.base_color_texture = Some(image);
-    material.base.normal_map_texture = None;
+    material.base.normal_map_texture = normal;
+    material.base.flip_normal_map_y = true;
     material.base.alpha_mode = AlphaMode::Opaque;
     material.extension.solid_color = Vec4::ZERO;
     material.extension.chroma_key = Vec4::ZERO;
@@ -408,6 +413,18 @@ impl MaterialExtension for ModelExtension {
         }
         if key.bind_group_data.modern {
             define_modern_lighting(descriptor);
+        }
+        if layout.0.contains(crate::model_pack::UPSTREAM_TINT) {
+            descriptor.vertex.shader_defs.push("UPSTREAM_TINT".into());
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("UPSTREAM_TINT".into());
+            }
+            let extra = layout
+                .0
+                .get_layout(&[crate::model_pack::UPSTREAM_TINT.at_shader_location(15)])?;
+            descriptor.vertex.buffers[0]
+                .attributes
+                .extend(extra.attributes);
         }
         if layout.0.contains(clipping::PROJECTED) {
             descriptor.vertex.shader_defs.push("PREPARED_MODEL".into());

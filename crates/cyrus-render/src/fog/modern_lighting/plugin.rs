@@ -64,7 +64,7 @@ impl Plugin for ModernLightingPlugin {
                     post::update_post,
                     shadows::add_twins,
                     super::glow::find_lamps,
-                    sharing::share,
+                    sharing::share.in_set(super::ShareMaterials),
                 )
                     .chain()
                     .run_if(lit),
@@ -182,6 +182,7 @@ struct Modernized<'w, 's> {
             &'static mut MeshMaterial3d<super::super::SceneMaterial>,
             &'static sharing::Unshared,
         ),
+        Without<crate::model_pack::Replacement>,
     >,
     kept: Query<'w, 's, Entity, With<sharing::KeepsOwn>>,
 }

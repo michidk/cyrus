@@ -4,12 +4,16 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::primitives::MeshAabb,
     gltf::GltfExtras,
-    mesh::{PrimitiveTopology, VertexAttributeValues},
+    image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
+    mesh::{MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat, VertexFormat},
 };
 pub use cyrus_assets::model_pack::Selection;
 use cyrus_assets::model_pack::{Geometry, Refined, Surface};
+
+pub(crate) const UPSTREAM_TINT: MeshVertexAttribute =
+    MeshVertexAttribute::new("Model_UpstreamTint", 83012, VertexFormat::Float32x3);
 
 /// In-game selection and generation availability. Browser hosts retain original assets.
 #[derive(Resource)]
@@ -21,6 +25,8 @@ pub struct ModelPack {
     manifest: Option<cyrus_assets::model_pack::native::Manifest>,
     #[cfg(not(target_arch = "wasm32"))]
     folder: std::path::PathBuf,
+    #[cfg(not(target_arch = "wasm32"))]
+    artifacts: cyrus_assets::model_pack::native::ArtifactCache,
 }
 
 impl Default for ModelPack {
@@ -33,6 +39,8 @@ impl Default for ModelPack {
             manifest: None,
             #[cfg(not(target_arch = "wasm32"))]
             folder: cyrus_assets::model_pack::native::directory(),
+            #[cfg(not(target_arch = "wasm32"))]
+            artifacts: Default::default(),
         }
     }
 }
@@ -50,10 +58,10 @@ impl ModelPack {
         Ok(())
     }
 
-    fn load(&self, geometry: &Geometry, model: &str) -> Result<Option<Refined>> {
+    fn load(&mut self, geometry: &Geometry, model: &str) -> Result<Option<&Refined>> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(manifest) = &self.manifest {
-            return manifest.read(&self.folder, geometry, model);
+            return manifest.read_cached(&self.folder, geometry, model, &mut self.artifacts);
         }
         let _ = (geometry, model);
         Ok(None)
@@ -96,8 +104,12 @@ pub(crate) fn register(app: &mut App) {
             }
             pack
         };
-    app.insert_resource(pack)
-        .add_systems(Update, apply.after(crate::fog::SceneModelsReady));
+    app.insert_resource(pack).add_systems(
+        Update,
+        apply
+            .after(crate::fog::SceneModelsReady)
+            .before(crate::fog::modern_lighting::ShareMaterials),
+    );
 }
 
 #[derive(Component)]
@@ -202,6 +214,34 @@ fn replacement(original: &Mesh, extras: &str, refined: &Refined) -> Result<(Mesh
     mesh.remove_indices();
     if let Some(surface) = &refined.surface {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, surface.uv.clone());
+        if !surface.tint.is_empty() {
+            mesh.insert_attribute(UPSTREAM_TINT, surface.tint.clone());
+            let colors = match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+                Some(VertexAttributeValues::Float32x4(colors)) => colors.clone(),
+                None => vec![[1.0, 1.0, 1.0, 0.0]; refined.vertices.len()],
+                _ => anyhow::bail!("model pack: unsupported source lighting color"),
+            };
+            mesh.insert_attribute(
+                Mesh::ATTRIBUTE_COLOR,
+                colors
+                    .iter()
+                    .zip(&surface.tint)
+                    .map(|(color, tint)| {
+                        [
+                            color[0] * tint[0],
+                            color[1] * tint[1],
+                            color[2] * tint[2],
+                            0.0,
+                        ]
+                    })
+                    .collect::<Vec<_>>(),
+            );
+        }
+        if !surface.normal_rgba.is_empty() {
+            mesh.generate_tangents().map_err(|error| {
+                anyhow::anyhow!("model pack: upstream normal-map tangents: {error}")
+            })?;
+        }
     }
     mesh.final_aabb = None;
     let mut extras: serde_json::Value = serde_json::from_str(extras)?;
@@ -233,8 +273,12 @@ fn replacement(original: &Mesh, extras: &str, refined: &Refined) -> Result<(Mesh
         .unwrap_or_default();
     extras["rgpre_admission"]["radius_fixed"] =
         serde_json::json!(previous.max((radius * 20.0 * 256.0).ceil() as u64));
-    if let Some(surface) = &refined.surface {
-        extras["rgpre_texcoords"]["pixels"] = serde_json::to_value(&surface.uv)?;
+    if refined.surface.is_some() {
+        // Upstream UVs already address the repeating material in normalized units.
+        // Original pixel-coordinate metadata no longer describes the replacement.
+        if let Some(extras) = extras.as_object_mut() {
+            extras.remove("rgpre_texcoords");
+        }
     } else if let Some(pixels) = extras
         .get_mut("rgpre_texcoords")
         .and_then(|value| value.get_mut("pixels"))
@@ -295,7 +339,7 @@ fn static_owner(world: &World, mut entity: Entity) -> Option<(Entity, String)> {
 
 fn prepare_group(
     world: &World,
-    pack: &ModelPack,
+    pack: &mut ModelPack,
     sources: Vec<Candidate>,
 ) -> Result<Option<Vec<PreparedReplacement>>> {
     let meshes = world.resource::<Assets<Mesh>>();
@@ -344,7 +388,7 @@ fn prepare_group(
         let original = meshes
             .get(&source.mesh)
             .ok_or_else(|| anyhow::anyhow!("source mesh disappeared"))?;
-        let (mesh, extras) = replacement(original, &source.extras, &refined)?;
+        let (mesh, extras) = replacement(original, &source.extras, refined)?;
         let material = if refined.surface.is_some() {
             Some(
                 source
@@ -366,14 +410,14 @@ fn prepare_group(
             source,
             mesh: Some(mesh),
             extras,
-            surface: refined.surface,
+            surface: refined.surface.clone(),
             material,
             vertices,
         });
     }
     ensure!(
-        prepared.iter().filter(|part| part.mesh.is_some()).count() == 1,
-        "barrel group must contain exactly one complete remodel"
+        prepared.len() == 2 && prepared.iter().all(|part| part.mesh.is_some()),
+        "barrel group must contain both upstream material parts"
     );
     Ok(Some(prepared))
 }
@@ -457,9 +501,13 @@ pub(crate) fn apply(world: &mut World) {
             if let Some((owner, _)) = static_owner(world, entity) { pending.insert(owner); }
         }
         let mut remaining = 1_000_000_usize.saturating_sub(allocated);
-        for (owner, sources) in groups.into_iter().filter(|(owner, _)| !pending.contains(owner)).take(4) {
+        for (owner, mut sources) in groups.into_iter().filter(|(owner, _)| !pending.contains(owner)).take(4) {
+            for source in &mut sources {
+                crate::fog::modern_lighting::retain_own_material(world, source.entity);
+                source.material = world.get::<MeshMaterial3d<crate::fog::SceneMaterial>>(source.entity).map(|material| material.0.clone());
+            }
             let entities: Vec<_> = sources.iter().map(|source| source.entity).collect();
-            let prepared = match prepare_group(world, &pack, sources) {
+            let prepared = match prepare_group(world, &mut pack, sources) {
                 Ok(Some(prepared)) if prepared.iter().map(|part| part.vertices).sum::<usize>() <= remaining => prepared,
                 result => {
                     let problem = match result {
@@ -477,14 +525,29 @@ pub(crate) fn apply(world: &mut World) {
                 let original = prepared.source.mesh.clone();
                 let generated = prepared.mesh.map(|mesh| world.resource_mut::<Assets<Mesh>>().add(mesh)).unwrap_or_else(|| original.clone());
                 let generated_material = if let (Some(surface), Some(material)) = (prepared.surface, prepared.material) {
-                    let image = world.resource_mut::<Assets<Image>>().add(Image::new(
+                    let sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                        address_mode_u: ImageAddressMode::Repeat,
+                        address_mode_v: ImageAddressMode::Repeat,
+                        ..default()
+                    });
+                    let mut image = Image::new(
                         Extent3d { width: surface.dimensions[0], height: surface.dimensions[1], depth_or_array_layers: 1 },
                         TextureDimension::D2, surface.rgba, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default(),
-                    ));
-                    Some(world.resource_mut::<Assets<crate::fog::SceneMaterial>>().add(crate::fog::remodeled_material(&material, image)))
+                    );
+                    image.sampler = sampler.clone();
+                    let image = world.resource_mut::<Assets<Image>>().add(image);
+                    let normal = if surface.normal_rgba.is_empty() { None } else {
+                        let mut normal = Image::new(
+                            Extent3d { width: surface.dimensions[0], height: surface.dimensions[1], depth_or_array_layers: 1 },
+                            TextureDimension::D2, surface.normal_rgba, TextureFormat::Rgba8Unorm, RenderAssetUsages::default(),
+                        );
+                        normal.sampler = sampler;
+                        Some(world.resource_mut::<Assets<Image>>().add(normal))
+                    };
+                    Some(world.resource_mut::<Assets<crate::fog::SceneMaterial>>().add(crate::fog::remodeled_material(&material, image, normal)))
                 } else { None };
                 remaining -= prepared.vertices;
-                info!("Reworked BARREL {owner:?}: {} render vertices; hidden source layer: {hidden}; generated atlas: {}",
+                info!("Upstream BARREL {owner:?}: {} render vertices; hidden source layer: {hidden}; scanned material bound: {}",
                     prepared.vertices, generated_material.is_some());
                 let entity = prepared.source.entity;
                 world.entity_mut(entity).insert(Replacement {
@@ -503,6 +566,30 @@ pub(crate) fn apply(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn material_fixture(source: &Geometry) -> Refined {
+        Refined {
+            vertices: source
+                .indices
+                .iter()
+                .map(|&index| cyrus_assets::model_pack::Vertex {
+                    position: (Vec3::from_array(source.positions[index as usize]) + Vec3::Z * 0.1)
+                        .to_array(),
+                    normal: [0.0, 0.0, 1.0],
+                    source: [index; 2],
+                    weight: 0.0,
+                })
+                .collect(),
+            hidden: false,
+            surface: Some(Surface {
+                dimensions: [2, 2],
+                rgba: vec![100; 16],
+                normal_rgba: [128, 128, 255, 128].repeat(4),
+                uv: vec![[-0.2, 0.0], [1.2, 0.0], [1.2, 1.0]],
+                tint: vec![[0.75; 3]; 3],
+            }),
+        }
+    }
 
     fn source() -> Geometry {
         Geometry {
@@ -532,7 +619,22 @@ mod tests {
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, source.positions.clone());
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0., 1.]; source.positions.len()]);
         mesh.insert_indices(bevy::mesh::Indices::U32(source.indices.clone()));
-        let refined = source.refine().unwrap().unwrap();
+        let refined = Refined {
+            vertices: source
+                .indices
+                .iter()
+                .cycle()
+                .take(source.indices.len() * 4)
+                .map(|&index| cyrus_assets::model_pack::Vertex {
+                    position: source.positions[index as usize],
+                    normal: [0.0, 0.0, 1.0],
+                    source: [index, 0],
+                    weight: 0.5,
+                })
+                .collect(),
+            surface: None,
+            hidden: false,
+        };
         let extras = serde_json::json!({"rgpre_admission":{"version":1,"radius_fixed":100,"polygons":[]},"rgpre_texcoords":{"pixels":vec![[1.,2.]; source.positions.len()]}}).to_string();
         let (generated, extras) = replacement(&mesh, &extras, &refined).unwrap();
         assert_eq!(generated.count_vertices(), source.indices.len() * 4);
@@ -563,9 +665,7 @@ mod tests {
             positions: vec![[-1.6, -1.6, -1.4], [1.6, 1.6, 1.4], [1.6, -1.6, 1.4]],
             indices: vec![0, 1, 2],
         };
-        let refined = cyrus_assets::model_pack::cooperage::barrel(&source)
-            .unwrap()
-            .unwrap();
+        let refined = material_fixture(&source);
         let expected_uv = refined.surface.as_ref().unwrap().uv.clone();
         let key = source.model_key("barrel").unwrap();
         assert_ne!(key, source.model_key("mkcrate1").unwrap());
@@ -575,28 +675,18 @@ mod tests {
             indices: vec![0, 1, 2],
         };
         let caps_key = caps.model_key("barrel").unwrap();
-        let caps_bytes = serde_json::to_vec(&Refined {
-            vertices: vec![],
-            surface: None,
-            hidden: true,
-        })
-        .unwrap();
+        let caps_bytes = serde_json::to_vec(&material_fixture(&caps)).unwrap();
+        let digest = blake3::hash(&bytes).to_hex().to_string();
+        let caps_digest = blake3::hash(&caps_bytes).to_hex().to_string();
         let folder = std::env::temp_dir().join(format!("cyrus-pack-live-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(format!("{key}.json")), &bytes).unwrap();
-        std::fs::write(folder.join(format!("{caps_key}.json")), &caps_bytes).unwrap();
+        std::fs::write(folder.join(format!("{digest}.json")), &bytes).unwrap();
+        std::fs::write(folder.join(format!("{caps_digest}.json")), &caps_bytes).unwrap();
         let manifest = Manifest {
-            version: 2,
+            version: 3,
             install: Default::default(),
             groups: [(key.clone(), vec![key.clone(), caps_key.clone()])].into(),
-            meshes: [
-                (key, blake3::hash(&bytes).to_hex().to_string()),
-                (
-                    caps_key.clone(),
-                    blake3::hash(&caps_bytes).to_hex().to_string(),
-                ),
-            ]
-            .into(),
+            meshes: [(key, digest), (caps_key.clone(), caps_digest.clone())].into(),
         };
         let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default());
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, source.positions);
@@ -675,9 +765,9 @@ mod tests {
         assert_ne!(generated, original);
         assert_eq!(
             app.world().get::<Visibility>(caps_entity),
-            Some(&Visibility::Hidden)
+            Some(&Visibility::Inherited)
         );
-        assert_eq!(
+        assert_ne!(
             app.world().get::<Mesh3d>(caps_entity).unwrap().0,
             original_caps
         );
@@ -696,7 +786,30 @@ mod tests {
         let atlas = material.base.base_color_texture.as_ref().unwrap();
         assert_ne!(atlas, &original_image);
         let image = app.world().resource::<Assets<Image>>().get(atlas).unwrap();
-        assert_eq!([image.width(), image.height()], [512, 256]);
+        assert_eq!([image.width(), image.height()], [2, 2]);
+        let normal = material.base.normal_map_texture.as_ref().unwrap();
+        assert!(
+            app.world()
+                .resource::<Assets<Mesh>>()
+                .get(&generated)
+                .unwrap()
+                .contains_attribute(Mesh::ATTRIBUTE_TANGENT)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<Assets<Mesh>>()
+                .get(&generated)
+                .unwrap()
+                .attribute(UPSTREAM_TINT),
+            Some(&VertexAttributeValues::Float32x3(vec![[0.75; 3]; 3]))
+        );
+        assert!(material.base.flip_normal_map_y);
+        let normal = app.world().resource::<Assets<Image>>().get(normal).unwrap();
+        assert_eq!(normal.texture_descriptor.format, TextureFormat::Rgba8Unorm);
+        assert_eq!(
+            normal.data.as_deref(),
+            Some([128, 128, 255, 128].repeat(4).as_slice())
+        );
         assert_eq!(
             app.world()
                 .resource::<Assets<Mesh>>()
@@ -704,6 +817,12 @@ mod tests {
                 .unwrap()
                 .attribute(Mesh::ATTRIBUTE_UV_0),
             Some(&VertexAttributeValues::Float32x2(expected_uv))
+        );
+        let generated_extras: serde_json::Value =
+            serde_json::from_str(&app.world().get::<GltfExtras>(entity).unwrap().value).unwrap();
+        assert!(
+            generated_extras.get("rgpre_texcoords").is_none(),
+            "the Faithful clipper must consume normalized upstream UVs without source-pixel scaling"
         );
         for area in cyrus_game::fidelity::Area::ALL {
             assert_eq!(
@@ -722,6 +841,10 @@ mod tests {
         app.world_mut().resource_mut::<ModelPack>().selected = Selection::Original;
         app.update();
         assert_eq!(app.world().get::<Mesh3d>(entity).unwrap().0, original);
+        assert_eq!(
+            app.world().get::<Mesh3d>(caps_entity).unwrap().0,
+            original_caps
+        );
         assert_eq!(
             app.world()
                 .get::<MeshMaterial3d<crate::fog::SceneMaterial>>(entity)
@@ -745,7 +868,7 @@ mod tests {
             generated_material
         );
         let meshes_before = app.world().resource::<Assets<Mesh>>().len();
-        std::fs::write(folder.join(format!("{caps_key}.json")), b"corrupt").unwrap();
+        std::fs::write(folder.join(format!("{caps_digest}.json")), b"corrupt").unwrap();
         let rejected_root = app.world_mut().spawn(Name::new("S001_BARREL")).id();
         let rejected_body = app
             .world_mut()
@@ -785,7 +908,7 @@ mod tests {
         assert!(app.world().get::<Replacement>(rejected_body).is_none());
         assert!(app.world().resource::<ModelPack>().problem.is_some());
         assert_eq!(app.world().resource::<Assets<Mesh>>().len(), meshes_before);
-        std::fs::write(folder.join(format!("{caps_key}.json")), caps_bytes).unwrap();
+        std::fs::write(folder.join(format!("{caps_digest}.json")), caps_bytes).unwrap();
         app.world_mut()
             .get_mut::<Replacement>(entity)
             .unwrap()
@@ -796,7 +919,7 @@ mod tests {
             .spawn((
                 ChildOf(budget_root),
                 Mesh3d(original.clone()),
-                MeshMaterial3d(original_material),
+                MeshMaterial3d(original_material.clone()),
                 crate::fog::PreparedModel,
                 GltfExtras {
                     value: extras.into(),
@@ -809,6 +932,7 @@ mod tests {
             .spawn((
                 ChildOf(budget_root),
                 Mesh3d(original_caps),
+                MeshMaterial3d(original_material),
                 crate::fog::PreparedModel,
                 GltfExtras {
                     value: extras.into(),
@@ -839,6 +963,7 @@ mod tests {
         let world = cyrus_assets::native::geometry::world(&install.root, "ISLAND").unwrap();
         let glb = gltf::Gltf::from_slice(&world.glb).unwrap();
         let buffer = glb.blob.as_deref().unwrap();
+        let mut checked = std::collections::BTreeSet::new();
         for primitive in glb.meshes().flat_map(|mesh| mesh.primitives()) {
             let reader = primitive.reader(|_| Some(buffer));
             let positions = reader.read_positions().unwrap().collect::<Vec<_>>();
@@ -884,7 +1009,17 @@ mod tests {
             let (generated, extras) = replacement(&prepared, extras, &refined).unwrap();
             assert_eq!(generated.count_vertices(), refined.vertices.len());
             assert_ne!(geometry(&generated).unwrap().positions, positions);
+            assert_eq!(
+                generated.attribute(Mesh::ATTRIBUTE_UV_0),
+                Some(&VertexAttributeValues::Float32x2(
+                    refined.surface.as_ref().unwrap().uv.clone()
+                ))
+            );
             let extras: serde_json::Value = serde_json::from_str(&extras).unwrap();
+            assert!(
+                extras.get("rgpre_texcoords").is_none(),
+                "normalized upstream UVs must not be interpreted as original pixel coordinates"
+            );
             assert_eq!(
                 extras["rgpre_admission"]["polygons"]
                     .as_array()
@@ -892,8 +1027,11 @@ mod tests {
                     .len(),
                 generated.count_vertices() / 3
             );
-            return;
+            checked.insert(source.model_key("barrel").unwrap());
         }
-        panic!("completed pack contains no matching ISLAND static primitive");
+        assert!(
+            checked.len() >= 2,
+            "completed pack must bind both ISLAND barrel material primitives"
+        );
     }
 }

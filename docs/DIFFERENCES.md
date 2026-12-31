@@ -3,9 +3,10 @@
 ## Optional reworked static models
 
 Original assets remain the default. The independently selected native Reworked
-asset pack adds bounded tangent-plane refinement to supported curved static
-scenery. This is an explicitly requested artistic deviation, not an original
-engine rule. Characters, textures, animation, collision and gameplay stay
+asset pack runs the pinned upstream cooperage recipe for supported BARREL
+models, including scanned materials, baked occlusion and simplification.
+This is an explicitly requested artistic deviation, not an original engine
+rule. Other models, characters, animation, collision and gameplay stay
 original. Faithful / Modern graphics do not select the asset pack; either mode
 can use Original or Reworked. See [generation and scope](SETUP.md#reworked-model-pack).
 

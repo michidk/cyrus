@@ -637,7 +637,8 @@ impl App {
         }
         theme::section(ui, "Optional model pack");
         ui.label(theme::muted("Generate once here, then select Original or Reworked in the in-game menu. Independent of graphics fidelity."));
-        ui.label(theme::muted("Redguard-only barrel remodels: individual staves, hoops, rivets and a new procedural wood/iron material. Other models remain Original. No Skyrim/Oblivion, scans or downloads."));
+        ui.label(theme::muted("Redguard-only barrel remodels using upstream geometry and scanned wood/iron materials. Other models remain Original. No Skyrim or Oblivion required."));
+        ui.label(theme::muted("Generation needs Python with NumPy, SciPy and Pillow, plus Blender. The first generation downloads pinned source code and CC0 material scans."));
         if self.generation.is_some() {
             ui.spinner();
             ui.label("Generating local assets… You can keep using the launcher.");

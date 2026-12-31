@@ -1,5 +1,5 @@
 //! Native generation and content-checked local pack publication, without game-install writes.
-use super::{Geometry, Refined, Selection};
+use super::{Geometry, Refined, Selection, cooperage::UpstreamBarrel};
 use crate::install::GameInstall;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -17,8 +17,12 @@ pub struct Manifest {
     pub groups: BTreeMap<String, Vec<String>>,
 }
 
+/// Decoded content for one running pack. Disk checksums are still checked on every use.
+#[derive(Default)]
+pub struct ArtifactCache(BTreeMap<String, Refined>);
+
 pub fn directory() -> PathBuf {
-    cyrus_config::cache_dir().join("reworked-models/v2")
+    cyrus_config::cache_dir().join("reworked-models/v3")
 }
 
 pub fn selection_file() -> PathBuf {
@@ -56,7 +60,7 @@ impl Manifest {
         let manifest: Self =
             serde_json::from_slice(&bytes).with_context(|| file.display().to_string())?;
         ensure!(
-            manifest.version == 2 && !manifest.meshes.is_empty(),
+            manifest.version == 3 && !manifest.meshes.is_empty(),
             "{}: incomplete or unsupported model pack",
             file.display()
         );
@@ -82,7 +86,7 @@ impl Manifest {
         );
         let mut visible = std::collections::BTreeSet::new();
         for (key, digest) in &manifest.meshes {
-            let path = folder.join(format!("{key}.json"));
+            let path = folder.join(format!("{digest}.json"));
             let size = path
                 .metadata()
                 .with_context(|| {
@@ -93,7 +97,7 @@ impl Manifest {
                 })?
                 .len();
             ensure!(
-                (1..=32 * 1024 * 1024).contains(&size),
+                (1..=64 * 1024 * 1024).contains(&size),
                 "{}: invalid model pack artifact size",
                 path.display()
             );
@@ -107,7 +111,13 @@ impl Manifest {
                 serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
             artifact.validate(60_000)?;
             ensure!(
-                artifact.hidden || artifact.surface.is_some(),
+                !artifact.hidden
+                    && artifact
+                        .surface
+                        .as_ref()
+                        .is_some_and(
+                            |surface| !surface.normal_rgba.is_empty() && !surface.tint.is_empty()
+                        ),
                 "{}: artifact does not contain its declared remodel or covered source layer",
                 path.display()
             );
@@ -120,8 +130,9 @@ impl Manifest {
                 .iter()
                 .filter(|key| visible.contains(key))
                 .count()
-                == 1),
-            "{}: each source group must contain one complete remodel",
+                == 2
+                && parts.len() == 2),
+            "{}: each source group must contain both upstream material parts",
             file.display()
         );
         Ok(manifest)
@@ -138,16 +149,57 @@ impl Manifest {
     }
 
     pub fn read(&self, folder: &Path, geometry: &Geometry, model: &str) -> Result<Option<Refined>> {
+        let Some((digest, bytes)) = self.checked_artifact(folder, geometry, model)? else {
+            return Ok(None);
+        };
+        let path = folder.join(format!("{digest}.json"));
+        let refined: Refined =
+            serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
+        refined.validate(geometry.positions.len())?;
+        Ok(Some(refined))
+    }
+
+    /// Decode each content ID once, rechecking disk bytes and source mappings on every request.
+    pub fn read_cached<'a>(
+        &self,
+        folder: &Path,
+        geometry: &Geometry,
+        model: &str,
+        cache: &'a mut ArtifactCache,
+    ) -> Result<Option<&'a Refined>> {
+        let Some((digest, bytes)) = self.checked_artifact(folder, geometry, model)? else {
+            return Ok(None);
+        };
+        let refined = match cache.0.entry(digest.to_owned()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let path = folder.join(format!("{digest}.json"));
+                let refined: Refined =
+                    serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
+                refined.validate(geometry.positions.len())?;
+                entry.insert(refined)
+            }
+        };
+        refined.validate(geometry.positions.len())?;
+        Ok(Some(refined))
+    }
+
+    fn checked_artifact(
+        &self,
+        folder: &Path,
+        geometry: &Geometry,
+        model: &str,
+    ) -> Result<Option<(&str, Vec<u8>)>> {
         let key = geometry.model_key(model)?;
         let Some(digest) = self.meshes.get(&key) else {
             return Ok(None);
         };
-        let path = folder.join(format!("{key}.json"));
+        let path = folder.join(format!("{digest}.json"));
         ensure!(
             path.metadata()
                 .with_context(|| path.display().to_string())?
                 .len()
-                <= 32 * 1024 * 1024,
+                <= 64 * 1024 * 1024,
             "{}: model pack artifact exceeds decoding budget",
             path.display()
         );
@@ -158,10 +210,7 @@ impl Manifest {
             "{}: generated model checksum mismatch; regenerate in launcher",
             path.display()
         );
-        let refined: Refined =
-            serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
-        refined.validate(geometry.positions.len())?;
-        Ok(Some(refined))
+        Ok(Some((digest, bytes)))
     }
 }
 
@@ -181,10 +230,27 @@ fn publish(folder: &Path, name: &str, bytes: &[u8]) -> Result<()> {
 /// A failed generation never publishes a completion manifest or changes the current selection.
 pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -> Result<Manifest> {
     let folder = install.cache_path(folder)?;
+    let output = folder.join("upstream-output");
+    progress(
+        "Running pinned upstream cooperage, scanned materials and Blender AO; no custom fallback",
+    );
+    let status = std::process::Command::new(std::env::var_os("CYRUS_REWORKED_PYTHON").unwrap_or_else(|| "python3".into()))
+        .arg("-c").arg(include_str!("upstream.py"))
+        .arg("--cache").arg(folder.join("upstream-cache"))
+        .arg("--output").arg(&output)
+        .arg("--blender").arg(std::env::var_os("CYRUS_REWORKED_BLENDER").unwrap_or_else(|| "blender".into()))
+        .arg("--parent").arg(std::process::id().to_string())
+        .env("OPENBLAS_NUM_THREADS", "2").env("OMP_NUM_THREADS", "2")
+        .status().context("upstream generation needs Python with numpy, scipy, Pillow, plus Blender; see setup documentation")?;
+    ensure!(
+        status.success(),
+        "upstream cooperage generation failed ({status}); previous pack and selection retained, no custom material fallback"
+    );
+    let upstream = UpstreamBarrel::read(&output)?;
     let source = crate::native::Files::scan(install, false)?;
     let options = crate::game::world_options(&source)?;
     let mut manifest = Manifest {
-        version: 2,
+        version: 3,
         install: install.root.clone(),
         meshes: BTreeMap::new(),
         groups: BTreeMap::new(),
@@ -195,7 +261,7 @@ pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -
             "Generating supported barrel remodels: {name} ({world})"
         ));
         let geometry = crate::runtime::geometry::world(&source, &world)?;
-        generate_glb(&geometry.glb, &folder, &mut manifest, &mut seen)
+        generate_glb(&geometry.glb, &folder, &mut manifest, &mut seen, &upstream)
             .with_context(|| format!("world {world} {name}: generating model pack"))?;
     }
     ensure!(
@@ -221,6 +287,7 @@ fn generate_glb(
     folder: &Path,
     manifest: &mut Manifest,
     seen: &mut std::collections::BTreeSet<String>,
+    upstream: &UpstreamBarrel,
 ) -> Result<()> {
     let glb = gltf::Gltf::from_slice(bytes)?;
     let buffer = glb
@@ -284,36 +351,29 @@ fn generate_glb(
         if manifest.supports(parts.iter().map(|(key, _)| key.clone()).collect()) {
             continue;
         }
-        let parts: Vec<_> = parts
-            .into_iter()
-            .map(|(key, geometry)| {
-                let refined = super::cooperage::barrel(&geometry)?;
-                Ok((key, geometry, refined))
-            })
-            .collect::<Result<_>>()?;
-        if parts.len() != 2
-            || parts.iter().filter(|(_, _, part)| part.is_some()).count() != 1
-            || parts
-                .iter()
-                .any(|(_, geometry, part)| part.is_none() && !super::cooperage::caps(geometry))
-        {
+        let body = parts
+            .iter()
+            .filter(|(_, geometry)| super::cooperage::source_part(geometry, false))
+            .count();
+        let caps = parts
+            .iter()
+            .filter(|(_, geometry)| super::cooperage::source_part(geometry, true))
+            .count();
+        if parts.len() != 2 || body != 1 || caps != 1 {
             continue;
         }
-        let mut keys: Vec<_> = parts.iter().map(|(key, _, _)| key.clone()).collect();
+        let mut keys: Vec<_> = parts.iter().map(|(key, _)| key.clone()).collect();
         keys.sort();
         let identity = blake3::hash(keys.join(":").as_bytes()).to_hex().to_string();
         manifest.groups.insert(identity, keys);
-        for (key, geometry, refined) in parts {
+        for (key, geometry) in parts {
             if seen.insert(key.clone()) {
-                let refined = refined.unwrap_or(Refined {
-                    vertices: Vec::new(),
-                    surface: None,
-                    hidden: true,
-                });
+                let refined =
+                    upstream.convert(&geometry, super::cooperage::source_part(&geometry, true))?;
                 refined.validate(geometry.positions.len())?;
                 let bytes = serde_json::to_vec(&refined)?;
                 let digest = blake3::hash(&bytes).to_hex().to_string();
-                publish(folder, &format!("{key}.json"), &bytes)?;
+                publish(folder, &format!("{digest}.json"), &bytes)?;
                 manifest.meshes.insert(key, digest);
             }
         }
@@ -324,6 +384,59 @@ fn generate_glb(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_artifacts_reuse_decoding_but_reject_changed_disk_bytes() {
+        let source = Geometry {
+            positions: vec![[0.0; 3]; 3],
+            indices: vec![0, 1, 2],
+        };
+        let refined = Refined {
+            vertices: (0..3)
+                .map(|_| crate::model_pack::Vertex {
+                    position: [0.0; 3],
+                    normal: [0.0, 1.0, 0.0],
+                    source: [0; 2],
+                    weight: 0.0,
+                })
+                .collect(),
+            surface: None,
+            hidden: false,
+        };
+        let folder = std::env::temp_dir().join(format!("cyrus-pack-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let bytes = serde_json::to_vec(&refined).unwrap();
+        let digest = blake3::hash(&bytes).to_hex().to_string();
+        let path = folder.join(format!("{digest}.json"));
+        std::fs::write(&path, bytes).unwrap();
+        let manifest = Manifest {
+            version: 3,
+            install: Default::default(),
+            meshes: [(source.model_key("barrel").unwrap(), digest)].into(),
+            groups: Default::default(),
+        };
+        let mut cache = ArtifactCache::default();
+        let first = std::ptr::from_ref(
+            manifest
+                .read_cached(&folder, &source, "barrel", &mut cache)
+                .unwrap()
+                .unwrap(),
+        );
+        let second = std::ptr::from_ref(
+            manifest
+                .read_cached(&folder, &source, "barrel", &mut cache)
+                .unwrap()
+                .unwrap(),
+        );
+        assert!(std::ptr::eq(first, second));
+        std::fs::write(&path, b"corrupt").unwrap();
+        assert!(
+            manifest
+                .read_cached(&folder, &source, "barrel", &mut cache)
+                .is_err()
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn installed_cooperage_builds_complete_group() {
@@ -339,13 +452,24 @@ mod tests {
         let world = crate::runtime::geometry::world(&source, "ISLAND").unwrap();
         let folder =
             std::env::temp_dir().join(format!("cyrus-cooperage-source-{}", std::process::id()));
+        let upstream_folder = std::env::var_os("CYRUS_REWORKED_UPSTREAM_OUTPUT").expect(
+            "installed model-pack tests require CYRUS_REWORKED_UPSTREAM_OUTPUT from upstream.py",
+        );
+        let upstream = UpstreamBarrel::read(Path::new(&upstream_folder)).unwrap();
         let mut manifest = Manifest {
-            version: 2,
+            version: 3,
             install: install.root,
             meshes: BTreeMap::new(),
             groups: BTreeMap::new(),
         };
-        generate_glb(&world.glb, &folder, &mut manifest, &mut Default::default()).unwrap();
+        generate_glb(
+            &world.glb,
+            &folder,
+            &mut manifest,
+            &mut Default::default(),
+            &upstream,
+        )
+        .unwrap();
         assert!(
             !manifest.meshes.is_empty(),
             "installed barrels must generate actual remodels"
@@ -362,12 +486,11 @@ mod tests {
             assert!(completed.supports(keys.clone()));
             assert!(!completed.supports(keys[1..].to_vec()));
         }
-        for key in manifest.meshes.keys() {
-            let bytes = std::fs::read(folder.join(format!("{key}.json"))).unwrap();
+        for digest in manifest.meshes.values() {
+            let bytes = std::fs::read(folder.join(format!("{digest}.json"))).unwrap();
             let remodeled: Refined = serde_json::from_slice(&bytes).unwrap();
             assert!(
-                remodeled.hidden
-                    || (remodeled.surface.is_some() && remodeled.vertices.len() > 5_000)
+                !remodeled.hidden && remodeled.surface.is_some() && !remodeled.vertices.is_empty()
             );
         }
         std::fs::remove_dir_all(folder).unwrap();
@@ -378,7 +501,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cyrus-model-pack-{}", std::process::id()));
         assert!(Manifest::load(&dir).is_err());
         let manifest = Manifest {
-            version: 2,
+            version: 3,
             install: PathBuf::new(),
             meshes: BTreeMap::from([("../escape".into(), "a".repeat(64))]),
             groups: BTreeMap::new(),
@@ -403,7 +526,7 @@ mod tests {
         };
         let key = geometry.model_key("barrel").unwrap();
         let manifest = Manifest {
-            version: 2,
+            version: 3,
             install: PathBuf::new(),
             meshes: BTreeMap::from([(key.clone(), "a".repeat(64))]),
             groups: BTreeMap::from([(key.clone(), vec![key.clone()])]),
@@ -415,7 +538,7 @@ mod tests {
         )
         .unwrap();
         assert!(Manifest::load(&folder).is_err());
-        publish(&folder, &format!("{key}.json"), b"corrupt").unwrap();
+        publish(&folder, &format!("{}.json", "a".repeat(64)), b"corrupt").unwrap();
         assert!(manifest.read(&folder, &geometry, "barrel").is_err());
         std::fs::remove_dir_all(folder).unwrap();
     }
