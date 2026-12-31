@@ -2,6 +2,213 @@
 use super::*;
 
 #[test]
+fn original_created_records_keep_distinct_receivers_and_native_spatial_scheduling()
+-> anyhow::Result<()> {
+    use cyrus_script::script::{
+        ScriptActorSource, ScriptClock, ScriptInputs, WorldRestoreContext, WorldSnapshotSources,
+    };
+    let mut scripts = cache();
+    let function = scripts.definition.functions.len() as u16;
+    scripts.definition.functions.push(Function {
+        name: Native::SetPosition,
+        param_count: 3,
+        kind: CallKind::Function,
+    });
+    scripts
+        .actors
+        .get_mut("LOGIC")
+        .unwrap()
+        .program
+        .steps
+        .insert(
+            1,
+            Step {
+                next: 2,
+                operation: Operation::Call {
+                    call: Call {
+                        function_id: function,
+                        function: Native::SetPosition,
+                        kind: CallKind::Function,
+                        target: Object::Me,
+                        arguments: [1536 << 8, 0, 1024 << 8]
+                            .map(|value| Value::Integer { value })
+                            .to_vec(),
+                    },
+                },
+            },
+        );
+    scripts.content_id = scripts.content_identity()?;
+    let mut world = ScriptWorld::prepare(&scripts, 20)?;
+    world.prepare_spatial()?;
+    let creator = world.id(0)?;
+    let created = [
+        world.create_object(creator, "LOGIC", [0; 3], [0; 3])?,
+        world.create_object(creator, "LOGIC", [0; 3], [0; 3])?,
+    ];
+    let ids = (0..world.actors().len())
+        .map(|index| world.id(index))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let objects = ids
+        .iter()
+        .enumerate()
+        .map(|(ordinal, id)| {
+            let actor = &world.actors()[id.index];
+            let mut object = synthetic_original_player([1024 << 8, ordinal as i32, 1024 << 8]);
+            let runtime = actor.runtime_identifier.unwrap();
+            object.object_id = if created.contains(id) {
+                0
+            } else {
+                i32::from(runtime as u16)
+            };
+            object.body[20..22].copy_from_slice(&runtime.to_le_bytes());
+            object.attributes = Some(*actor.attributes().bytes());
+            if created.contains(id) {
+                object.body[0x237] = 1;
+            }
+            object
+        })
+        .collect::<Vec<_>>();
+    let bindings = ids.iter().copied().zip(&objects).collect::<Vec<_>>();
+    world.restore_original_actor_states(&bindings)?;
+    world.restore_original_actor_lists(&bindings)?;
+    let order = ids.iter().rev().copied().collect::<Vec<_>>();
+    assert_eq!(world.ordinary_actors([1024, 1024])?, order);
+    for (ordinal, id) in ids.iter().enumerate() {
+        assert_eq!(world.spatial(*id)?.local.position[1], ordinal as i32);
+    }
+    for id in created {
+        let actor = &world.actors()[id.index];
+        assert!(matches!(
+            actor.source,
+            ScriptActorSource::RestoredCreated(_)
+        ));
+        assert!(!actor.control_state().unwrap().object_update_excluded);
+        assert!(actor.control_state().unwrap().creator.is_none());
+    }
+    let (_, _, animations) = revisit_test_app(&scripts);
+    let collision = Default::default();
+    let sources = WorldSnapshotSources {
+        identity_memo: None,
+        effects: None,
+        player: None,
+        scripts: &scripts,
+        animations: &animations,
+        collision: &collision,
+    };
+    let before = serde_json::to_value(world.snapshot(&sources)?)?;
+    world.update_created(
+        ScriptInputs {
+            clock: ScriptClock::nominal(1),
+            ..Default::default()
+        },
+        &mut Default::default(),
+        &mut |_, _| Ok(()),
+        100,
+    )?;
+    assert_eq!(serde_json::to_value(world.snapshot(&sources)?)?, before);
+    let samples = Default::default();
+    for generation in [21, 22] {
+        world = ScriptWorld::from_snapshot(
+            world.snapshot(&sources)?,
+            &sources,
+            WorldRestoreContext {
+                generation,
+                globals: Default::default(),
+                samples: &samples,
+            },
+        )?;
+        assert_eq!(
+            world
+                .ordinary_actors([1024, 1024])?
+                .iter()
+                .map(|id| id.index)
+                .collect::<Vec<_>>(),
+            order.iter().map(|id| id.index).collect::<Vec<_>>()
+        );
+        assert!(matches!(
+            world.actors()[created[0].index].source,
+            ScriptActorSource::RestoredCreated(_)
+        ));
+    }
+    let moving = world.id(created[1].index)?;
+    let variable = world.actors()[moving.index].runtime().unwrap().variables()[0].integer()?;
+    world.update_ordinary(
+        &animations,
+        [1024, 1024],
+        cyrus_script::script::OrdinaryInputs {
+            scripts: ScriptInputs {
+                clock: ScriptClock::nominal(1),
+                ..Default::default()
+            },
+            scene: None,
+        },
+        &mut Default::default(),
+        &mut |_, _| Ok(()),
+        100,
+    )?;
+    for actor in world.actors() {
+        assert!(actor.failure().is_none(), "{:?}", actor.failure());
+    }
+    assert_eq!(
+        world.actors()[moving.index].runtime().unwrap().variables()[0].integer()?,
+        variable + 1
+    );
+    world.flush_map_updates([0; 3], false)?;
+    let relocated = serde_json::to_value(world.snapshot(&sources)?)?;
+    assert!(
+        relocated["actor_lists"]["membership"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!([moving.index, [3, 2]]))
+    );
+    let mut killed = serde_json::to_value(world.snapshot(&sources)?)?;
+    killed["actors"][created[0].index]["control"]["killed"] = true.into();
+    world = ScriptWorld::from_snapshot(
+        serde_json::from_value(killed)?,
+        &sources,
+        WorldRestoreContext {
+            generation: 23,
+            globals: Default::default(),
+            samples: &samples,
+        },
+    )?;
+    world.update_created(
+        ScriptInputs {
+            clock: ScriptClock::nominal(1),
+            ..Default::default()
+        },
+        &mut Default::default(),
+        &mut |_, _| Ok(()),
+        100,
+    )?;
+    let survivors = world
+        .ordinary_actors([1024, 1024])?
+        .iter()
+        .map(|id| id.index)
+        .collect::<Vec<_>>();
+    assert!(!survivors.contains(&created[0].index));
+    assert!(survivors.contains(&created[1].index));
+    world = ScriptWorld::from_snapshot(
+        world.snapshot(&sources)?,
+        &sources,
+        WorldRestoreContext {
+            generation: 24,
+            globals: Default::default(),
+            samples: &samples,
+        },
+    )?;
+    assert_eq!(
+        world
+            .ordinary_actors([1024, 1024])?
+            .iter()
+            .map(|id| id.index)
+            .collect::<Vec<_>>(),
+        survivors
+    );
+    Ok(())
+}
+
+#[test]
 fn imported_slave_without_family_parent_retains_saved_model_pose() -> anyhow::Result<()> {
     let (mut world, data, _) = static_model_fixture(cache());
     let actor = world.id(0)?;

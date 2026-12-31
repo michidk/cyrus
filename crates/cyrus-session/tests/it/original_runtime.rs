@@ -65,6 +65,133 @@ fn retained_runtime_import_preserves_late_rejection_and_reaches_first_service_up
     }
     Ok(())
 }
+#[test]
+fn synthetic_retained_world_composes_repeated_created_records() -> Result<()> {
+    use rgpre::import::savegame::{SaveActorBinding, encode_save_objects, parse_save_objects};
+    let (Some(root), Some(slots)) = (
+        std::env::var_os("REDGUARD_DIR"),
+        std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR"),
+    ) else {
+        eprintln!("SKIP repeated created world composition: install and slots not supplied");
+        return Ok(());
+    };
+    let install = GameInstall::locate(Some(Path::new(&root)))?;
+    let files = cyrus_assets::native::Files::open(&install)?;
+    let mut paths = std::fs::read_dir(slots)?.collect::<std::io::Result<Vec<_>>>()?;
+    paths.sort_by_key(|entry| entry.path());
+    let mut retained = None;
+    for path in paths {
+        if !path.path().is_dir() {
+            continue;
+        }
+        let slot = load_save_slot(path.path())?;
+        for game in slot.maps.values() {
+            let globals = slot
+                .game
+                .sections
+                .iter()
+                .find(|section| section.name == *b"SVG2")
+                .context("session globals absent")?
+                .data
+                .clone();
+            let mut game = game.clone();
+            let section = game
+                .sections
+                .iter_mut()
+                .find(|section| section.name == *b"SMOB")
+                .context("retained object section absent")?;
+            let mut objects = parse_save_objects(&section.data)?;
+            if let Some(mut created) = objects.iter().find(|object| object.object_id == 0).cloned()
+                && retained.is_none()
+            {
+                let state = created.actor_state()?;
+                let mut spatial = state.spatial;
+                spatial.position_q8[1] = spatial.position_q8[1]
+                    .checked_add(1)
+                    .context("synthetic creation position overflow")?;
+                created.replace_spatial_model(
+                    SaveActorBinding {
+                        object_id: 0,
+                        runtime_identifier: created.runtime_identifier(),
+                    },
+                    spatial,
+                    state.model_transform,
+                )?;
+                objects.push(created);
+                section.data = encode_save_objects(&objects)?;
+                retained = Some((game, globals, objects));
+                break;
+            }
+        }
+        if retained.is_some() {
+            break;
+        }
+    }
+    let (game, globals, objects) =
+        retained.context("synthetic fixture needs a retained created record")?;
+    let slot = SaveSlot {
+        game,
+        maps: BTreeMap::new(),
+        logbook: None,
+    };
+    let installed = InstalledSources::load(&slot, &files, &install)?;
+    let sources = installed.sources();
+    let allocations = installed.allocations();
+    let id = slot.game.metadata.world_id;
+    let source = &sources[&id];
+    let mut world = ScriptWorld::prepare(source.scripts, 20)?;
+    world.prepare_spatial()?;
+    world.prepare_markers(source.animations)?;
+    world.prepare_navigation(source.animations)?;
+    world.prepare_ropes(source.animations)?;
+    world.prepare_model_resources(
+        source.animations,
+        source
+            .player
+            .context("player source absent")?
+            .actor_collision
+            .as_ref()
+            .context("model resources absent")?,
+    )?;
+    for index in 0..world.actors().len() {
+        if matches!(
+            world.actors()[index].source,
+            ScriptActorSource::Player | ScriptActorSource::AlternatePlayer
+        ) {
+            world.prepare_player_model_resources(world.id(index)?, source.animations)?;
+        }
+    }
+    let world = world
+        .with_original_world(&slot.game, source, allocations[&id], &globals)
+        .context("synthetic repeated identity-zero retained world composition")?;
+    let created = world
+        .actors()
+        .iter()
+        .enumerate()
+        .filter(|(_, actor)| matches!(actor.source, ScriptActorSource::RestoredCreated(_)))
+        .collect::<Vec<_>>();
+    let records = objects
+        .iter()
+        .filter(|object| object.object_id == 0)
+        .collect::<Vec<_>>();
+    assert_eq!(created.len(), records.len());
+    ensure!(
+        created.len() >= 2,
+        "fixture did not repeat a created record"
+    );
+    for ((index, actor), record) in created.iter().zip(records) {
+        assert_eq!(
+            actor.runtime_identifier.unwrap() as u16,
+            record.runtime_identifier()
+        );
+        assert_eq!(
+            world.spatial(world.id(*index)?)?.local.position,
+            record.actor_state()?.spatial.position_q8
+        );
+    }
+    Ok(())
+}
+
 fn verify_slot(
     slot: &SaveSlot,
     files: &cyrus_assets::native::Files,

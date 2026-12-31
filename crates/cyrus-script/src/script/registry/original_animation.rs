@@ -35,7 +35,10 @@ impl ScriptWorld {
             );
             let mut prepare = || -> Result<_> {
                 anyhow::ensure!(receivers.insert(index), "duplicate native receiver");
-                anyhow::ensure!(owners.insert(object.object_id), "duplicate saved owner");
+                anyhow::ensure!(
+                    object.object_id == 0 || owners.insert(object.object_id),
+                    "duplicate saved owner"
+                );
                 anyhow::ensure!(
                     actor.owns_original(object),
                     "saved identity differs from native allocation"

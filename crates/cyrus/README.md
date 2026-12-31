@@ -28,6 +28,9 @@ worlds through native-document preparation or reuse an earlier request's cache
 as evidence of source validity. The current scene alias and complete saved-world
 census remain unchanged.
 Unsupported state rejects the load; the partial-import operation remains disabled.
+Each saved world's code allocations are checked as soon as its installed sources
+are prepared, before importing later worlds or fingerprinting the complete
+session. Shared session admission still validates the complete replacement.
 Original import retains logical sources from the same fresh scene export
 instead of rereading and JSON-decoding four sidecars. Other exported assets,
 source validation and legacy fingerprint bytes are unchanged.

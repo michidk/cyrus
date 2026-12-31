@@ -220,6 +220,30 @@ impl NativeTasks {
                     };
                     Task::Ambient { channel }
                 }
+                Native::AmbientRtx => {
+                    let &[sample, second, third, fourth] = retained.with_context(|| {
+                        format!(
+                            "original AmbientRtx token {} requires saved words",
+                            call.token
+                        )
+                    })?;
+                    ensure!(
+                        (sample < 16 || sample == u32::MAX)
+                            && second == 0
+                            && third == 0
+                            && fourth == 0,
+                        "original AmbientRtx token {} has unsupported retained words",
+                        call.token
+                    );
+                    bindings
+                        .dialogue
+                        .context("original AmbientRtx cleared dialogue owner unavailable")?
+                        .validate_original_load()?;
+                    Task::AmbientRtx {
+                        slot: None,
+                        lookup: Lookup::Pending,
+                    }
+                }
                 Native::MoveByAxis
                 | Native::MoveObjectAxis
                 | Native::RotateByAxis

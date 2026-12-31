@@ -1,7 +1,7 @@
 //! Automatic ordinary map stages share the installed clock and logical actor state.
 use super::{
-    EngineSwitches, PlayerInputs, ScriptActorId, ScriptActors, ScriptClock, ScriptInputs,
-    ScriptStage, ScriptWorld,
+    EngineSwitches, PlayerInputs, ScriptActorId, ScriptActorSource, ScriptActors, ScriptClock,
+    ScriptInputs, ScriptStage, ScriptWorld,
 };
 use crate::clock::{ClockStep, SimulationClock, bios_tick};
 use crate::script::JumpMotion;
@@ -366,7 +366,10 @@ impl ScriptWorld {
         }
         let actor = &mut self.actors[id.index];
         actor.sync_falling_motion();
-        if actor.placement().is_none() && !selected_player {
+        if actor.placement().is_none()
+            && !selected_player
+            && !matches!(actor.source, ScriptActorSource::RestoredCreated(_))
+        {
             return false;
         }
         if actor.failure().is_some() || actor.unavailable().is_some() {

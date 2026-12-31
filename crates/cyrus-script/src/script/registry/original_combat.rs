@@ -71,7 +71,7 @@ impl ScriptWorld {
                 "original combat: duplicate receiver {index}"
             );
             anyhow::ensure!(
-                receivers.insert(object.object_id, id).is_none(),
+                object.object_id == 0 || receivers.insert(object.object_id, id).is_none(),
                 "original combat: duplicate saved actor {}",
                 object.object_id
             );

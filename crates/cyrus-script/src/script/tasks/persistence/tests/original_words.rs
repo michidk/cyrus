@@ -2,6 +2,142 @@
 use super::*;
 
 #[test]
+fn original_ambient_rtx_resolves_the_cleared_cache_on_its_first_resumed_poll() {
+    use crate::script::tasks::{AmbientCall, PlayerDialogueCall};
+    use crate::script::{DialogueLine, DialogueSource, ScriptActorId};
+    use std::{cell::Cell, task::Poll};
+
+    #[derive(Debug, Default)]
+    struct Source {
+        lookups: Cell<usize>,
+        updates: Cell<usize>,
+    }
+    impl DialogueSource for Source {
+        fn player_line(
+            &self,
+            _: [u8; 4],
+            _: ScriptActorId,
+            _: u32,
+        ) -> Result<Poll<Option<DialogueLine>>> {
+            self.lookups.set(self.lookups.get() + 1);
+            Ok(if self.lookups.get() == 1 {
+                Poll::Pending
+            } else {
+                Poll::Ready(Some(DialogueLine {
+                    text: "ambient clip".into(),
+                    sample: Some(9),
+                    lifetime: 100,
+                }))
+            })
+        }
+        fn stop_sample(&self, _: u8) -> Result<()> {
+            panic!("a cleared original sample must not be stopped again")
+        }
+        fn update_ambient_rtx(
+            &self,
+            sample: u8,
+            position: [i32; 3],
+            volume_offset: i32,
+            killed: bool,
+        ) -> Result<bool> {
+            assert_eq!(sample, 9);
+            assert_eq!(position, [1, 2, 3]);
+            assert_eq!(volume_offset, 40);
+            assert!(!killed);
+            self.updates.set(self.updates.get() + 1);
+            Ok(self.updates.get() == 1)
+        }
+    }
+    let vm = contract_vm(Native::AmbientRtx, CallKind::Multitask, &[123, 40, 0]);
+    for sample in [0, 3, u32::MAX] {
+        let source = Source::default();
+        let mut owner =
+            crate::script::DialogueState::from_original_load(dialogue().settings()).unwrap();
+        let before = serde_json::to_value(owner.snapshot()).unwrap();
+        let mut tasks = NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [sample, 0, 0, 0])]),
+            NativeTaskBindings {
+                dialogue: Some(&owner),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(source.lookups.get(), 0);
+        let ambient = AmbientCall {
+            driver: None,
+            reset: Some(false),
+            position: Some([1, 2, 3]),
+            excluded: Some(false),
+            killed: Some(false),
+            generation: 1,
+            actor_index: 0,
+        };
+        let arguments = [123, 40, 0].map(Argument::Integer);
+        for expected in [false, false, true] {
+            assert_eq!(
+                tasks
+                    .poll(
+                        1,
+                        &arguments,
+                        Invocation {
+                            elapsed: Some(37),
+                            unpaused_tasks: 1,
+                            unpaused_blocking_tasks: 0,
+                        },
+                        &mut None,
+                        &mut None,
+                        NativeServices {
+                            ambient: Some(&ambient),
+                            dialogue: Some(&mut owner),
+                            player_dialogue: Some(PlayerDialogueCall {
+                                source: Some(&source),
+                                player: None,
+                                reset: Some(false),
+                                speaker: ScriptActorId {
+                                    generation: 1,
+                                    index: 0
+                                },
+                                speaker_distance: Ok(0),
+                                player_distance: Ok(0),
+                                player_is_receiver: false,
+                            }),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap(),
+                expected
+            );
+        }
+        assert_eq!(source.lookups.get(), 2);
+        assert_eq!(source.updates.get(), 2);
+        assert_eq!(serde_json::to_value(owner.snapshot()).unwrap(), before);
+    }
+    let cleared = crate::script::DialogueState::from_original_load(dialogue().settings()).unwrap();
+    for words in [[16, 0, 0, 0], [3, 1, 0, 0]] {
+        assert!(
+            NativeTasks::from_original_with_words(
+                &vm,
+                &BTreeMap::from([(1, words)]),
+                NativeTaskBindings {
+                    dialogue: Some(&cleared),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+        );
+    }
+    assert!(
+        NativeTasks::from_original_with_words(
+            &vm,
+            &BTreeMap::from([(1, [3, 0, 0, 0])]),
+            NativeTaskBindings::default(),
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn original_wait_factory_resumes_native_elapsed_without_starting_the_call() {
     let (mut vm, mut host, sources) = begin(Native::Wait, &[4]);
     vm.invoke_tasks_timed(&mut host, &mut [], 256).unwrap();

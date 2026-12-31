@@ -1333,7 +1333,9 @@ fn installed_start_combat_constructors_retain_original_spacing_ranges() {
                 .initialize_player_animation(id, &data, 0, &mut |_| Ok(()))
                 .unwrap(),
             ScriptActorSource::Camera => panic!("camera unexpectedly has combat attributes"),
-            ScriptActorSource::Shell(_) | ScriptActorSource::Created(_) => {
+            ScriptActorSource::Shell(_)
+            | ScriptActorSource::Created(_)
+            | ScriptActorSource::RestoredCreated(_) => {
                 panic!("shell or created object unexpectedly has combat attributes")
             }
         }

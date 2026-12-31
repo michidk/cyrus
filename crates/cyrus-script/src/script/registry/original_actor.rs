@@ -35,21 +35,26 @@ impl ScriptWorld {
                 actor.owns_original(object),
                 "{context}: saved identity differs from installed receiver"
             );
-            if let ScriptActorSource::Map(placement) = &actor.source {
+            let ordinary = if let ScriptActorSource::Map(placement) = &actor.source {
                 let saved = object.actor_state().with_context(|| context.clone())?;
                 anyhow::ensure!(
                     (saved.controller.active == 0) == (placement.active == 0),
                     "{context}: changed persistent membership unsupported"
                 );
-                if placement.active == 0 {
-                    let position = if actor.attributes()[Attribute::Slave] == 0 {
-                        saved.spatial.position_q8
-                    } else {
-                        saved.spatial.attached_position_q8
-                    };
-                    let position = self.spatial(id)?.linked_position().unwrap_or(position);
-                    cells.push((index, position));
-                }
+                placement.active == 0
+            } else {
+                matches!(actor.source, ScriptActorSource::RestoredCreated(_))
+                    && !actor.created_retired
+            };
+            if ordinary {
+                let saved = object.actor_state().with_context(|| context.clone())?;
+                let position = if actor.attributes()[Attribute::Slave] == 0 {
+                    saved.spatial.position_q8
+                } else {
+                    saved.spatial.attached_position_q8
+                };
+                let position = self.spatial(id)?.linked_position().unwrap_or(position);
+                cells.push((index, position));
             }
         }
         let lists = super::super::order::ActorLists::from_original_cells(&self.actors, &cells)
@@ -98,13 +103,13 @@ impl ScriptWorld {
         let owners = SaveActorOwners::bind(&objects, &initialized)
             .with_context(|| format!("world {} original actor ownership", self.world))?;
         let mut replacements = Vec::with_capacity(bindings.len());
-        for &(id, object) in bindings {
+        for (record, &(id, object)) in bindings.iter().enumerate() {
             let context = format!(
                 "world {} actor {} saved owner {}",
                 self.world, id.index, object.object_id
             );
             let prepare = || -> Result<_> {
-                let receiver = bindings[owners.receiver(object.object_id)?].0;
+                let receiver = bindings[owners.record_receiver(record)?].0;
                 anyhow::ensure!(
                     receiver == id,
                     "saved owner names another initialized receiver"
@@ -112,7 +117,7 @@ impl ScriptWorld {
                 let state = object.actor_state()?;
                 // A created object's parent is its creator (preservation SOUP.md, projectileAI);
                 // like native creation, it is recorded without attaching the object spatially.
-                let created = matches!(self.actors[id.index].source, ScriptActorSource::Created(_));
+                let created = self.actors[id.index].source.is_created();
                 anyhow::ensure!(
                     (created || state.references.parent.is_none())
                         && state.references.linked.is_none(),
@@ -210,7 +215,13 @@ impl ScriptWorld {
                 .as_mut()
                 .expect("original actor preparation requires control");
             apply_controller(control, retained.controller, retained.spatial);
-            if creator.is_some() {
+            if let ScriptActorSource::Created(name) = &actor.source {
+                actor.source = ScriptActorSource::RestoredCreated(name.clone());
+            }
+            if actor.source.is_created() {
+                control.object_update_excluded = false;
+            }
+            if actor.source.is_created() || creator.is_some() {
                 control.creator = creator;
             }
             actor.model.position = Some(translation);

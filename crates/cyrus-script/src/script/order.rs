@@ -52,7 +52,9 @@ impl ActorLists {
                         cells.entry(cell).or_default().push(index);
                     }
                 }
-                ScriptActorSource::Shell(_) | ScriptActorSource::Created(_) => {}
+                ScriptActorSource::Shell(_)
+                | ScriptActorSource::Created(_)
+                | ScriptActorSource::RestoredCreated(_) => {}
                 _ => persistent.push(index),
             }
         }
@@ -80,6 +82,13 @@ impl ActorLists {
             .membership
             .keys()
             .copied()
+            .chain(
+                actors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, actor)| actor.restored_cell_owner())
+                    .map(|(index, _)| index),
+            )
             .collect::<std::collections::BTreeSet<_>>();
         lists.cells.clear();
         lists.membership.clear();
@@ -120,6 +129,17 @@ impl ActorLists {
 
     pub(super) fn rope_view(&self) -> Option<[i32; 3]> {
         self.rope_view
+    }
+
+    pub(super) fn remove(&mut self, index: usize) {
+        let Some(cell) = self.membership.remove(&index) else {
+            return;
+        };
+        if let Some(actors) = self.cells.get_mut(&cell) {
+            actors.retain(|&actor| actor != index);
+        }
+        self.selected.retain(|actor| actor.index != index);
+        self.first = None;
     }
 
     /// Complete load-time cell scan for the PVO secondary actor table.
@@ -290,6 +310,18 @@ impl ActorLists {
         use anyhow::ensure;
         use std::collections::BTreeSet;
         let installed = Self::new(actors)?;
+        let expected = installed
+            .membership
+            .keys()
+            .copied()
+            .chain(
+                actors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, actor)| actor.restored_cell_owner())
+                    .map(|(index, _)| index),
+            )
+            .collect::<BTreeSet<_>>();
         ensure!(
             saved.persistent == installed.persistent,
             "saved persistent actor order differs"
@@ -319,7 +351,7 @@ impl ActorLists {
         for (cell, indices) in &cells {
             for &index in indices {
                 ensure!(
-                    installed.membership.contains_key(&index),
+                    expected.contains(&index),
                     "saved cell actor {index} has wrong membership class"
                 );
                 ensure!(
@@ -329,7 +361,7 @@ impl ActorLists {
             }
         }
         ensure!(
-            membership.keys().eq(installed.membership.keys()),
+            membership.keys().copied().eq(expected.iter().copied()),
             "saved cell actor census differs"
         );
         ensure!(
@@ -357,9 +389,8 @@ impl ActorLists {
                     && saved.separate_selected.is_empty()),
             "unprepared saved traversal contains cached state"
         );
-        let ordinary: BTreeSet<_> = installed
-            .membership
-            .keys()
+        let ordinary: BTreeSet<_> = expected
+            .iter()
             .chain(installed.persistent.iter())
             .copied()
             .collect();

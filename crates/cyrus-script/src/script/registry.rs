@@ -197,15 +197,21 @@ pub enum ScriptActorSource {
     /// script, with no map placement. It keeps its attributes and control state, runs a script
     /// update every iteration and ends at `KillMe`.
     Created(String),
+    /// A created object restored into the ordinary spatial update lists by a full load.
+    RestoredCreated(String),
 }
 impl ScriptActorSource {
+    fn is_created(&self) -> bool {
+        matches!(self, Self::Created(_) | Self::RestoredCreated(_))
+    }
+
     fn name(&self) -> &str {
         match self {
             Self::Map(placement) => &placement.actor,
             Self::Player => "CYRUS",
             Self::AlternatePlayer => "GREMLIN",
             Self::Camera => "CAMERA",
-            Self::Shell(name) | Self::Created(name) => name,
+            Self::Shell(name) | Self::Created(name) | Self::RestoredCreated(name) => name,
         }
     }
     fn label(&self) -> &'static str {
@@ -216,6 +222,7 @@ impl ScriptActorSource {
             Self::Camera => "camera",
             Self::Shell(_) => "shell",
             Self::Created(_) => "created",
+            Self::RestoredCreated(_) => "restored_created",
         }
     }
 }

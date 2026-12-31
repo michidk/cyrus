@@ -210,12 +210,7 @@ impl ScriptWorld {
         };
         let created: Vec<_> = (0..self.actors.len())
             .rev()
-            .filter(|&index| {
-                matches!(
-                    self.actors[index].source,
-                    super::ScriptActorSource::Created(_)
-                )
-            })
+            .filter(|&index| self.actors[index].source.is_created())
             .collect();
         for index in created {
             let id = self.id(index)?;
@@ -223,6 +218,12 @@ impl ScriptWorld {
             if actor.control.as_ref().is_some_and(|control| control.killed) {
                 actor.runtime = None;
                 actor.created_retired = true;
+                if let Some(lists) = self.actor_lists.as_mut() {
+                    lists.remove(index);
+                }
+                continue;
+            }
+            if matches!(actor.source, super::ScriptActorSource::RestoredCreated(_)) {
                 continue;
             }
             if actor.runtime.is_none() || actor.failure().is_some() {

@@ -280,8 +280,10 @@ impl ScriptWorld {
     ) -> Result<()> {
         let index = self.resolve(id)?;
         anyhow::ensure!(
-            self.actors[index].placement().is_some() || self.selected_player_index() == Some(index),
-            "ordinary combat requires a map actor or selected player"
+            self.actors[index].placement().is_some()
+                || self.actors[index].restored_cell_owner()
+                || self.selected_player_index() == Some(index),
+            "ordinary combat requires a map actor, restored creation or selected player"
         );
         let shell_execution = inputs
             .shell_execution

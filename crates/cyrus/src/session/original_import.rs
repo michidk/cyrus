@@ -47,7 +47,33 @@ pub(super) fn prepare(
     );
     let worlds = prior_ids
         .union(&saved_ids)
-        .map(|&id| Ok((id, InstalledWorld::load(id, &names[&id], install)?)))
+        .map(|&id| {
+            let world = InstalledWorld::load(id, &names[&id], install)?;
+            for saved in std::iter::once(&slot.game)
+                .chain(slot.maps.values())
+                .filter(|saved| saved.metadata.world_id == id)
+            {
+                let mut sections = saved
+                    .sections
+                    .iter()
+                    .filter(|section| section.name == *b"SMCO");
+                let section = sections
+                    .next()
+                    .with_context(|| format!("original import world {id}: SMCO absent"))?;
+                ensure!(
+                    sections.next().is_none(),
+                    "original import world {id}: duplicate SMCO"
+                );
+                let owners = rgpre::import::savegame::parse_save_code_owners(&section.data)
+                    .with_context(|| format!("original import world {id}: SMCO"))?;
+                cyrus_script::script::original_save::OriginalCodeAllocation::bind(
+                    &world.scripts,
+                    &owners,
+                )
+                .with_context(|| format!("original import world {id}: saved code compatibility"))?;
+            }
+            Ok((id, world))
+        })
         .collect::<Result<BTreeMap<_, _>>>()?;
     log::debug!(
         "original import: decoded sources in {:?}",

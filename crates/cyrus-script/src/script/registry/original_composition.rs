@@ -30,7 +30,7 @@ impl ScriptActor {
             ScriptActorSource::Map(placement) if !placement.object_type.has_separate_record() => {
                 self.runtime_identifier.map(|id| i32::from(id as u16))
             }
-            ScriptActorSource::Created(_) => Some(0),
+            ScriptActorSource::Created(_) | ScriptActorSource::RestoredCreated(_) => Some(0),
             _ => None,
         }
     }
@@ -92,28 +92,11 @@ impl ScriptWorld {
         let families = parse_save_families(section(*b"SMFM")?)?;
         let ropes = parse_save_ropes(section(*b"SMRP")?)?;
         self.restore_original_created(&objects, sources.scripts)?;
-        let bindings = objects
-            .iter()
-            .map(|object| -> Result<_> {
-                let mut receivers = self
-                    .actors
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, actor)| actor.owns_original(object));
-                let (index, _) = receivers.next().with_context(|| {
-                    format!(
-                        "world {} original actor {}: installed owner absent",
-                        self.world, object.object_id
-                    )
-                })?;
-                anyhow::ensure!(
-                    receivers.next().is_none(),
-                    "original actor {} has ambiguous installed owners",
-                    object.object_id
-                );
-                Ok((self.id(index)?, object))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let bindings = self
+            .original_actor_bindings(&objects)?
+            .into_iter()
+            .zip(&objects)
+            .collect::<Vec<_>>();
         // Installed placements retain MPOB order; the two standalone player models
         // construct afterward, selected role first, without issuing animation events.
         let mut combat_order = Vec::new();
@@ -196,40 +179,91 @@ impl ScriptWorld {
 impl ScriptWorld {
     /// Allocate the receiver of a record saved with identity zero: an object a script created
     /// after load. The original allocates a fresh object for it and applies the saved state; the
-    /// saved script base names the installed script. Every such record carries identity zero, so
-    /// the relative order of several cannot be recovered and they reject.
+    /// saved script base names the installed script. Allocation follows SMOB record order.
     fn restore_original_created(
         &mut self,
         objects: &[rgpre::import::savegame::SaveObject],
         scripts: &Scripts,
     ) -> Result<()> {
-        let mut created = objects.iter().filter(|object| object.object_id == 0);
-        let Some(object) = created.next() else {
-            return Ok(());
-        };
-        anyhow::ensure!(
-            created.next().is_none(),
-            "world {} original created objects: more than one has no recoverable order",
-            self.world
-        );
-        let origin = object.script_continuation().data;
-        let mut names = scripts
+        for object in objects.iter().filter(|object| object.object_id == 0) {
+            let origin = object.script_continuation().data;
+            let mut names = scripts
+                .actors
+                .iter()
+                .filter(|(_, definition)| origin != 0 && definition.code_origin == origin)
+                .map(|(name, _)| name);
+            let name = names.next().with_context(|| {
+                format!(
+                    "world {} original created object: no installed script at {origin:#x}",
+                    self.world
+                )
+            })?;
+            anyhow::ensure!(
+                names.next().is_none(),
+                "world {} original created object: script at {origin:#x} is ambiguous",
+                self.world
+            );
+            self.restore_created_placeholder(name)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn original_actor_bindings(
+        &self,
+        objects: &[rgpre::import::savegame::SaveObject],
+    ) -> Result<Vec<ScriptActorId>> {
+        let mut created = self
             .actors
             .iter()
-            .filter(|(_, definition)| origin != 0 && definition.code_origin == origin)
-            .map(|(name, _)| name);
-        let name = names.next().with_context(|| {
-            format!(
-                "world {} original created object: no installed script at {origin:#x}",
-                self.world
-            )
-        })?;
+            .enumerate()
+            .filter(|(_, actor)| actor.original_object_id() == Some(0));
+        let mut identities = BTreeSet::new();
+        let mut bindings = Vec::with_capacity(objects.len());
+        for (record, object) in objects.iter().enumerate() {
+            let index = if object.object_id == 0 {
+                let (index, actor) = created.next().with_context(|| {
+                    format!(
+                        "world {} original record {record}: created allocation absent",
+                        self.world
+                    )
+                })?;
+                anyhow::ensure!(
+                    actor.owns_original(object),
+                    "original record {record}: created runtime binding differs"
+                );
+                index
+            } else {
+                anyhow::ensure!(
+                    identities.insert(object.object_id),
+                    "original actor {}: duplicate saved identity",
+                    object.object_id
+                );
+                let mut matches = self
+                    .actors
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, actor)| actor.owns_original(object));
+                let (index, _) = matches.next().with_context(|| {
+                    format!(
+                        "world {} original actor {}: installed owner absent",
+                        self.world, object.object_id
+                    )
+                })?;
+                anyhow::ensure!(
+                    matches.next().is_none(),
+                    "original actor {} has ambiguous installed owners",
+                    object.object_id
+                );
+                index
+            };
+            bindings.push(self.id(index)?);
+        }
         anyhow::ensure!(
-            names.next().is_none(),
-            "world {} original created object: script at {origin:#x} is ambiguous",
+            created.next().is_none(),
+            "world {}: original created allocation census differs",
             self.world
         );
-        self.restore_created_placeholder(name)
+        Ok(bindings)
     }
 
     fn restore_original_model_presentations(

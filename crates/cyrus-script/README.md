@@ -279,14 +279,22 @@ model/frame bindings agree. Missing actor owners, other pose cursors and distinc
 previous model/frame bindings retain the native baseline with contextual warnings.
 The returned message explicitly lists unsupported script/task continuations,
 remaining actor state, unresolved animation/model and sound bindings,
-controller state and journal. Transformed players, more than one created object
-in a world, and flag states other than the flag's kind with an optional latch bit
+controller state and journal. Transformed players
+and flag states other than the flag's kind with an optional latch bit
 reject with context. A slot's snapshot of its current world is superseded by the
 main save.
 
-World composition recreates an object a script created after load from its saved
-script base, records its saved parent as its creator and binds its private
-variable array; a running `projectileAI` resumes from its descriptor. Ropes
+An imported `AmbientRTX` continuation resolves its label against the cleared RTX
+cache on its first resumed poll, including when saved elapsed time is nonzero.
+It does not reuse the saved sample as a new playback owner or create a dialogue
+record. Asset readiness may defer the lookup without restarting its VM callback.
+
+World composition recreates each identity-zero object in saved record order from
+its installed script base and binds its private variable array independently.
+Null object references never address these allocations. Imported creations clear
+their temporary update exclusion and join ordinary spatial traversal in saved
+record order, rather than the newest-first fresh-creation pass; native snapshots
+retain that scheduling class. A running `projectileAI` resumes from its descriptor. Ropes
 restore when the saved rope list is the construction chain, including swing
 state; published rope geometry stays the initialized one until the next
 geometry pass. Hosts discard the candidate

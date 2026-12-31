@@ -504,8 +504,17 @@ impl ScriptWorld {
                 "shell" => {
                     self.spawn_shell(&extra.name)?;
                 }
-                "created" => {
+                "created" | "restored_created" => {
                     self.restore_created_placeholder(&extra.name)?;
+                    if extra.source == "restored_created" {
+                        let actor = self
+                            .actors
+                            .last_mut()
+                            .expect("created placeholder appended");
+                        actor.source = ScriptActorSource::RestoredCreated(extra.name.clone());
+                        actor.created_retired = extra.runtime.is_none()
+                            && extra.control.as_ref().is_some_and(|control| control.killed);
+                    }
                 }
                 _ => anyhow::bail!("world {}: saved actor census differs", self.world),
             }
@@ -591,14 +600,11 @@ impl ActorSnapshot {
         );
         // A shell or created object that ended with `KillMe` keeps no executable.
         let finished_separate = self.runtime.is_none()
-            && matches!(
-                actor.source,
-                ScriptActorSource::Shell(_) | ScriptActorSource::Created(_)
-            );
+            && (matches!(actor.source, ScriptActorSource::Shell(_)) || actor.source.is_created());
         ensure!(
             !finished_separate
                 || actor.runtime.is_none()
-                || !matches!(actor.source, ScriptActorSource::Created(_))
+                || !actor.source.is_created()
                 || self.control.as_ref().is_some_and(|control| control.killed),
             "saved actor {}: created actor executable absent without killed cleanup",
             self.name
@@ -752,7 +758,7 @@ impl ActorSnapshot {
         actor.animation_failure = self.animation_failure;
         actor.update_failure = self.update_failure;
         // Snapshots are taken outside invocation, so absent runtime identifies completed cleanup.
-        actor.created_retired = matches!(actor.source, ScriptActorSource::Created(_))
+        actor.created_retired = actor.source.is_created()
             && actor.runtime.is_none()
             && actor.control.as_ref().is_some_and(|control| control.killed);
         Ok(actor)

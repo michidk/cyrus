@@ -231,6 +231,10 @@ pub(super) struct ShellTemplate {
 }
 
 impl ScriptActor {
+    pub(in crate::script) fn restored_cell_owner(&self) -> bool {
+        matches!(self.source, ScriptActorSource::RestoredCreated(_)) && !self.created_retired
+    }
+
     /// An object created after preparation: attributes from the installed defaults, control state
     /// and surface allocated as for an ordinary actor, the creator recorded by the caller.
     pub(super) fn created(world: u32, index: usize, name: &str, template: &ShellTemplate) -> Self {

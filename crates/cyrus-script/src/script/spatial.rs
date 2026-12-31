@@ -1262,6 +1262,7 @@ impl SpatialWorld {
                             | super::ScriptActorSource::AlternatePlayer
                             | super::ScriptActorSource::Camera
                             | super::ScriptActorSource::Created(_)
+                            | super::ScriptActorSource::RestoredCreated(_)
                     ),
                     "actor {index}: unexpected standalone spatial owner"
                 );

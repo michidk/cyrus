@@ -112,25 +112,12 @@ impl ScriptWorld {
         let mut replacements = Vec::new();
         let mut authored_receivers = Vec::new();
         let mut receivers = BTreeSet::new();
-        let mut actor_owners = BTreeSet::new();
-        for object in saved.actors {
-            anyhow::ensure!(
-                actor_owners.insert(object.object_id),
-                "duplicate original actor owner"
-            );
-            let matches = self
-                .actors
-                .iter()
-                .enumerate()
-                .filter(|(_, actor)| actor.owns_original(object))
-                .map(|(index, _)| index)
-                .collect::<Vec<_>>();
-            anyhow::ensure!(
-                matches.len() == 1,
-                "original actor {} receiver is absent or ambiguous",
-                object.object_id
-            );
-            let index = matches[0];
+        for (id, object) in self
+            .original_actor_bindings(saved.actors)?
+            .into_iter()
+            .zip(saved.actors)
+        {
+            let index = id.index;
             anyhow::ensure!(
                 receivers.insert(index),
                 "duplicate original execution receiver"

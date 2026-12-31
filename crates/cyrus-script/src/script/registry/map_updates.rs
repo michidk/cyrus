@@ -54,9 +54,10 @@ impl ScriptWorld {
         let lists = self.actor_lists.as_mut().expect("actor lists prepared");
         for index in pending {
             let actor = &self.actors[index];
-            if actor
-                .placement()
-                .is_none_or(|placement| placement.active != 0)
+            if !matches!(actor.source, ScriptActorSource::RestoredCreated(_))
+                && actor
+                    .placement()
+                    .is_none_or(|placement| placement.active != 0)
             {
                 continue;
             }
