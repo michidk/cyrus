@@ -4,6 +4,7 @@ use bevy::math::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub mod cooperage;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod native;
 
@@ -32,10 +33,23 @@ pub struct Vertex {
     pub weight: f32,
 }
 
-/// Non-indexed triangles generated from one primitive; never replaces collision or frame records.
+/// A source primitive's replacement triangles, or suppression beneath its group's complete remodel.
+/// Never replaces collision or frame records; hidden primitives have no generated data.
 #[derive(Serialize, Deserialize)]
 pub struct Refined {
     pub vertices: Vec<Vertex>,
+    #[serde(default)]
+    pub surface: Option<Surface>,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+/// A locally generated RGBA8 sRGB atlas and independent normalized UVs, not an installed texture.
+#[derive(Serialize, Deserialize)]
+pub struct Surface {
+    pub dimensions: [u32; 2],
+    pub rgba: Vec<u8>,
+    pub uv: Vec<[f32; 2]>,
 }
 
 impl Geometry {
@@ -77,6 +91,15 @@ impl Geometry {
             hash.update(&index.to_le_bytes());
         }
         Ok(hash.finalize().to_hex().to_string())
+    }
+
+    /// Bind an artifact to both the named source model and its exact original geometry.
+    pub fn model_key(&self, model: &str) -> Result<String> {
+        Ok(
+            blake3::hash(format!("cyrus-remodel-v2:{model}:{}", self.key()?).as_bytes())
+                .to_hex()
+                .to_string(),
+        )
     }
 
     /// One subdivision with tangent-plane rounding, following tes4skyrim's `Shell.rounded`.
@@ -181,13 +204,24 @@ impl Geometry {
                 });
             }
         }
-        Ok(changed.then_some(Refined { vertices }))
+        Ok(changed.then_some(Refined {
+            vertices,
+            surface: None,
+            hidden: false,
+        }))
     }
 }
 
 impl Refined {
     /// Validate generated records before interpolation or allocation by the renderer.
     pub fn validate(&self, source_vertices: usize) -> Result<()> {
+        if self.hidden {
+            ensure!(
+                self.vertices.is_empty() && self.surface.is_none(),
+                "model pack: hidden source primitive must carry no replacement geometry or material"
+            );
+            return Ok(());
+        }
         ensure!(
             !self.vertices.is_empty()
                 && self.vertices.len() <= 60_000
@@ -210,6 +244,21 @@ impl Refined {
             }),
             "model pack: invalid generated vertex or attribute mapping"
         );
+        if let Some(surface) = &self.surface {
+            let [width, height] = surface.dimensions;
+            ensure!(
+                (1..=512).contains(&width)
+                    && (1..=512).contains(&height)
+                    && surface.rgba.len() == width as usize * height as usize * 4
+                    && surface.uv.len() == self.vertices.len()
+                    && surface
+                        .uv
+                        .iter()
+                        .flatten()
+                        .all(|value| value.is_finite() && (0.0..=1.0).contains(value)),
+                "model pack: invalid generated atlas or UVs"
+            );
+        }
         Ok(())
     }
 }

@@ -723,7 +723,7 @@ impl App {
         }
         theme::section(ui, "Optional model pack");
         ui.label(theme::muted("Generate once here, then select Original or Reworked in the in-game menu. Independent of graphics fidelity."));
-        ui.label(theme::muted("Experimental curved static-model refinement only; not the complete TESRACT art overhaul. Characters, textures and collision stay original."));
+        ui.label(theme::muted("Redguard-only barrel remodels: individual staves, hoops, rivets and a new procedural wood/iron material. Other models remain Original. No Skyrim/Oblivion, scans or downloads."));
         if self.generation.is_some() {
             ui.spinner();
             ui.label("Generating local assets… You can keep using the launcher.");

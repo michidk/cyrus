@@ -1,8 +1,9 @@
 # cyrus-render
 
-`model_pack` replaces only supported static render meshes from a completed local
-pack. It retains original mesh handles and clipping metadata for reversible
-in-game switching, interpolates prepared lighting/texture attributes, and leaves
+`model_pack` replaces only supported named static render meshes from a completed local
+pack. It retains original mesh/material handles and clipping metadata for reversible
+in-game switching, carries original lighting inputs into new geometry, binds the
+generated normalized UVs and procedural atlas, and leaves
 logical collision and animation untouched. Selection is independent of fidelity.
 Browser hosts keep Original. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
 

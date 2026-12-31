@@ -37,13 +37,13 @@ cyrus-assets = { path = ".", features = ["test-support"] }
 toml.workspace = true
 
 [[example]]
+name = "generate_reworked_models"
+required-features = ["native"]
+
+[[example]]
 name = "movie_window"
 required-features = ["native"]
 
 [[example]]
 name = "software_sky"
-required-features = ["native"]
-
-[[example]]
-name = "generate_reworked_models"
 required-features = ["native"]

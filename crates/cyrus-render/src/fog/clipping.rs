@@ -332,10 +332,11 @@ fn prepare(
                     anyhow::bail!("missing asset-pack positions")
                 };
                 model.validate(positions)?;
-                let pixels = source
-                    .pixels
-                    .as_ref()
-                    .map(|_| crate::sampling::pixel_coordinates(&extras.value, positions.len()))
+                let uses_pixels = materials
+                    .get(&material.0)
+                    .is_some_and(|asset| asset.extension.texture_layout.x != 0);
+                let pixels = uses_pixels
+                    .then(|| crate::sampling::pixel_coordinates(&extras.value, positions.len()))
                     .transpose()?;
                 Ok((model, pixels))
             })();

@@ -14,10 +14,11 @@ pub struct Manifest {
     pub version: u32,
     pub install: PathBuf,
     pub meshes: BTreeMap<String, String>,
+    pub groups: BTreeMap<String, Vec<String>>,
 }
 
 pub fn directory() -> PathBuf {
-    cyrus_config::cache_dir().join("reworked-models/v1")
+    cyrus_config::cache_dir().join("reworked-models/v2")
 }
 
 pub fn selection_file() -> PathBuf {
@@ -55,7 +56,7 @@ impl Manifest {
         let manifest: Self =
             serde_json::from_slice(&bytes).with_context(|| file.display().to_string())?;
         ensure!(
-            manifest.version == 1 && !manifest.meshes.is_empty(),
+            manifest.version == 2 && !manifest.meshes.is_empty(),
             "{}: incomplete or unsupported model pack",
             file.display()
         );
@@ -68,7 +69,19 @@ impl Manifest {
             "{}: invalid model pack identities",
             file.display()
         );
-        for key in manifest.meshes.keys() {
+        ensure!(
+            !manifest.groups.is_empty()
+                && manifest.groups.iter().all(|(identity, parts)| {
+                    valid_digest(identity)
+                        && !parts.is_empty()
+                        && parts.len() <= 8
+                        && parts.iter().all(|key| manifest.meshes.contains_key(key))
+                }),
+            "{}: invalid model replacement groups",
+            file.display()
+        );
+        let mut visible = std::collections::BTreeSet::new();
+        for (key, digest) in &manifest.meshes {
             let path = folder.join(format!("{key}.json"));
             let size = path
                 .metadata()
@@ -84,12 +97,48 @@ impl Manifest {
                 "{}: invalid model pack artifact size",
                 path.display()
             );
+            let bytes = cyrus_config::read(&path)?.with_context(|| path.display().to_string())?;
+            ensure!(
+                blake3::hash(&bytes).to_hex().as_str() == digest,
+                "{}: incomplete or corrupt model pack; regenerate in launcher",
+                path.display()
+            );
+            let artifact: Refined =
+                serde_json::from_slice(&bytes).with_context(|| path.display().to_string())?;
+            artifact.validate(60_000)?;
+            ensure!(
+                artifact.hidden || artifact.surface.is_some(),
+                "{}: artifact does not contain its declared remodel or covered source layer",
+                path.display()
+            );
+            if !artifact.hidden {
+                visible.insert(key);
+            }
         }
+        ensure!(
+            manifest.groups.values().all(|parts| parts
+                .iter()
+                .filter(|key| visible.contains(key))
+                .count()
+                == 1),
+            "{}: each source group must contain one complete remodel",
+            file.display()
+        );
         Ok(manifest)
     }
 
-    pub fn read(&self, folder: &Path, geometry: &Geometry) -> Result<Option<Refined>> {
-        let key = geometry.key()?;
+    /// A model switches only when every original primitive matches one completed source group.
+    pub fn supports(&self, mut keys: Vec<String>) -> bool {
+        keys.sort();
+        self.groups.values().any(|parts| {
+            let mut expected = parts.clone();
+            expected.sort();
+            expected == keys
+        })
+    }
+
+    pub fn read(&self, folder: &Path, geometry: &Geometry, model: &str) -> Result<Option<Refined>> {
+        let key = geometry.model_key(model)?;
         let Some(digest) = self.meshes.get(&key) else {
             return Ok(None);
         };
@@ -128,33 +177,41 @@ fn publish(folder: &Path, name: &str, bytes: &[u8]) -> Result<()> {
         .with_context(|| format!("{}: publish model pack", target.display()))
 }
 
-/// Generate static scenery only, one world at a time; no startup, audio or movie preparation.
+/// Generate supported named static remodels only; no startup, audio, movie or third-party game data.
 /// A failed generation never publishes a completion manifest or changes the current selection.
 pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -> Result<Manifest> {
     let folder = install.cache_path(folder)?;
     let source = crate::native::Files::scan(install, false)?;
     let options = crate::game::world_options(&source)?;
     let mut manifest = Manifest {
-        version: 1,
+        version: 2,
         install: install.root.clone(),
         meshes: BTreeMap::new(),
+        groups: BTreeMap::new(),
     };
     let mut seen = std::collections::BTreeSet::new();
     for [world, name] in options {
-        progress(&format!("Generating static models: {name} ({world})"));
+        progress(&format!(
+            "Generating supported barrel remodels: {name} ({world})"
+        ));
         let geometry = crate::runtime::geometry::world(&source, &world)?;
         generate_glb(&geometry.glb, &folder, &mut manifest, &mut seen)
             .with_context(|| format!("world {world} {name}: generating model pack"))?;
     }
     ensure!(
         !manifest.meshes.is_empty(),
-        "no supported curved static scenery was found in {}",
+        "no supported BARREL source geometry was found in {}",
         install.root.display()
     );
+    publish(
+        &folder,
+        "ATTRIBUTION.txt",
+        super::cooperage::ATTRIBUTION.as_bytes(),
+    )?;
     publish(&folder, "manifest.json", &serde_json::to_vec(&manifest)?)?;
     progress(&format!(
-        "Generated {} unique static primitives",
-        manifest.meshes.len()
+        "Generated {} unique barrel remodels with new geometry and materials",
+        manifest.groups.len()
     ));
     Ok(manifest)
 }
@@ -173,7 +230,7 @@ fn generate_glb(
     let mut meshes = std::collections::BTreeSet::new();
     for node in glb.nodes() {
         let Some(name) = node.name() else { continue };
-        let Some((index, _)) = name.split_once('_') else {
+        let Some((index, model)) = name.split_once('_') else {
             continue;
         };
         if index.strip_prefix('S').is_none_or(|digits| {
@@ -181,14 +238,21 @@ fn generate_glb(
         }) {
             continue;
         }
-        if let Some(mesh) = node.mesh() {
+        if !model.eq_ignore_ascii_case("barrel") {
+            continue;
+        }
+        if let Some(mesh) = node.mesh()
+            && mesh.primitives().count() == 2
+        {
             meshes.insert(mesh.index());
         }
     }
     for mesh in glb.meshes().filter(|mesh| meshes.contains(&mesh.index())) {
+        let mut parts = Vec::new();
         for primitive in mesh.primitives() {
             if primitive.mode() != gltf::mesh::Mode::Triangles {
-                continue;
+                parts.clear();
+                break;
             }
             let extras: serde_json::Value = primitive
                 .extras()
@@ -197,7 +261,8 @@ fn generate_glb(
                 .transpose()?
                 .unwrap_or_default();
             if extras.get("rgpre_geometry").is_some() {
-                continue;
+                parts.clear();
+                break;
             }
             let reader = primitive.reader(|_| Some(buffer));
             let positions = reader
@@ -210,13 +275,41 @@ fn generate_glb(
                 .unwrap_or_else(|| (0..positions.len() as u32).collect());
             let geometry = Geometry { positions, indices };
             if geometry.positions.len() > 60_000 || geometry.indices.len() > 15_000 {
-                continue;
+                parts.clear();
+                break;
             }
-            let key = geometry.key()?;
-            if !seen.insert(key.clone()) {
-                continue;
-            }
-            if let Some(refined) = geometry.refine()? {
+            let key = geometry.model_key("barrel")?;
+            parts.push((key, geometry));
+        }
+        if manifest.supports(parts.iter().map(|(key, _)| key.clone()).collect()) {
+            continue;
+        }
+        let parts: Vec<_> = parts
+            .into_iter()
+            .map(|(key, geometry)| {
+                let refined = super::cooperage::barrel(&geometry)?;
+                Ok((key, geometry, refined))
+            })
+            .collect::<Result<_>>()?;
+        if parts.len() != 2
+            || parts.iter().filter(|(_, _, part)| part.is_some()).count() != 1
+            || parts
+                .iter()
+                .any(|(_, geometry, part)| part.is_none() && !super::cooperage::caps(geometry))
+        {
+            continue;
+        }
+        let mut keys: Vec<_> = parts.iter().map(|(key, _, _)| key.clone()).collect();
+        keys.sort();
+        let identity = blake3::hash(keys.join(":").as_bytes()).to_hex().to_string();
+        manifest.groups.insert(identity, keys);
+        for (key, geometry, refined) in parts {
+            if seen.insert(key.clone()) {
+                let refined = refined.unwrap_or(Refined {
+                    vertices: Vec::new(),
+                    surface: None,
+                    hidden: true,
+                });
                 refined.validate(geometry.positions.len())?;
                 let bytes = serde_json::to_vec(&refined)?;
                 let digest = blake3::hash(&bytes).to_hex().to_string();
@@ -233,13 +326,62 @@ mod tests {
     use super::*;
 
     #[test]
+    fn installed_cooperage_builds_complete_group() {
+        let root = std::env::var_os("REDGUARD_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../redguard"));
+        if !root.exists() {
+            eprintln!("skipped: no install for cooperage source geometry");
+            return;
+        }
+        let install = GameInstall::open(&root).unwrap();
+        let source = crate::native::Files::scan(&install, false).unwrap();
+        let world = crate::runtime::geometry::world(&source, "ISLAND").unwrap();
+        let folder =
+            std::env::temp_dir().join(format!("cyrus-cooperage-source-{}", std::process::id()));
+        let mut manifest = Manifest {
+            version: 2,
+            install: install.root,
+            meshes: BTreeMap::new(),
+            groups: BTreeMap::new(),
+        };
+        generate_glb(&world.glb, &folder, &mut manifest, &mut Default::default()).unwrap();
+        assert!(
+            !manifest.meshes.is_empty(),
+            "installed barrels must generate actual remodels"
+        );
+        publish(
+            &folder,
+            "manifest.json",
+            &serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let completed = Manifest::load(&folder).unwrap();
+        assert_eq!(completed.groups.len(), manifest.groups.len());
+        for keys in completed.groups.values() {
+            assert!(completed.supports(keys.clone()));
+            assert!(!completed.supports(keys[1..].to_vec()));
+        }
+        for key in manifest.meshes.keys() {
+            let bytes = std::fs::read(folder.join(format!("{key}.json"))).unwrap();
+            let remodeled: Refined = serde_json::from_slice(&bytes).unwrap();
+            assert!(
+                remodeled.hidden
+                    || (remodeled.surface.is_some() && remodeled.vertices.len() > 5_000)
+            );
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn incomplete_manifest_and_unsafe_identity_are_rejected() {
         let dir = std::env::temp_dir().join(format!("cyrus-model-pack-{}", std::process::id()));
         assert!(Manifest::load(&dir).is_err());
         let manifest = Manifest {
-            version: 1,
+            version: 2,
             install: PathBuf::new(),
             meshes: BTreeMap::from([("../escape".into(), "a".repeat(64))]),
+            groups: BTreeMap::new(),
         };
         publish(
             &dir,
@@ -259,11 +401,12 @@ mod tests {
             positions: vec![[0., 0., 0.]; 3],
             indices: vec![0, 1, 2],
         };
-        let key = geometry.key().unwrap();
+        let key = geometry.model_key("barrel").unwrap();
         let manifest = Manifest {
-            version: 1,
+            version: 2,
             install: PathBuf::new(),
             meshes: BTreeMap::from([(key.clone(), "a".repeat(64))]),
+            groups: BTreeMap::from([(key.clone(), vec![key.clone()])]),
         };
         publish(
             &folder,
@@ -273,7 +416,7 @@ mod tests {
         .unwrap();
         assert!(Manifest::load(&folder).is_err());
         publish(&folder, &format!("{key}.json"), b"corrupt").unwrap();
-        assert!(manifest.read(&folder, &geometry).is_err());
+        assert!(manifest.read(&folder, &geometry, "barrel").is_err());
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
