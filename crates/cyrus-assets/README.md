@@ -1,5 +1,15 @@
 # cyrus-assets
 
+`model_pack` owns bounded render-only remodels and named source identities. Its
+native module generates local artifacts and publishes a completion manifest;
+it never exports music or writes into the installation. The
+`generate_reworked_models` example runs this path without a graphics device.
+`model_pack::cooperage` rebuilds supported BARREL models with individual staves,
+heads, hoops and rivets, plus an independent procedural wood/iron atlas. It is a
+limited adaptation of the upstream cooperage construction, not its complete
+scan-based material pipeline. No other model family or external game is used.
+See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
+
 Renderer-independent asset handling for the game and the asset viewer. It
 validates the install, prepares original files into portable cache records and
 generated media (GLB, PNG, WAV, JSON sidecars), and serves the viewer's catalog

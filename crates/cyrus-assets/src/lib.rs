@@ -4,6 +4,7 @@ pub mod cheats;
 pub mod console;
 pub mod cursor;
 pub mod framebuffer;
+pub mod model_pack;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 

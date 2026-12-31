@@ -1,5 +1,9 @@
 # cyrus-debug
 
+The Asset pack row selects Original (default) or locally generated Reworked
+models independently of all fidelity controls. Reworked stays disabled without
+a completed native pack and points players to the launcher's generation button.
+
 The Backtick (`` ` ``) debug menu shared by the native and browser game. It
 switches fidelity areas between Faithful and Modern (one by one or all at once),
 sets render distance, loads an installed world from a dropdown, and opens

@@ -139,6 +139,7 @@ fn debug_menu(
     mut fidelity: ResMut<Fidelity>,
     mut distance: ResMut<RenderDistance>,
     ray_tracing: Option<ResMut<RayTracing>>,
+    model_pack: Option<ResMut<cyrus_render::model_pack::ModelPack>>,
     mut transfers: ResMut<cyrus_game::cheats::CheatTransfer>,
     player: Query<&Transform, With<Player>>,
 ) -> Result {
@@ -289,6 +290,24 @@ fn debug_menu(
             "Audio resampling (Modern: 24-tap sinc)",
         );
         ui.small("New sounds use the selected filter.");
+        if let Some(mut pack) = model_pack {
+            use cyrus_render::model_pack::Selection;
+            ui.separator();
+            ui.heading("Asset pack");
+            ui.small("Independent of Faithful / Modern graphics. Currently remodels BARREL only; other models stay Original.");
+            ui.horizontal(|ui| {
+                for (selection, label) in [(Selection::Original, "Original"), (Selection::Reworked, "Reworked (barrels)")] {
+                    let enabled = selection == Selection::Original || pack.available;
+                    if ui.add_enabled(enabled, egui::Button::new(label).selected(pack.selected == selection)).clicked()
+                        && let Err(error) = pack.select(selection)
+                    {
+                        pack.problem = Some(format!("{error:#}"));
+                    }
+                }
+            });
+            if !pack.available { ui.small("Generate reworked assets in the launcher first. Available on native builds only."); }
+            if let Some(problem) = &pack.problem { ui.colored_label(egui::Color32::LIGHT_RED, problem); }
+        }
 
         ui.separator();
         let performance_label = if menu.performance_open {

@@ -1,5 +1,14 @@
 # Accepted differences
 
+## Optional reworked static models
+
+Original assets remain the default. The independently selected native Reworked
+asset pack adds bounded tangent-plane refinement to supported curved static
+scenery. This is an explicitly requested artistic deviation, not an original
+engine rule. Characters, textures, animation, collision and gameplay stay
+original. Faithful / Modern graphics do not select the asset pack; either mode
+can use Original or Reworked. See [generation and scope](SETUP.md#reworked-model-pack).
+
 Deliberate, user-visible differences between cyrus's defaults or options and a
 particular way of running the original. Each entry names the original setup it
 differs from, the reason it is accepted, and how to select the alternative.

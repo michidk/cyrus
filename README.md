@@ -114,7 +114,29 @@ File formats and engine documentation come from
 cyrus publishes recovered format and engine facts through redguard-preservation.
 No original code or game data is part of this repository.
 
+### Optional reworked models
+
+In the native launcher's **Game Options**, choose **Generate reworked assets**
+once using your own installed Redguard data. After successful generation,
+the in-game Backtick menu offers **Asset pack: Original / Reworked** separately
+from Faithful / Modern graphics. Original is the default; changing graphics
+fidelity does not change the asset pack. Generation can be cancelled and never
+writes into the game installation. Browser builds use Original only.
+
+The experimental pack rounds supported curved static scenery with one mesh
+subdivision. It keeps original textures, collision, characters and animation.
+Planar, unsupported and over-budget geometry remains Original. It is **not**
+the complete TESRACT art overhaul or a whole-game remaster. See
+[generation and provenance](docs/SETUP.md#reworked-model-pack) for details.
+
 ## Acknowledgements
+
+The optional static-mesh refinement is inspired by the tangent-plane rounding
+in [bryantmh/tes4skyrim](https://github.com/bryantmh/tes4skyrim), whose own code
+is declared MIT in its README. Cyrus independently implements a bounded Rust
+variant; no upstream code, bundled third-party tools, Skyrim assets or models
+are redistributed. The code license does not grant rights to Bethesda's art;
+generated game-derived packs remain local and untracked.
 
 [RGUnity](https://github.com/RGUnity/redguard-unity) inspired cyrus and provided
 foundational Redguard research used by this project. RGUnity is a human-developed

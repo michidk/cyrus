@@ -69,7 +69,58 @@ impl RenderDistance {
     }
 }
 
-type SceneMaterial = ExtendedMaterial<StandardMaterial, ModelExtension>;
+pub(crate) type SceneMaterial = ExtendedMaterial<StandardMaterial, ModelExtension>;
+
+pub(crate) fn remodeled_material(original: &SceneMaterial, image: Handle<Image>) -> SceneMaterial {
+    let mut material = original.clone();
+    material.base.base_color = Color::WHITE;
+    material.base.base_color_texture = Some(image);
+    material.base.normal_map_texture = None;
+    material.base.alpha_mode = AlphaMode::Opaque;
+    material.extension.solid_color = Vec4::ZERO;
+    material.extension.chroma_key = Vec4::ZERO;
+    material.extension.texture_layout = UVec4::ZERO;
+    material.extension.texture_scale = Vec4::ZERO;
+    material
+}
+
+#[cfg(test)]
+pub(crate) fn fixture_model_material(image: Handle<Image>) -> SceneMaterial {
+    let fog = FogExtension {
+        color: Vec4::ONE,
+        clipping: Vec4::new(1.0, 1000.0, 0.0, 0.0),
+        table: [Vec4::ZERO; 16],
+        water: Vec4::ZERO,
+        ambient: Vec4::ONE,
+        directional: Vec4::ONE,
+        direction: Vec4::Z,
+        lighting: Vec4::ZERO,
+    };
+    let base = StandardMaterial {
+        base_color_texture: Some(image),
+        ..Default::default()
+    };
+    model_material(
+        &base,
+        &fog,
+        false,
+        None,
+        None,
+        1000,
+        None,
+        Some(0),
+        Vec4::ONE,
+        UVec4::ONE,
+        Vec4::ONE,
+        &Handle::default(),
+    )
+}
+
+#[derive(Component)]
+pub(crate) struct PreparedModel;
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SceneModelsReady;
 
 fn owns_prepared_environment(
     world: &cyrus_script::script::ScriptWorld,
@@ -261,7 +312,7 @@ impl FogExtension {
 #[bind_group_data(ModelKey)]
 #[data(50, ModelUniform, binding_array(101))]
 #[bindless(index_table(range(50..52), binding(100)))]
-struct ModelExtension {
+pub(crate) struct ModelExtension {
     fog: FogExtension,
     /// The light table of `lighting::runtime`, RGBA8 bytes of 32-bit floats.
     #[texture(51)]
@@ -316,7 +367,7 @@ impl From<&ModelExtension> for ModelUniform {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct ModelKey {
+pub(crate) struct ModelKey {
     flat: bool,
     write_depth: bool,
     always_pass: bool,
@@ -430,7 +481,10 @@ impl Plugin for FogPlugin {
             ))
             .add_systems(
                 Update,
-                (apply_scene_fog, prepare_flat_compositing)
+                (
+                    apply_scene_fog.in_set(SceneModelsReady),
+                    prepare_flat_compositing,
+                )
                     .after(crate::flat::PrepareFlats)
                     .after(cyrus_script::script::OrdinaryUpdates),
             );
@@ -860,7 +914,7 @@ fn apply_scene_fog(
         commands
             .entity(entity)
             .remove::<MeshMaterial3d<StandardMaterial>>()
-            .insert(MeshMaterial3d(material));
+            .insert((MeshMaterial3d(material), PreparedModel));
     }
 }
 

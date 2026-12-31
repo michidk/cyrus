@@ -1,5 +1,10 @@
 # cyrus (binary)
 
+`--generate-reworked-models` builds the optional local static-model pack and
+exits before game startup. The launcher exposes this command; the in-game
+Asset pack selector is independent of graphics fidelity. See
+[generation and provenance](../../docs/SETUP.md#reworked-model-pack).
+
 The native game executable. It parses the command line, finds the
 install, assembles the Bevy app from the assets, world, game and presentation
 plugins ([cyrus-startup](../cyrus-startup/README.md), cyrus-render, cyrus-audio)

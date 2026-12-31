@@ -1,5 +1,12 @@
 # cyrus-render
 
+`model_pack` replaces only supported named static render meshes from a completed local
+pack. It retains original mesh/material handles and clipping metadata for reversible
+in-game switching, carries original lighting inputs into new geometry, binds the
+generated normalized UVs and procedural atlas, and leaves
+logical collision and animation untouched. Selection is independent of fidelity.
+Browser hosts keep Original. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
+
 Shared native and browser presentation: the exported world scene and its
 materials (Glide fog, sky, water, terrain, texture animation), model lighting
 and mesh poses, the inspection camera, the HUD, the F12 console and subtitles.

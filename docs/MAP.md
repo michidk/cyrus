@@ -41,6 +41,9 @@ module where it is defined and regenerate.
 - `src/loading_artwork.rs` — Destination-specific loading pictures, prepared on demand from WORLD.INI.
 - `src/logbook.rs` — Installed logbook paper, fonts and scroll geometry for native and browser readers.
 - `src/menu.rs` — Portable menu presentation cache. Installed parsers remain native in rgpre.
+- `src/model_pack.rs` — Opt-in render geometry, independent of graphics fidelity and logical model topology.
+- `src/model_pack/cooperage.rs` — Redguard-only barrel remodeling with separate staves, recessed heads, iron hoops and rivets.
+- `src/model_pack/native.rs` — Native generation and content-checked local pack publication, without game-install writes.
 - `src/movie.rs` — Portable cinematic metadata and on-demand browser assets from the local export.
 - `src/movie/original.rs` — Installed cinematic metadata and bounded original-file reads on either target.
 - `src/music.rs` — Read-only CD and world track preparation, from GOG's disc image or a CD edition's ripped soundtrack.
@@ -260,6 +263,7 @@ module where it is defined and regenerate.
 - `src/lighting.rs` — Authored model lighting inputs and quantized terrain normals from preservation.
 - `src/lighting/prelight.rs` — Retained static RGB from preservation's model-lighting arithmetic.
 - `src/lighting/runtime.rs` — Active authored object lights and quantized distance tables for model shaders.
+- `src/model_pack.rs` — Completed local packs replace only rendered static scenery; selection never changes fidelity.
 - `src/persistence.rs` — Presentation time continuation rebased independently of the host's real-time epoch.
 - `src/persistence/scene.rs` — Adoption of a fully prepared scene without replaying world presentation startup.
 - `src/persistence/source.rs` — Scene identity recorded by the same GLTF decode that creates render assets.

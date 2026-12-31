@@ -9,7 +9,7 @@ edition.workspace = true
 test-support = ["parsers"]
 # Preservation parsers on any target; the browser worker decodes original bytes with them.
 parsers = ["dep:redguard-preservation", "cyrus-text/native", "dep:image", "dep:hound", "dep:symphonia"]
-native = ["parsers", "dep:walkdir"]
+native = ["parsers", "dep:walkdir", "dep:gltf", "dep:cyrus-config"]
 
 [dependencies]
 cyrus-soup.workspace = true
@@ -22,6 +22,8 @@ cyrus-text.workspace = true
 cyrus-media.workspace = true
 log.workspace = true
 walkdir = { version = "3", optional = true }
+cyrus-config = { workspace = true, optional = true }
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "extras"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "bmp"], optional = true }
 
 hound = { version = "3.5", optional = true }
@@ -33,6 +35,10 @@ redguard-preservation = { workspace = true, optional = true }
 # Integration fixtures share the byte-source owner without changing production defaults.
 cyrus-assets = { path = ".", features = ["test-support"] }
 toml.workspace = true
+
+[[example]]
+name = "generate_reworked_models"
+required-features = ["native"]
 
 [[example]]
 name = "movie_window"

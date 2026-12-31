@@ -66,3 +66,11 @@ config directory chosen by `cyrus-config`:
 cargo test -p cyrus-launcher
 cargo build -p cyrus && cargo run -p cyrus-launcher   # Play needs the cyrus binary beside it
 ```
+
+## Reworked Assets
+
+Game Options offers **Generate reworked assets**, invoking the adjacent game's
+generation-only CLI against the selected install. Generation is cancellable,
+stopped when the launcher closes, and mutually exclusive with Play. Success and
+bounded failure diagnostics are shown here; selection happens independently in
+the in-game Backtick menu. See [pack scope](../../docs/SETUP.md#reworked-model-pack).

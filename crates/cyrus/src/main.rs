@@ -53,6 +53,9 @@ struct Args {
     /// Export every WORLD.INI world to the browser cache and exit.
     #[arg(long)]
     export_all_worlds: bool,
+    /// Generate the optional local static-model refinement pack and exit, without starting the game.
+    #[arg(long)]
+    generate_reworked_models: bool,
     /// Export splash, title, book-menu, cinematics and HUD assets to the browser cache and exit.
     #[arg(long)]
     export_startup: bool,
@@ -98,6 +101,15 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run(args: Args, mut app: App) -> anyhow::Result<()> {
+    if args.generate_reworked_models {
+        let install = args.source.locate()?;
+        cyrus_assets::model_pack::native::generate(
+            &install,
+            &cyrus_assets::model_pack::native::directory(),
+            &|stage| info!("{stage}"),
+        )?;
+        return Ok(());
+    }
     if args.list_slots {
         println!(
             "{}",
