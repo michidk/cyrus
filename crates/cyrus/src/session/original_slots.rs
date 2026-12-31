@@ -55,23 +55,53 @@ pub(super) fn list(install: &Path) -> Result<Vec<SaveSlot>> {
             continue;
         };
         ensure!(
+            files.len() == 1,
+            "original save slot {slot} {}: duplicate SAVEGAME.SAV files",
+            entry.path().display()
+        );
+        ensure!(
+            file.file_type()?.is_file(),
+            "original save slot {slot} {}: expected a regular SAVEGAME.SAV file",
+            file.path().display()
+        );
+        ensure!(
             identities.insert(slot),
             "original save root {}: duplicate slot identity {slot}",
             root.path().display()
         );
         let modified = file.metadata()?.modified()?;
-        let saved = rgpre::import::savegame::load_save_slot(entry.path())
-            .with_context(|| format!("original save slot {slot} {}", entry.path().display()))?;
-        let thumbnail = thumbnail(&saved.game)
-            .with_context(|| format!("original save slot {slot} thumbnail"))?;
+        let modified_ms = u64::try_from(
+            modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .with_context(|| {
+                    format!(
+                        "original save slot {slot} {}: modification time before Unix epoch",
+                        file.path().display()
+                    )
+                })?
+                .as_millis(),
+        )
+        .with_context(|| {
+            format!(
+                "original save slot {slot} {}: modification time overflows milliseconds",
+                file.path().display()
+            )
+        })?;
+        let bytes = std::fs::read(file.path())
+            .with_context(|| format!("original save slot {slot} {}", file.path().display()))?;
+        let saved = rgpre::import::savegame::parse_savegame_file(&bytes)
+            .with_context(|| format!("original save slot {slot} {}", file.path().display()))?;
+        let thumbnail =
+            thumbnail(&saved).with_context(|| format!("original save slot {slot} thumbnail"))?;
         slots.push((
             SaveSlot {
                 source: SaveSlotSource::Original {
-                    world_id: saved.game.metadata.world_id,
+                    world_id: saved.metadata.world_id,
                 },
                 slot,
-                description: saved.game.metadata.description,
+                description: saved.metadata.description,
                 revision: String::new(),
+                modified_ms,
                 thumbnail,
             },
             modified,
@@ -256,11 +286,25 @@ mod tests {
         assert_eq!(slots.iter().map(|s| s.slot).collect::<Vec<_>>(), [0, 2]);
         assert_eq!(slots[1].source, SaveSlotSource::Original { world_id: 15 });
         assert_eq!(slots[1].description, "SYNTHETI");
+        assert_eq!(slots[1].modified_ms, 2000);
         assert_eq!(
             std::fs::read(install.0.join("savegame/SAVEGAME.002/SAVEGAME.SAV")).unwrap(),
             before
         );
     }
+    #[test]
+    fn original_listing_reads_metadata_without_loading_world_payloads() {
+        let install = Install::new();
+        install.slot(2, 15);
+        let directory = install.0.join("savegame/SAVEGAME.002");
+        std::fs::write(directory.join("START.TSG"), b"malformed world payload").unwrap();
+        assert!(rgpre::import::savegame::load_save_slot(&directory).is_err());
+        let slots = list(&install.0).unwrap();
+        assert_eq!(slots.len(), 1);
+        assert_eq!(slots[0].description, "SYNTHETI");
+        assert_eq!(slots[0].source, SaveSlotSource::Original { world_id: 15 });
+    }
+
     #[test]
     fn original_listing_orders_save_file_times_then_slot_identities() {
         let install = Install::new();

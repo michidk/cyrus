@@ -141,8 +141,10 @@ opens the cheat console in a world. See [Playing](../../docs/PLAYING.md) for con
 - Save slots hold cyrus session documents. Native builds also list read-only
   original saves for complete-session import; unsupported state rejects the load
   ([#93](https://github.com/michidk/cyrus/issues/93)). Original entries use their
-  saved RGB565 previews and sort by save-file modification time, newest first,
-  with slot number breaking ties (preservation `SAVEGAME.md` and `engine/menu.md`).
+  saved RGB565 previews. Native and original entries share a catalog sorted by save-file
+  modification time, newest first, with slot number breaking ties (preservation
+  `SAVEGAME.md` and `engine/menu.md`). Catalog discovery reads original SAVEGAME.SAV
+  metadata without parsing every saved world; complete validation runs on import.
   Each native slot records the active mods (id and version). Loading a slot whose
   mods differ logs the differences and shows them for ten seconds, then loads anyway.
   Older slots without the list load without a check.

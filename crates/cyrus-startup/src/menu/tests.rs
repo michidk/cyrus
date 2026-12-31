@@ -148,6 +148,11 @@ fn installed_settings_input_emits_adjustment_cues_only_for_saved_changes() {
         });
         for _ in 0..12 {
             app.update();
+            let mut host = app.world_mut().resource_mut::<crate::SaveLoadHost>();
+            if let Some(request) = host.take_request() {
+                assert!(matches!(request, crate::SaveLoadRequest::List));
+                host.finish(Ok(serde_json::json!({"slots": []})));
+            }
         }
         let old = {
             let mut menu = app.world_mut().resource_mut::<MenuState>();
@@ -434,11 +439,21 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
     let book: MenuAsset =
         serde_json::from_slice(&std::fs::read(cache.path().join("menu/book.menu")).unwrap())
             .unwrap();
-    for (completed_before_entry, load_error) in [
-        (true, None),
-        (false, None),
-        (true, Some("Original import rejected: unsupported owner")),
-        (false, Some("Original import rejected: unsupported owner")),
+    for (entry_page, completed_before_entry, load_error) in [
+        (MenuPageId::Main, true, None),
+        (MenuPageId::Main, false, None),
+        (MenuPageId::Load, true, None),
+        (MenuPageId::Load, false, None),
+        (
+            MenuPageId::Load,
+            true,
+            Some("Original import rejected: unsupported owner"),
+        ),
+        (
+            MenuPageId::Load,
+            false,
+            Some("Original import rejected: unsupported owner"),
+        ),
     ] {
         let mut app = App::new();
         app.add_plugins((
@@ -467,7 +482,7 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
         app.insert_resource(MenuState {
             asset: handle,
             context: MenuContext::InGame,
-            entry_page: MenuPageId::Load,
+            entry_page,
             ..default()
         });
         {
@@ -509,6 +524,7 @@ fn reopened_slot_page_refreshes_after_previous_load_completion() {
             }]})));
         app.update();
         let menu = app.world().resource::<MenuState>();
+        assert_eq!(menu.page, entry_page);
         assert_eq!(menu.slots.len(), 1);
         assert_eq!(
             menu.unavailable,
@@ -572,6 +588,11 @@ fn installed_death_book_restricts_resume_and_never_loads_a_fresh_world() {
     bevy::ecs::system::RunSystemOnce::run_system_once(app.world_mut(), setup).unwrap();
     for _ in 0..12 {
         app.update();
+        let mut host = app.world_mut().resource_mut::<crate::SaveLoadHost>();
+        if let Some(request) = host.take_request() {
+            assert!(matches!(request, crate::SaveLoadRequest::List));
+            host.finish(Ok(serde_json::json!({"slots": []})));
+        }
     }
     let menu = app.world().resource::<MenuState>();
     assert!(menu.ready, "{:?}", menu.unavailable);
@@ -1049,6 +1070,7 @@ fn load_rows_keep_slot_identity_and_limit_authored_labels() {
             source: super::super::SaveSlotSource::Native,
             slot: 19,
             revision: "rev-19".into(),
+            modified_ms: 0,
             thumbnail: None,
             description: "123456789012345678901234567890123456789012345".into(),
         }],
@@ -1070,7 +1092,7 @@ fn load_rows_keep_slot_identity_and_limit_authored_labels() {
 fn save_and_load_pages_advance_by_their_authored_row_counts() {
     let row = |action| MenuItem {
         text: "row".into(),
-        action: MenuAction::from(action),
+        action,
         selectable: true,
         grayed: false,
         implemented: true,
@@ -1078,13 +1100,14 @@ fn save_and_load_pages_advance_by_their_authored_row_counts() {
     };
     let mut menu = MenuState {
         page: MenuPageId::Load,
-        entries: (0..9).map(|_| row(202)).collect(),
+        entries: (0..9).map(|_| row(MenuAction::LoadSlot)).collect(),
         slots: (0..20)
             .map(|slot| super::super::SaveSlot {
                 source: super::super::SaveSlotSource::Native,
                 slot,
                 description: format!("S{slot}"),
                 revision: format!("r{slot}"),
+                modified_ms: 0,
                 thumbnail: None,
             })
             .collect(),
@@ -1093,33 +1116,137 @@ fn save_and_load_pages_advance_by_their_authored_row_counts() {
     menu.fill_load_rows();
     assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 0);
     menu.change_list_page(1);
-    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 9);
+    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 10);
     menu.page = MenuPageId::Save;
-    menu.list_page = 0;
-    menu.entries = std::iter::once(row(101))
-        .chain((0..8).map(|_| row(102)))
+    menu.list_pages.insert(MenuPageId::Save, 0);
+    menu.entries = std::iter::once(row(MenuAction::NewSave))
+        .chain((0..8).map(|_| row(MenuAction::SaveSlot)))
         .collect();
     menu.fill_load_rows();
     assert_eq!(menu.slots[menu.slot_rows[&1]].slot, 2);
+    assert_eq!(menu.entries[0].action, MenuAction::NewSave);
+    assert_eq!(menu.slot_rows.len(), 8);
     menu.change_list_page(1);
-    assert_eq!(menu.slots[menu.slot_rows[&1]].slot, 10);
+    assert_eq!(menu.entries[0].action, MenuAction::SaveSlot);
+    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 10);
+    assert_eq!(menu.slots[menu.slot_rows[&1]].slot, 11);
+    assert_eq!(menu.slots[menu.slot_rows[&8]].slot, 18);
+    assert_eq!(menu.slot_rows.len(), 9);
+    menu.change_list_page(100);
+    assert_eq!(menu.list_page(MenuPageId::Save), 2);
+    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 19);
+    assert_eq!(menu.slot_rows.len(), 1);
+    menu.change_list_page(-100);
+    assert_eq!(menu.list_page(MenuPageId::Save), 0);
+    assert_eq!(menu.entries[0].action, MenuAction::NewSave);
+    assert_eq!(menu.entries[0].text, "<NEW SAVE GAME>");
     menu.slots = vec![super::super::SaveSlot {
         source: super::super::SaveSlotSource::Original { world_id: 15 },
         slot: 2,
         description: "ORIGINAL".into(),
         revision: String::new(),
+        modified_ms: 0,
         thumbnail: None,
     }];
-    menu.list_page = 0;
+    menu.list_pages.insert(MenuPageId::Save, 0);
     menu.fill_load_rows();
     assert!(
         menu.slot_rows.is_empty(),
         "original slots must never be overwrite targets"
     );
     menu.page = MenuPageId::Load;
-    menu.entries = (0..9).map(|_| row(202)).collect();
+    menu.entries = (0..9).map(|_| row(MenuAction::LoadSlot)).collect();
     menu.fill_load_rows();
     assert_eq!(menu.slots[menu.slot_rows[&0]].description, "ORIGINAL");
+}
+
+#[test]
+fn load_page_boundaries_do_not_skip_rows_or_clear_the_last_selection() {
+    let mut menu = MenuState {
+        page: MenuPageId::Load,
+        entries: (0..9)
+            .map(|_| MenuItem {
+                text: String::new(),
+                action: MenuAction::LoadSlot,
+                selectable: true,
+                grayed: false,
+                implemented: true,
+                visible: true,
+            })
+            .collect(),
+        slots: (2..12)
+            .map(|slot| super::super::SaveSlot {
+                source: super::super::SaveSlotSource::Native,
+                slot,
+                description: format!("S{slot}"),
+                revision: format!("r{slot}"),
+                modified_ms: 0,
+                thumbnail: None,
+            })
+            .collect(),
+        ..default()
+    };
+    menu.fill_load_rows();
+    assert_eq!(menu.slot_rows.len(), 9);
+    menu.change_list_page(1);
+    assert_eq!(menu.list_page(MenuPageId::Load), 1);
+    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 11);
+    assert_eq!(menu.slot_rows.len(), 1);
+    let selected = menu.selected;
+    menu.change_list_page(1);
+    assert_eq!(menu.list_page(MenuPageId::Load), 1);
+    assert_eq!(menu.selected, selected);
+    menu.change_list_page(-1);
+    assert_eq!(menu.slots[menu.slot_rows[&0]].slot, 2);
+    menu.change_list_page(-1);
+    assert_eq!(menu.list_page(MenuPageId::Load), 0);
+}
+
+#[test]
+fn painted_slot_rows_use_the_same_read_only_boundary_as_selection() {
+    let slots = [
+        super::super::SaveSlot {
+            source: super::super::SaveSlotSource::Original { world_id: 8 },
+            slot: 2,
+            description: "ORIGINAL".into(),
+            revision: String::new(),
+            modified_ms: 0,
+            thumbnail: None,
+        },
+        super::super::SaveSlot {
+            source: super::super::SaveSlotSource::Native,
+            slot: 2,
+            description: "NATIVE".into(),
+            revision: "native-revision".into(),
+            modified_ms: 0,
+            thumbnail: None,
+        },
+    ];
+    let mut item = MenuItem {
+        text: "authored placeholder".into(),
+        action: MenuAction::SaveSlot,
+        selectable: true,
+        grayed: false,
+        implemented: true,
+        visible: true,
+    };
+    assert_eq!(
+        populate_slot_row(&slots, MenuPageId::Save, 0, 1, &mut item),
+        Some(1)
+    );
+    assert_eq!(item.text, "NATIVE");
+    assert_eq!(
+        populate_slot_row(&slots, MenuPageId::Load, 0, 0, &mut item),
+        Some(0)
+    );
+    assert_eq!(item.text, "ORIGINAL");
+    assert_eq!(item.action, MenuAction::LoadSlot);
+    assert_eq!(
+        populate_slot_row(&slots, MenuPageId::Save, 0, 0, &mut item),
+        None
+    );
+    assert_eq!(item.action, MenuAction::NewSave);
+    assert!(!item.grayed);
 }
 
 #[test]

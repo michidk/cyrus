@@ -16,6 +16,35 @@ pub(super) enum Painted {
     Dialog(RgbaImage),
 }
 
+#[derive(Clone, Copy)]
+enum TextStyle {
+    Unmodified,
+    GlyphOffset,
+    PaperOffset,
+    Label,
+}
+
+impl TextStyle {
+    fn from_alpha(alpha: u8) -> Self {
+        match alpha {
+            0..=39 => Self::Label,
+            40..=99 => Self::PaperOffset,
+            100..=199 => Self::GlyphOffset,
+            _ => Self::Unmodified,
+        }
+    }
+}
+
+fn configured_style(book: &MenuAsset, selected: bool) -> TextStyle {
+    let [normal_style, selected_style] = book.confirmation.styles;
+    let [_, alpha] = if selected {
+        selected_style
+    } else {
+        normal_style
+    };
+    TextStyle::from_alpha(alpha)
+}
+
 /// What one redraw of one book page reads.
 #[derive(Clone, Copy)]
 struct PageContext<'a> {
@@ -56,8 +85,65 @@ pub(super) fn paint(book: &MenuAsset, state: &MenuState) -> anyhow::Result<Paint
         }
         paint_thumbnail(&context, &mut surfaces);
         paint_movie_preview(&context, &mut surfaces);
+        if id.is_slot_list() {
+            paint_list_markers(&context, &mut surfaces)?;
+        }
     }
     Ok(Painted::Surfaces(surfaces))
+}
+
+fn paint_list_markers(context: &PageContext, surfaces: &mut [PageTexture]) -> anyhow::Result<()> {
+    let PageContext {
+        book,
+        state,
+        id,
+        page,
+        ..
+    } = *context;
+    let current = state.list_page(id);
+    let last = super::menu::last_list_page(&state.slots, id);
+    if current == 0 && last == 0 {
+        return Ok(());
+    }
+    let heading = page
+        .entries
+        .first()
+        .with_context(|| format!("menu page {id}: missing heading"))?;
+    let surface = surfaces.get_mut(heading.texture).with_context(|| {
+        format!(
+            "menu page {id}: missing heading texture {}",
+            heading.texture
+        )
+    })?;
+    let font = &book.fonts[1];
+    if current > 0 {
+        text(
+            surface,
+            font,
+            &book.palette,
+            "<",
+            [20, 0],
+            0,
+            configured_style(book, true),
+        )?;
+    }
+    if current < last {
+        let width = font
+            .glyph(b'>')
+            .with_context(|| format!("menu page {id}: missing next-page glyph"))?
+            .width;
+        let position = [i32::from(surface.width) - 20 - i32::from(width), 0];
+        text(
+            surface,
+            font,
+            &book.palette,
+            ">",
+            position,
+            0,
+            configured_style(book, true),
+        )?;
+    }
+    Ok(())
 }
 
 /// The entry as the page shows it: the live entry on the open page, the Save and Load row labels
@@ -72,38 +158,23 @@ fn entry_item(context: &PageContext, index: usize) -> MenuItem {
     } else {
         entry.item.clone()
     };
-    if id == MenuPageId::Save && item.action == MenuAction::NewSave && state.list_page == 0 {
-        item.text = "<NEW SAVE GAME>".into();
-    }
-    if id.is_slot_list() && matches!(item.action, MenuAction::SaveSlot | MenuAction::LoadSlot) {
+    if id.is_slot_list()
+        && matches!(
+            item.action,
+            MenuAction::NewSave | MenuAction::SaveSlot | MenuAction::LoadSlot
+        )
+    {
         let row = page.entries[..index]
             .iter()
             .filter(|entry| {
                 matches!(
                     entry.item.action,
-                    MenuAction::SaveSlot | MenuAction::LoadSlot
+                    MenuAction::NewSave | MenuAction::SaveSlot | MenuAction::LoadSlot
                 )
             })
             .count();
-        let base = if id == MenuPageId::Save {
-            if state.list_page == 0 {
-                0
-            } else {
-                8 + (state.list_page - 1) * 9
-            }
-        } else {
-            state.list_page * 9
-        };
-        let slot = state
-            .slots
-            .iter()
-            .filter(|slot| id != MenuPageId::Save || (slot.slot != 0 && slot.slot != 1))
-            .skip(base)
-            .nth(row);
-        item.text = slot
-            .map(|slot| slot.description.chars().take(40).collect())
-            .unwrap_or_default();
-        item.grayed = slot.is_none();
+        let list_page = state.list_page(id);
+        super::menu::populate_slot_row(&state.slots, id, list_page, row, &mut item);
     }
     item
 }
@@ -136,13 +207,15 @@ fn paint_entry(
     );
     let font = &book.fonts[usize::from(selected) + 2 * usize::from(small)];
     let style = if selected {
-        0
+        configured_style(book, true)
     } else if !item.selectable {
-        3
+        TextStyle::Label
     } else if item.grayed || disabled {
-        2
+        TextStyle::PaperOffset
+    } else if small {
+        configured_style(book, false)
     } else {
-        1
+        TextStyle::GlyphOffset
     };
     let surface = &mut surfaces[entry.texture];
     text(
@@ -225,7 +298,11 @@ fn paint_binding(
         label.get(..shown).unwrap_or(label),
         entry.output_position,
         entry.output_justify,
-        if capturing { 0 } else { 1 },
+        if capturing {
+            configured_style(book, true)
+        } else {
+            TextStyle::GlyphOffset
+        },
     )
 }
 
@@ -350,7 +427,7 @@ fn text(
     label: &str,
     position: [i32; 2],
     justify: u8,
-    style: u8,
+    style: TextStyle,
 ) -> anyhow::Result<()> {
     ensure!(
         label.is_ascii(),
@@ -373,10 +450,10 @@ fn text(
         }
         let offset = dy as usize * usize::from(surface.width) + dx as usize;
         let index = match style {
-            0 => pixel,
-            2 => surface.indices[offset].wrapping_add(4),
-            3 => (pixel & 15) + 144,
-            _ => pixel.wrapping_add(5),
+            TextStyle::Unmodified => pixel,
+            TextStyle::PaperOffset => surface.indices[offset].wrapping_add(4),
+            TextStyle::Label => (pixel & 15) + 144,
+            TextStyle::GlyphOffset => pixel.wrapping_add(5),
         };
         surface.indices[offset] = index;
         let [r, g, b] = palette[usize::from(index)];
@@ -388,6 +465,40 @@ fn text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_normal_slot_text_keeps_its_indices_without_the_large_font_shift() {
+        let font = cyrus_text::Font {
+            start: u16::from(b'A'),
+            line_height: 1,
+            glyphs: vec![cyrus_text::Glyph {
+                enabled: true,
+                width: 1,
+                height: 1,
+                offset: [0, 0],
+                pixels: vec![120],
+            }],
+            palette: Vec::new(),
+        };
+        let palette: Vec<_> = (0..=255).map(|index| [index; 3]).collect();
+        for (style, expected) in [
+            (TextStyle::from_alpha(255), 120),
+            (TextStyle::from_alpha(140), 125),
+            (TextStyle::from_alpha(200), 120),
+            (TextStyle::from_alpha(99), 64),
+            (TextStyle::from_alpha(20), 152),
+        ] {
+            let mut surface = PageTexture {
+                width: 1,
+                height: 1,
+                indices: vec![60],
+                rgba: vec![0; 4],
+            };
+            text(&mut surface, &font, &palette, "A", [0, 0], 0, style).unwrap();
+            assert_eq!(surface.indices, vec![expected]);
+            assert_eq!(surface.rgba, vec![expected, expected, expected, 255]);
+        }
+    }
 
     #[test]
     fn binding_names_stop_at_the_first_glyph_whose_pen_reaches_the_limit() {

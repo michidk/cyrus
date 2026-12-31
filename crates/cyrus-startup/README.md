@@ -55,6 +55,7 @@ app.add_plugins(cyrus_startup::LoadingPlugin);
   and control representations, including explicitly unavailable actions.
 - The book render target uses the physical window extent on its first publication and follows later window resizes. The initial camera projection and display sprite fit that extent, and the camera and model frames use the current authored book motion pose.
 - Slot provenance distinguishes native saves from read-only original entries. Original entries appear only on Load and submit a distinct `ImportOriginal` request, with the supported-subset warning visible in the book. Native hosts prepare the saved world when necessary, then import into its matching native-session baseline; the browser rejects installed-slot requests explicitly.
+- Book entry preloads the slot catalog, including painted rows on inactive pages. Save and Load retain independent, bounded page indices; Left/Right changes pages only while a slot row is selected. Load shows nine rows per page. Save starts with New Save plus eight native rows, then nine native rows per page. Reserved automatic slot 1 is hidden from both manual lists. Header arrows use the installed selected font, and normal small-font labels retain their configured indexed alpha treatment.
 - `GameplayCaptureRequest` queues one `GameplayScreenshot` before book rendering
   for native PNG thumbnails.
 - Hosts serve book storage requests through the `SaveLoadHost` and

@@ -124,3 +124,7 @@ fallbacks for every world.
 
 Declared BSI skies are prepared independently of terrain WLD availability.
 The same environment record supplies them to native and browser rendering.
+
+Script-patch integration fixtures run in separate test binaries because each installs
+a different process-wide, write-once patch list. The shared integration suite keeps
+the original, unpatched preparation defaults.

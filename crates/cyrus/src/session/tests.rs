@@ -4,6 +4,21 @@ use bevy::prelude::Name;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
+fn catalog_order_merges_storage_sources_by_time_and_keeps_metadata() {
+    let older_native = json!({"slot": 2, "description": "native", "mods": ["test-mod"]});
+    let newer_original = json!({"slot": 8, "source": {"type": "original", "world_id": 8}});
+    let tied_native = json!({"slot": 3, "description": "newer-native"});
+    assert_eq!(
+        ordered_slot_values(vec![
+            (1000, 2, older_native.clone()),
+            (3000, 8, newer_original.clone()),
+            (3000, 3, tied_native.clone()),
+        ]),
+        vec![tied_native, newer_original, older_native]
+    );
+}
+
+#[test]
 fn sample_resolution_without_playback_does_not_read_audio_files() -> Result<()> {
     let cache = tempfile::tempdir()?;
     assert!(

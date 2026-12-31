@@ -1,4 +1,4 @@
-//! Integration tests of cyrus-assets, linked as one binary.
+//! Shared asset integration tests; process-global script-patch fixtures use separate binaries.
 
 mod animation;
 mod bundled_data_patches;
@@ -19,7 +19,6 @@ mod player_settings;
 mod png_assets;
 mod scene_sources;
 mod script;
-mod script_patch;
 mod software_edition;
 mod software_sky;
 mod sound_settings;
@@ -27,4 +26,3 @@ mod startup;
 mod startup_entry;
 mod surface_sounds;
 mod texture_animation;
-mod unofficial_patch;

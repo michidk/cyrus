@@ -41,3 +41,12 @@ required-features = ["native"]
 [[example]]
 name = "software_sky"
 required-features = ["native"]
+
+# Each fixture installs a different process-wide, write-once script-patch list.
+[[test]]
+name = "script_patch"
+path = "tests/it/script_patch.rs"
+
+[[test]]
+name = "unofficial_patch"
+path = "tests/it/unofficial_patch.rs"

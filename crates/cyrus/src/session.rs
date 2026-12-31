@@ -225,17 +225,29 @@ pub(crate) fn request_slots(world: &mut World, operation: SlotOperation) -> Resu
                                 let mut slots = store
                                     .list()?
                                     .into_iter()
-                                    .map(serde_json::to_value)
-                                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                                    .map(|slot| {
+                                        Ok((
+                                            slot.modified_ms,
+                                            slot.slot,
+                                            serde_json::to_value(slot)?,
+                                        ))
+                                    })
+                                    .collect::<Result<Vec<_>>>()?;
                                 if let Some(install) = install {
                                     slots.extend(
                                         original_slots::list(&install.root)?
                                             .into_iter()
-                                            .map(serde_json::to_value)
-                                            .collect::<std::result::Result<Vec<_>, _>>()?,
+                                            .map(|slot| {
+                                                Ok((
+                                                    slot.modified_ms,
+                                                    slot.slot,
+                                                    serde_json::to_value(slot)?,
+                                                ))
+                                            })
+                                            .collect::<Result<Vec<_>>>()?,
                                     );
                                 }
-                                Ok(json!({"slots":slots}))
+                                Ok(json!({"slots":ordered_slot_values(slots)}))
                             })(),
                             SlotOperation::DiscardAutoSave => {
                                 store.discard_auto_save().map(|()| json!({"deleted":1}))
@@ -1063,6 +1075,11 @@ fn submit(prepared: PreparedLoad, world: &mut World, saved_game: bool) -> Result
     } else {
         boundary.load(prepared.snapshot, assets)
     }
+}
+
+fn ordered_slot_values(mut slots: Vec<(u64, u16, Value)>) -> Vec<Value> {
+    slots.sort_by_key(|(modified_ms, slot, _)| (std::cmp::Reverse(*modified_ms), *slot));
+    slots.into_iter().map(|(_, _, value)| value).collect()
 }
 
 #[cfg(test)]

@@ -169,9 +169,11 @@ pub struct MenuState {
     pub selected: Option<usize>,
     pub slots: Vec<super::SaveSlot>,
     #[serde(skip)]
+    slots_loaded: bool,
+    #[serde(skip)]
     refresh_slots: bool,
     #[serde(skip)]
-    pub(super) list_page: usize,
+    list_pages: BTreeMap<MenuPageId, usize>,
     #[serde(skip)]
     pub(super) slot_rows: BTreeMap<usize, usize>,
     #[serde(skip)]
@@ -226,46 +228,33 @@ impl MenuState {
             }
     }
 
-    // shortcut: only the first list page is exposed; #197 owns later-page input and selection.
     fn fill_load_rows(&mut self) {
+        let list_page = self.list_page(self.page);
+        if self.page == MenuPageId::Load
+            && (list_page == 0
+                || self
+                    .selected
+                    .and_then(|index| self.entries.get(index))
+                    .is_some_and(|entry| entry.action == MenuAction::LoadBack))
+        {
+            self.selected = None;
+        }
         self.slot_rows.clear();
         for (row, (index, entry)) in self
             .entries
             .iter_mut()
             .enumerate()
             .filter(|(_, entry)| {
-                matches!(entry.action, MenuAction::SaveSlot | MenuAction::LoadSlot)
+                matches!(
+                    entry.action,
+                    MenuAction::NewSave | MenuAction::SaveSlot | MenuAction::LoadSlot
+                )
             })
             .enumerate()
         {
-            let base = if self.page == MenuPageId::Save {
-                if self.list_page == 0 {
-                    0
-                } else {
-                    8 + (self.list_page - 1) * 9
-                }
-            } else {
-                self.list_page * 9
-            };
-            let slot_index = self
-                .slots
-                .iter()
-                .enumerate()
-                .filter(|(_, slot)| {
-                    self.page != MenuPageId::Save
-                        || (slot.source == super::SaveSlotSource::Native
-                            && slot.slot != 0
-                            && slot.slot != 1)
-                })
-                .skip(base)
-                .nth(row)
-                .map(|(index, _)| index);
-            let slot = slot_index.and_then(|index| self.slots.get(index));
-            entry.text = slot
-                .map(|slot| slot.description.chars().take(40).collect())
-                .unwrap_or_default();
-            entry.grayed = slot.is_none();
-            if let Some(slot_index) = slot_index {
+            if let Some(slot_index) =
+                populate_slot_row(&self.slots, self.page, list_page, row, entry)
+            {
                 self.slot_rows.insert(index, slot_index);
             }
         }
@@ -273,15 +262,49 @@ impl MenuState {
             .selected
             .is_none_or(|index| !self.entries[index].eligible())
         {
-            self.selected = self.entries.iter().position(|entry| entry.eligible());
+            if self.selected.is_some() {
+                self.navigate(-1);
+            } else {
+                self.selected = self.entries.iter().position(|entry| entry.eligible());
+            }
         }
+        self.selections.insert(self.page, self.selected);
         self.dirty = true;
     }
 
-    fn change_list_page(&mut self, direction: isize) {
-        self.list_page = (self.list_page as isize + direction).max(0) as usize;
+    pub(super) fn list_page(&self, page: MenuPageId) -> usize {
+        self.list_pages
+            .get(&page)
+            .copied()
+            .unwrap_or(0)
+            .min(last_list_page(&self.slots, page))
+    }
+
+    fn change_list_page(&mut self, direction: isize) -> bool {
+        if !self
+            .selected
+            .and_then(|index| self.entries.get(index))
+            .is_some_and(|entry| {
+                matches!(
+                    entry.action,
+                    MenuAction::NewSave | MenuAction::SaveSlot | MenuAction::LoadSlot
+                )
+            })
+        {
+            return false;
+        }
+        let current = self.list_page(self.page);
+        let next = self
+            .list_page(self.page)
+            .saturating_add_signed(direction)
+            .min(last_list_page(&self.slots, self.page));
+        if next == current {
+            return false;
+        }
+        self.list_pages.insert(self.page, next);
         self.fill_load_rows();
-        self.selected = self.entries.iter().position(MenuItem::eligible);
+        self.unavailable = None;
+        true
     }
 
     fn navigate(&mut self, direction: isize) -> bool {
@@ -300,6 +323,54 @@ impl MenuState {
         }
         false
     }
+}
+
+fn listed_slots(
+    slots: &[super::SaveSlot],
+    page: MenuPageId,
+) -> impl Iterator<Item = (usize, &super::SaveSlot)> {
+    slots.iter().enumerate().filter(move |(_, slot)| {
+        slot.slot != 1
+            && (page != MenuPageId::Save
+                || (slot.source == super::SaveSlotSource::Native && slot.slot != 0))
+    })
+}
+
+pub(super) fn last_list_page(slots: &[super::SaveSlot], page: MenuPageId) -> usize {
+    let count = listed_slots(slots, page).count();
+    if page == MenuPageId::Save {
+        count / 9
+    } else {
+        count.saturating_sub(1) / 9
+    }
+}
+
+/// Applies the published eight-plus-new/nine-row Save and nine-row Load layout to one authored row.
+pub(super) fn populate_slot_row(
+    slots: &[super::SaveSlot],
+    page: MenuPageId,
+    list_page: usize,
+    row: usize,
+    item: &mut MenuItem,
+) -> Option<usize> {
+    if page == MenuPageId::Save && list_page == 0 && row == 0 {
+        item.action = MenuAction::NewSave;
+        item.text = "<NEW SAVE GAME>".into();
+        item.grayed = false;
+        return None;
+    }
+    item.action = if page == MenuPageId::Save {
+        MenuAction::SaveSlot
+    } else {
+        MenuAction::LoadSlot
+    };
+    let offset = (list_page * 9 + row) - usize::from(page == MenuPageId::Save);
+    let slot = listed_slots(slots, page).nth(offset);
+    item.text = slot
+        .map(|(_, slot)| slot.description.chars().take(40).collect())
+        .unwrap_or_default();
+    item.grayed = slot.is_none();
+    slot.map(|(index, _)| index)
 }
 
 #[derive(Default, TypePath)]
@@ -653,8 +724,8 @@ pub(super) fn drive(
         if menu.entry_page != MenuPageId::Main {
             let entry_page = menu.entry_page;
             menu.open(book, entry_page);
-            menu.refresh_slots = entry_page.is_slot_list();
         }
+        menu.refresh_slots = true;
         menu.blink_on = true;
         apply_bindings(&menu, &mut bindings);
     }
@@ -665,6 +736,7 @@ pub(super) fn drive(
                 match serde_json::from_value::<Vec<super::SaveSlot>>(value["slots"].clone()) {
                     Ok(slots) => {
                         menu.slots = slots;
+                        menu.slots_loaded = true;
                         menu.unavailable = menu
                             .unavailable
                             .take()
@@ -792,7 +864,9 @@ pub(super) fn drive(
                 menu.held_seconds += input.0.delta_secs();
                 if keys.just_pressed(key) || menu.held_seconds >= menu.repeat_seconds {
                     menu.held_seconds = 0.0;
-                    let changed = if adjust {
+                    let changed = if adjust && menu.page.is_slot_list() {
+                        menu.change_list_page(direction)
+                    } else if adjust {
                         adjust_value(
                             book,
                             &mut menu,
@@ -1112,7 +1186,6 @@ impl MenuState {
             self.selections.insert(self.page, self.selected);
         }
         self.page = page;
-        self.list_page = 0;
         self.entries = book.pages[&page]
             .entries
             .iter()
@@ -1126,13 +1199,16 @@ impl MenuState {
                 item
             })
             .collect();
-        if page.is_slot_list() {
-            self.fill_load_rows();
-        }
         let start = self.selections.get(&page).copied().flatten().unwrap_or(0);
         self.selected = (0..self.entries.len())
             .map(|step| (start + step) % self.entries.len())
             .find(|index| self.entries[*index].eligible());
+        if page.is_slot_list() {
+            self.fill_load_rows();
+        }
+        if page.is_slot_list() && !self.slots_loaded && self.slots.is_empty() {
+            self.selected = None;
+        }
         self.selections.insert(page, self.selected);
         self.unavailable = self.persistence_error.clone();
         self.capturing = None;

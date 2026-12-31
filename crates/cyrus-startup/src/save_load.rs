@@ -164,6 +164,9 @@ pub struct SaveSlot {
     pub slot: u16,
     pub description: String,
     pub revision: String,
+    /// Filesystem modification time in milliseconds since the Unix epoch; zero for legacy hosts.
+    #[serde(default)]
+    pub modified_ms: u64,
     /// PNG bytes for the 256x192 gameplay view, when captured.
     #[serde(default)]
     pub thumbnail: Option<Vec<u8>>,
@@ -309,6 +312,7 @@ mod tests {
                 slot: 18,
                 description: "Mixed case ".into(),
                 revision: "r18".into(),
+                modified_ms: 0,
                 thumbnail: None,
             }),
             background: image::RgbaImage::new(640, 480),
@@ -362,6 +366,7 @@ mod original_slot_tests {
             slot: 2,
             description: "ORIGINAL".into(),
             revision: String::new(),
+            modified_ms: 0,
             thumbnail: None,
         };
         assert!(matches!(
