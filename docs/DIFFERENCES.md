@@ -11,11 +11,21 @@ For normal controls and settings, use [Playing cyrus](PLAYING.md). This referenc
 
 | Topic | Selected entries |
 | --- | --- |
-| Startup and menus | [Default startup](#default-startup-opens-the-book), [splash](#3dfx-splash), [title artwork](#title-artwork), [book rendering](#book-logbook-and-examine-are-drawn-by-the-gpu) |
+| Startup and menus | [Desktop launcher](#desktop-launcher), [Default startup](#default-startup-opens-the-book), [splash](#3dfx-splash), [title artwork](#title-artwork), [book rendering](#book-logbook-and-examine-are-drawn-by-the-gpu) |
 | Timing and input | [Gameplay timing](#stable-gameplay-timing), [gamepad dead zone](#gamepad-dead-zone), [rope behavior](#rope-attachment-shortcuts) |
 | Graphics | [Modern lighting](#modern-lighting), [effects](#modern-effects), [ray tracing](#ray-traced-lighting), [texture filtering](#optional-anisotropic-filtering) |
 | Sound and movies | [Movie skipping](#skipped-movies), [CD music](#cd-data-noise-at-the-start-of-track-2), [resampling](#audio-resampling) |
 | Optional mods | [Bundled mods and settings](../mods/README.md) |
+
+## Desktop launcher
+
+By maintainer choice, the desktop launcher uses a resizable window and scalable
+UI fonts instead of bitmap button lettering. Its installed backdrop covers the
+window without stretching. The launcher hides while the game runs and retains
+monitoring so a failed game can return to diagnostics. Mod controls include
+Enable all and Disable all, with scrollbar space kept outside the controls.
+This desktop shell is shared by both game fidelity modes; the installed in-game
+book menu retains its own presentation rules.
 
 ## Stable gameplay timing
 

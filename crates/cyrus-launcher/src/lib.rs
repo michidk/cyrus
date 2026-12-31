@@ -10,6 +10,5 @@ pub mod cheats;
 pub mod fidelity;
 pub mod install;
 pub mod launch;
-pub mod lettering;
 pub mod mods;
 pub mod settings;

@@ -84,17 +84,40 @@ pub fn titled_row(
         ui.set_min_height(33.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             control(ui);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.label(egui::RichText::new(title).color(PARCHMENT));
+            let text_width = ui.available_width().max(0.0);
+            ui.allocate_ui_with_layout(
+                Vec2::new(text_width, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(text_width);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    let mut heading = egui::text::LayoutJob::default();
+                    heading.append(
+                        title,
+                        0.0,
+                        egui::TextFormat {
+                            font_id: egui::FontId::proportional(14.5),
+                            color: PARCHMENT,
+                            ..Default::default()
+                        },
+                    );
                     if let Some(note) = note {
-                        ui.label(muted(note));
+                        heading.append(
+                            &format!("  {note}"),
+                            0.0,
+                            egui::TextFormat {
+                                font_id: egui::FontId::proportional(12.5),
+                                color: MUTED,
+                                ..Default::default()
+                            },
+                        );
                     }
-                });
-                ui.add(egui::Label::new(muted(detail)).truncate());
-            });
+                    ui.add(egui::Label::new(heading).truncate())
+                        .on_hover_text(title);
+                    ui.add(egui::Label::new(muted(detail)).truncate())
+                        .on_hover_text(detail);
+                },
+            );
         });
     });
 }
@@ -178,6 +201,7 @@ pub fn apply(context: &egui::Context) {
         (TextStyle::Monospace, FontId::monospace(12.5)),
     ]
     .into();
+    style.spacing.scroll.floating = false;
     style.spacing.button_padding = Vec2::new(12.0, 5.0);
     style.spacing.item_spacing = Vec2::new(8.0, 4.0);
     let visuals = &mut style.visuals;

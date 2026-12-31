@@ -1,19 +1,16 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![deny(clippy::unwrap_used)]
 
-//! The launcher window: the original Redguard launcher, recreated, with its artwork read from the
-//! player's own `REDGUARD.EXE`. Game Options holds the game files, the mods and the faithful or
-//! modern presentation. Without the artwork it shows plain buttons instead.
+//! A resizable launcher with scalable text controls and a backdrop from the player's own install.
 mod picker;
 mod support;
 mod theme;
 
-use cyrus_launcher::artwork::{Artwork, BUTTON_POSITIONS, Button, Image};
+use cyrus_launcher::artwork::{Artwork, Image};
 use cyrus_launcher::cheats::{self, Cheat};
 use cyrus_launcher::fidelity::{self, Area, Choices, Mode};
 use cyrus_launcher::install;
 use cyrus_launcher::launch::{self, Options};
-use cyrus_launcher::lettering;
 use cyrus_launcher::mods::{self, Installed};
 use cyrus_launcher::settings::Change;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, TextureHandle, TextureOptions, Vec2};
@@ -21,8 +18,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use theme::{ERROR, GOLD, GOLD_DIM, PARCHMENT, RED};
 
-const WIDTH: f32 = 640.0;
-const HEIGHT: f32 = 480.0;
+const WIDTH: f32 = 960.0;
+const HEIGHT: f32 = 640.0;
 const PROJECT: &str = "https://github.com/michidk/cyrus";
 const ISSUES: &str = "https://github.com/michidk/cyrus/issues";
 /// What a button does.
@@ -35,54 +32,32 @@ enum Action {
     Quit,
 }
 
-/// Where a button's artwork comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Art {
-    /// The original launcher's bitmaps for this button, by their index in the artwork.
-    Original(usize),
-    /// Assembled from the letters of the original bitmaps: "Mods".
-    Mods,
-}
-
-/// A button, the slot of the original 640 by 480 layout it sits in (the original has six, the
-/// fourth for a web link that this launcher does not show), and its fallback label.
+/// Launcher actions use scalable UI text rather than assembled bitmap lettering.
 struct Entry {
     action: Action,
     label: &'static str,
-    art: Art,
-    slot: usize,
 }
 
 const ENTRIES: [Entry; 5] = [
     Entry {
         action: Action::Play,
         label: "Play Redguard",
-        art: Art::Original(0),
-        slot: 0,
     },
     Entry {
         action: Action::Options,
         label: "Game Options",
-        art: Art::Original(1),
-        slot: 1,
     },
     Entry {
         action: Action::Mods,
         label: "Mods",
-        art: Art::Mods,
-        slot: 2,
     },
     Entry {
         action: Action::Support,
         label: "Technical Support",
-        art: Art::Original(2),
-        slot: 3,
     },
     Entry {
         action: Action::Quit,
         label: "Quit",
-        art: Art::Original(5),
-        slot: 5,
     },
 ];
 
@@ -100,19 +75,6 @@ enum Dialog {
     Mods,
     Error(String),
     Support,
-}
-
-/// A button's three bitmaps and where the original layout puts its top-left corner.
-struct Placed {
-    action: Action,
-    button: Button,
-    origin: (u32, u32),
-}
-
-struct Textures {
-    background: TextureHandle,
-    /// Up, focus, down for each button, and the rectangle it fills.
-    buttons: Vec<([TextureHandle; 3], Rect, Action)>,
 }
 
 enum Export {
@@ -140,11 +102,8 @@ struct App {
     choices: Choices,
     cheats: cheats::State,
     art: Option<Artwork>,
-    placed: Vec<Placed>,
-    textures: Option<Textures>,
+    background: Option<TextureHandle>,
     dialog: Dialog,
-    /// The button under the mouse.
-    focus: Option<usize>,
     /// The last problem saving a choice, shown in the options dialog.
     problem: Option<String>,
 }
@@ -154,30 +113,7 @@ fn texture(context: &egui::Context, name: &str, image: &Image) -> TextureHandle 
         [image.width as usize, image.height as usize],
         &image.rgba,
     );
-    context.load_texture(name, pixels, TextureOptions::NEAREST)
-}
-
-/// `entry`'s artwork, right-aligned in its slot of the original layout and centred on it. `None` when
-/// a label has to be cut from original bitmaps that do not separate into letters.
-fn place(entry: &Entry, art: &Artwork) -> Option<Placed> {
-    let slot = art.buttons.get(entry.slot)?;
-    let (slot_x, slot_y) = BUTTON_POSITIONS[entry.slot];
-    let button = match entry.art {
-        Art::Original(index) => art.buttons.get(index)?.clone(),
-        Art::Mods => lettering::label(art, &lettering::MODS)?,
-    };
-    let button = Button {
-        up: lettering::cut_out(&button.up),
-        focus: lettering::cut_out(&button.focus),
-        down: lettering::cut_out(&button.down),
-    };
-    let x = (slot_x + slot.up.width).saturating_sub(button.up.width);
-    let y = (slot_y + slot.up.height / 2).saturating_sub(button.up.height / 2);
-    Some(Placed {
-        action: entry.action,
-        button,
-        origin: (x, y),
-    })
+    context.load_texture(name, pixels, TextureOptions::LINEAR)
 }
 
 /// Open a web page or folder with the system's default program.
@@ -210,10 +146,8 @@ impl App {
             choices: Choices::default(),
             cheats: cheats::State::default(),
             art: None,
-            placed: Vec::new(),
-            textures: None,
+            background: None,
             dialog: Dialog::None,
-            focus: Some(0),
             problem: None,
         };
         let mut problems = Vec::new();
@@ -292,19 +226,8 @@ impl App {
     }
 
     fn load_artwork(&mut self) {
-        self.textures = None;
-        self.placed.clear();
+        self.background = None;
         self.art = self.game_folder().and_then(|game| Artwork::load(game));
-        let Some(art) = &self.art else {
-            return;
-        };
-        let placed: Option<Vec<Placed>> = ENTRIES.iter().map(|entry| place(entry, art)).collect();
-        match placed {
-            Some(placed) => self.placed = placed,
-            // When the new labels cannot be cut from the original bitmaps, plain buttons show instead
-            // of a half-lettered screen.
-            None => self.art = None,
-        }
     }
 
     /// Reports the result of persisting the group the player changed.
@@ -327,7 +250,7 @@ impl App {
         match started {
             Ok(game) => {
                 self.game = Some(game);
-                context.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                context.send_viewport_cmd(egui::ViewportCommand::Visible(false));
                 context.request_repaint();
             }
             Err(error) => {
@@ -468,107 +391,98 @@ impl App {
 
     fn screen(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
-        if self.textures.is_none()
+        if self.background.is_none()
             && let Some(art) = &self.art
         {
-            self.textures = Some(Textures {
-                background: texture(&context, "background", &art.background),
-                buttons: self
-                    .placed
-                    .iter()
-                    .enumerate()
-                    .map(|(i, placed)| {
-                        let states = [
-                            texture(&context, &format!("b{i}u"), &placed.button.up),
-                            texture(&context, &format!("b{i}f"), &placed.button.focus),
-                            texture(&context, &format!("b{i}d"), &placed.button.down),
-                        ];
-                        let (x, y) = placed.origin;
-                        let rect = Rect::from_min_size(
-                            Pos2::new(x as f32, y as f32),
-                            states[0].size_vec2(),
-                        );
-                        (states, rect, placed.action)
-                    })
-                    .collect(),
-            });
+            self.background = Some(texture(&context, "background", &art.background));
         }
+        let full = ui.max_rect();
+        if let Some(background) = &self.background {
+            let size = background.size_vec2();
+            let scale = (full.width() / size.x).max(full.height() / size.y);
+            let cover = Rect::from_center_size(full.center(), size * scale);
+            ui.painter().image(
+                background.id(),
+                cover,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        ui.painter()
+            .rect_filled(full, 0.0, Color32::from_black_alpha(70));
         let modal = self.dialog != Dialog::None;
         let mut clicked = None;
-        let mut hovered = None;
-        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-        if let Some(textures) = &self.textures {
-            let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(WIDTH, HEIGHT));
-            ui.painter()
-                .image(textures.background.id(), full, uv, Color32::WHITE);
-            for (i, (states, rect, _)) in textures.buttons.iter().enumerate() {
-                let rect = *rect;
-                let sense = if modal {
-                    Sense::hover()
-                } else {
-                    Sense::click()
-                };
-                let response = ui.interact(rect, ui.id().with(i), sense);
-                if !modal && response.hovered() {
-                    hovered = Some(i);
-                }
-                if response.clicked() {
-                    clicked = Some(i);
-                }
-                let state = if !modal && response.is_pointer_button_down_on() {
-                    2
-                } else if !modal && self.focus == Some(i) {
-                    1
-                } else {
-                    0
-                };
-                ui.painter()
-                    .image(states[state].id(), rect, uv, Color32::WHITE);
-            }
-        } else {
-            ui.add_space(120.0);
-            ui.vertical_centered(|ui| {
-                ui.heading(egui::RichText::new("Redguard").size(40.0).color(RED));
-                ui.label("The original launcher artwork is shown when REDGUARD.EXE is in your game folder.");
-                ui.add_space(20.0);
-                for (i, entry) in ENTRIES.iter().enumerate() {
-                    let button = ui.add_enabled(
-                        !modal,
-                        egui::Button::new(entry.label).min_size(Vec2::new(220.0, 30.0)),
-                    );
-                    if button.hovered() {
-                        hovered = Some(i);
-                    }
-                    if button.clicked() {
-                        clicked = Some(i);
-                    }
-                }
-            });
-        }
+        let content = Rect::from_min_max(
+            full.min + Vec2::new(24.0, 20.0),
+            full.max - Vec2::new(24.0, 52.0),
+        );
+        let panel = Rect::from_center_size(
+            content.center(),
+            Vec2::new(
+                380.0_f32.min(content.width()),
+                372.0_f32.min(content.height()),
+            ),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(panel), |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(26, 18, 12, 238))
+                .stroke(egui::Stroke::new(1.0, GOLD_DIM))
+                .corner_radius(12.0)
+                .inner_margin(24.0)
+                .show(ui, |ui| {
+                    ui.set_width(panel.width() - 48.0);
+                    ui.set_min_height(panel.height() - 48.0);
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.vertical_centered(|ui| {
+                        ui.label(
+                            egui::RichText::new("REDGUARD")
+                                .size(32.0)
+                                .strong()
+                                .color(GOLD),
+                        );
+                        ui.label(theme::muted("Cyrus Launcher"));
+                        ui.add_space(12.0);
+                        for entry in &ENTRIES {
+                            let primary = entry.action == Action::Play;
+                            let button = egui::Button::new(
+                                egui::RichText::new(entry.label)
+                                    .size(if primary { 19.0 } else { 16.0 })
+                                    .color(PARCHMENT),
+                            )
+                            .min_size(Vec2::new(ui.available_width(), 42.0))
+                            .fill(if primary {
+                                RED
+                            } else {
+                                theme::LEATHER
+                            });
+                            if ui.add_enabled(!modal, button).clicked() {
+                                clicked = Some(entry.action);
+                            }
+                        }
+                    });
+                });
+        });
         self.corner_mark(ui, modal);
         if modal {
             ui.painter()
-                .rect_filled(ui.max_rect(), 0.0, Color32::from_black_alpha(150));
+                .rect_filled(full, 0.0, Color32::from_black_alpha(150));
         }
-        if hovered.is_some() {
-            self.focus = hovered;
-        }
-        if let Some(i) = clicked {
-            self.activate(ENTRIES[i].action, &context);
+        if let Some(action) = clicked {
+            self.activate(action, &context);
         }
     }
 
-    /// cyrus's own mark in the corner the original art leaves to the map.
+    /// The project link stays anchored to the current viewport.
     fn corner_mark(&self, ui: &mut egui::Ui, modal: bool) {
         let text = format!(
-            "cyrus {} · github.com/michidk/cyrus",
+            "Cyrus {} · github.com/michidk/cyrus",
             env!("CARGO_PKG_VERSION")
         );
         let galley = ui
             .painter()
             .layout_no_wrap(text, egui::FontId::proportional(12.0), PARCHMENT);
         let rect = Rect::from_min_size(
-            Pos2::new(10.0, HEIGHT - 28.0),
+            Pos2::new(ui.max_rect().left() + 12.0, ui.max_rect().bottom() - 36.0),
             galley.size() + Vec2::new(14.0, 8.0),
         );
         let sense = if modal {
@@ -726,6 +640,18 @@ impl App {
         theme::section(ui, "Mods");
         ui.label(theme::muted("Active mods load when the game starts."));
         let mut changed = false;
+        ui.horizontal(|ui| {
+            if theme::secondary(ui, "Enable all").clicked() {
+                for entry in &self.installed.mods {
+                    changed |= self.active.insert(entry.id.clone());
+                }
+            }
+            if theme::secondary(ui, "Disable all").clicked() {
+                changed |= !self.active.is_empty();
+                self.active.clear();
+            }
+        });
+        let unavailable = self.installed.unavailable_active(&self.active);
         theme::list(ui).show(ui, |ui| {
             for entry in &self.installed.mods {
                 let version = entry.version.as_ref().map(|version| format!("v{version}"));
@@ -875,7 +801,7 @@ impl eframe::App for App {
             }
         }
         self.game = None;
-        context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        context.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         context.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
@@ -928,8 +854,9 @@ fn main() -> eframe::Result {
                 .expect("the bundled launcher icon is a valid PNG"),
             )
             .with_inner_size([WIDTH, HEIGHT])
-            .with_resizable(false)
-            .with_maximize_button(false),
+            .with_min_inner_size([640.0, 480.0])
+            .with_resizable(true)
+            .with_maximize_button(true),
         ..Default::default()
     };
     eframe::run_native(
