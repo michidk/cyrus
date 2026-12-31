@@ -18,7 +18,10 @@ use bevy::{
     prelude::*,
 };
 use cyrus_assets::menu::{MenuAsset, MenuModel, PageTexture};
-use cyrus_game::BookCamera;
+use cyrus_game::{
+    BookCamera,
+    fidelity::{Fidelity, Mode},
+};
 use cyrus_world::heading::{table_radians, wrap};
 use std::collections::{BTreeMap, HashMap};
 
@@ -30,6 +33,8 @@ struct Group {
     model: usize,
     faces: Vec<usize>,
     mesh: Handle<Mesh>,
+    material: Handle<LitMaterial>,
+    clamp_axes: UVec2,
 }
 
 /// The pose a model's meshes were last built for.
@@ -51,6 +56,7 @@ pub(super) struct BookScene {
     /// The camera pose last taken from the book's motion.
     camera: Option<([f32; 3], i32)>,
     was_flying: bool,
+    modern_textures: bool,
 }
 
 /// A book point in Bevy's frame. A forward turn ends one past the last authored frame, which shows
@@ -84,6 +90,18 @@ fn positions(model: &MenuModel, faces: &[usize], shown: Shown) -> Vec<[f32; 3]> 
             )
         })
         .collect()
+}
+
+fn clamp_axes(model: &MenuModel, faces: &[usize], texture: &PageTexture) -> UVec2 {
+    let contained = |axis: usize, extent: u16| {
+        u32::from(faces.iter().all(|&face| {
+            model.faces[face]
+                .corners
+                .iter()
+                .all(|corner| (0.0..=f32::from(extent)).contains(&corner.uv[axis]))
+        }))
+    };
+    UVec2::new(contained(0, texture.width), contained(1, texture.height))
 }
 
 fn group_mesh(book: &MenuAsset, group: &Group, shown: Shown) -> Mesh {
@@ -148,6 +166,7 @@ pub(super) struct BookDrawing<'w, 's> {
     cameras: Query<'w, 's, &'static mut Transform, With<BookCamera>>,
     projections: Query<'w, 's, (&'static Camera, &'static mut Projection), With<BookCamera>>,
     windows: Query<'w, 's, &'static Window>,
+    fidelity: Option<Res<'w, Fidelity>>,
 }
 
 /// One mesh per model and texture or solid colour, spawned in its first pose.
@@ -174,13 +193,16 @@ fn spawn_groups(
                 .push(face_index);
         }
     }
-    let mut textured: HashMap<usize, Handle<LitMaterial>> = HashMap::new();
+    let mut textured: HashMap<(usize, UVec2), Handle<LitMaterial>> = HashMap::new();
     let mut groups = Vec::new();
     let layer = RenderLayers::layer(BOOK_LAYER);
     for ((model, texture, colour), faces) in grouped {
+        let clamp_axes = texture.map_or(UVec2::ZERO, |texture| {
+            clamp_axes(&book.models[model], &faces, &book.textures[texture])
+        });
         let handle = match texture {
             Some(texture) => textured
-                .entry(texture)
+                .entry((texture, clamp_axes))
                 .or_insert_with(|| materials.add(LitMaterial::book(textures[texture].clone())))
                 .clone(),
             None => {
@@ -192,6 +214,8 @@ fn spawn_groups(
             model,
             faces,
             mesh: Handle::default(),
+            material: handle.clone(),
+            clamp_axes,
         };
         let first = Shown {
             frame: pose.frames[model],
@@ -290,7 +314,7 @@ fn create(
             camera_transform(pose.camera, pose.pitch),
             super::view3d::fitted_projection(size),
         ));
-    Ok(BookScene {
+    let mut scene = BookScene {
         target,
         textures,
         overlay,
@@ -304,7 +328,32 @@ fn create(
         }),
         camera: Some((pose.camera, pose.pitch)),
         was_flying: false,
-    })
+        modern_textures: false,
+    };
+    update_sampling(drawing, &mut scene);
+    Ok(scene)
+}
+
+fn update_sampling(drawing: &mut BookDrawing, scene: &mut BookScene) {
+    let modern = drawing
+        .fidelity
+        .as_ref()
+        .is_some_and(|f| f.textures == Mode::Modern);
+    if modern == scene.modern_textures {
+        return;
+    }
+    if let Some(materials) = drawing.materials.as_mut() {
+        for group in &scene.groups {
+            if let Some(mut material) = materials.get_mut(&group.material) {
+                material.clamp_book_edges(if modern {
+                    group.clamp_axes
+                } else {
+                    UVec2::ZERO
+                });
+            }
+        }
+    }
+    scene.modern_textures = modern;
 }
 
 /// Matches the window's physical pixels while retaining the original coordinates for dialogs.
@@ -442,6 +491,7 @@ pub(super) fn present(
         return;
     };
     fit_view(&mut drawing, &scene);
+    update_sampling(&mut drawing, &mut scene);
     upload(&mut drawing, &scene, menu.painted.take());
     let Some(motion) = menu.motion.as_ref() else {
         return;
@@ -453,6 +503,41 @@ pub(super) fn present(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn book_edge_clamping_preserves_axes_with_authored_repetition() {
+        use cyrus_assets::menu::{MenuCorner, MenuModelFace};
+
+        let mut model = MenuModel {
+            position: [0.0; 3],
+            frames: Vec::new(),
+            faces: vec![MenuModelFace {
+                corners: vec![
+                    MenuCorner {
+                        vertex: 0,
+                        uv: [0.0, 0.0],
+                    },
+                    MenuCorner {
+                        vertex: 1,
+                        uv: [64.0, 128.0],
+                    },
+                ],
+                texture: Some(0),
+                color: [0; 4],
+            }],
+        };
+        let texture = PageTexture {
+            width: 64,
+            height: 128,
+            indices: Vec::new(),
+            rgba: Vec::new(),
+        };
+        assert_eq!(clamp_axes(&model, &[0], &texture), UVec2::ONE);
+        model.faces[0].corners[1].uv[0] = 256.0;
+        assert_eq!(clamp_axes(&model, &[0], &texture), UVec2::new(0, 1));
+        model.faces[0].corners[0].uv[1] = -1.0;
+        assert_eq!(clamp_axes(&model, &[0], &texture), UVec2::ZERO);
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
@@ -567,6 +652,16 @@ mod tests {
                     )))
                 );
             }
+            for mode in [Mode::Modern, Mode::Faithful] {
+                app.insert_resource(Fidelity {
+                    textures: mode,
+                    ..default()
+                });
+                app.update();
+                let scene = app.world().resource::<BookScene>();
+                assert_eq!(scene.target.id(), target);
+                assert_eq!(scene.modern_textures, mode == Mode::Modern);
+            }
             // Use the production content teardown, then release the per-entry resources.
             use bevy::ecs::system::RunSystemOnce;
             app.world_mut()
@@ -609,6 +704,7 @@ mod tests {
             shown: [None; 5],
             camera: None,
             was_flying: false,
+            modern_textures: false,
         });
         let window = app.world_mut().spawn(Window::default()).id();
         let sprite = app

@@ -221,6 +221,11 @@ pub struct LitMaterial {
 }
 
 impl LitMaterial {
+    pub(super) fn clamp_book_edges(&mut self, axes: UVec2) {
+        self.four_bit_filter.y = axes.x;
+        self.four_bit_filter.z = axes.y;
+    }
+
     /// Book textures use four-bit encoded-channel filtering before display conversion.
     pub(super) fn book(texture: Handle<Image>) -> Self {
         Self {
@@ -377,6 +382,18 @@ impl LitModel {
 mod tests {
     use super::*;
     use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn book_edge_clamping_is_opt_in_and_keeps_integer_filtering() {
+        let mut material = LitMaterial::book(Handle::default());
+        assert_eq!(material.four_bit_filter, UVec4::new(1, 0, 0, 0));
+        material.clamp_book_edges(UVec2::new(1, 0));
+        assert_eq!(material.four_bit_filter, UVec4::new(1, 1, 0, 0));
+        material.clamp_book_edges(UVec2::ONE);
+        assert_eq!(material.four_bit_filter, UVec4::new(1, 1, 1, 0));
+        material.clamp_book_edges(UVec2::ZERO);
+        assert_eq!(material.four_bit_filter, UVec4::new(1, 0, 0, 0));
+    }
 
     #[test]
     fn book_filter_uniform_supports_webgl_binding_alignment() {

@@ -80,14 +80,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     @if(WEBGL2) {
         screen_level *= in.position.w;
     }
-    let texel = textureSample(lit_texture, lit_sampler, in.uv);
+    let half_texel = vec2<f32>(0.5) / vec2<f32>(textureDimensions(lit_texture));
+    let sample_uv = select(in.uv, clamp(in.uv, half_texel, vec2<f32>(1.0) - half_texel),
+        four_bit_filter.yz != vec2<u32>(0u));
+    let texel = textureSample(lit_texture, lit_sampler, sample_uv);
     // Alpha zero is the colour key: the original draws no pixel there.
     if texel.a < 0.5 / 255.0 {
         discard;
     }
     var raw = round(texel.rgb * 255.0);
     if four_bit_filter.x != 0u {
-        raw = book_sample(in.uv);
+        raw = book_sample(sample_uv);
     }
     let level = floor(clamp(screen_level.rgb, vec3(0.0), vec3(255.0)));
     var lit = floor(raw * (level + screen_level.w) / 256.0);

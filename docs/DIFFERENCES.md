@@ -84,6 +84,15 @@ keeping the track's length and timing. This disc-reading artefact is excluded
 from playback by maintainer decision. The installed source remains unchanged.
 **Unknown:** whether the original's playback path makes the noise audible.
 
+## Book texture edges
+
+**Verified:** the settled retail book menu has thin dark lines at page material
+boundaries, also visible in Cyrus with Faithful textures. Modern textures clamp
+non-repeating book material axes to their edge texels instead of blending the
+opposite texture edge. This intentional cleanup leaves the installed artwork,
+integer filtering, framebuffer dithering and authored texture repetition intact.
+Faithful textures preserve wrapping. The setting can change while the book is open.
+
 ## Modern lighting
 
 The original lights models and terrain with vertex-driven shading. The `lighting`
