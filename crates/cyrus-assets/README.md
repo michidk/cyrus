@@ -9,14 +9,28 @@ Generation inventories the pinned static-model families in isolated Python proce
 then runs unique compatible recipes against the installed static-model catalogue.
 It retains independent material parts, repeating UVs, per-corner tints and original
 colour/normal maps. `coverage.json` records every candidate's generated/Original result.
-Recipes requiring an original source-shell adapter, separate build paths, rigs or
-unsupported materials remain explicitly unavailable. No local artistic generator,
+Source-dependent recipes receive upstream-welded original meshes and original
+images through a read-only, content-checked install bridge. The upstream cage-sculpt
+`STATUES` path is dispatched separately using its unchanged sculpting and baking
+functions with CPU/worker configuration adapted to the host. Source meshes are
+never replaced with an empty input or a custom procedural approximation.
+Original frame inputs and complete texture-bank images are decoded by `rgpre`
+when the installed Glide files require it. Authored maps through 4096² use lossless
+PNG pixel transport in the local pack; no map is resized to fit a smaller limit.
+Other separate build paths, rigs or unsupported materials remain explicitly unavailable. No local artistic generator,
 custom texture fallback or external game is used. Generation requires Python packages and Blender; playing the completed
 pack does not. Artifacts are content addressed so cancellation preserves the
 previous completed manifest and files.
 Verified per-model checkpoints avoid repeating completed recipes after an
 interruption; changed tools, sources, material inputs or output invalidate reuse.
 See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
+
+The `generate_reworked_models` example accepts model names after the install
+path for bounded diagnostic runs through the production pipeline. Such a run
+publishes an explicitly limited manifest; it is not full-catalogue acceptance.
+With no names, and from the launcher, generation always requests all eligible
+installed static models. Shared family painters retain at most 32 MiB of
+losslessly encoded maps; interrupted workers retain only verified checkpoints.
 
 Renderer-independent asset handling for the game and the asset viewer. It
 validates the install, prepares original files into portable cache records and

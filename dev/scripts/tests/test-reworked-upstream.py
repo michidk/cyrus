@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +22,176 @@ SPEC.loader.exec_module(ADAPTER)
 
 
 class UpstreamAdapterTests(unittest.TestCase):
+    def test_upstream_metadata_does_not_execute_exporters_or_read_game_assets(self):
+        source = b"raise RuntimeError('exporter executed')\nTEX_DIR, OTHER = 'original/path', 'other'\n"
+        with patch.dict(ADAPTER.sys.modules):
+            module = ADAPTER.upstream_constants("fixture", Path("upstream.py"), source, {"TEX_DIR"})
+            self.assertEqual(module.TEX_DIR, "original/path")
+            with self.assertRaises((ValueError, RuntimeError)):
+                ADAPTER.upstream_constants("fixture", Path("upstream.py"), b"TEX_DIR = fetch_game_asset()", {"TEX_DIR"})
+
+    def test_decoded_frames_are_fingerprinted_and_remain_in_original_units(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
+            root = Path(temporary)
+            install, cache = root / "install", root / "cache"
+            install.mkdir()
+            handoff = root / "handoff"
+            handoff.mkdir()
+            frames = handoff / "frames.json"
+            frames.write_text("[[[1,2,3]],[[4,5,6]]]")
+            listing = handoff / "listing.json"
+            listing.write_text('{"island/flag":"frames.json"}')
+            os.environ["CYRUS_REWORKED_FRAMES"] = str(listing)
+            os.environ.pop("CYRUS_REWORKED_IMAGES", None)
+            snapshot = ADAPTER.snapshot_install(cache, install)
+            record = ADAPTER.json.loads(snapshot.read_text())["frames"]["island/flag"]
+            self.assertEqual(record["sha256"], hashlib.sha256(frames.read_bytes()).hexdigest())
+            listing.write_text('{"island/flag":"../outside"}')
+            (root / "outside").write_text("not an input")
+            with self.assertRaisesRegex(RuntimeError, "escape cache"):
+                ADAPTER.snapshot_install(cache, install)
+
+    def test_refinement_keeps_the_upstream_uv_transport_function(self):
+        source = b"from asset_convert.nif.render_shapes import carried_uv\ndef move():\n    return carried_uv()\n"
+        with patch.dict(ADAPTER.sys.modules), patch.object(ADAPTER, "DISCONNECTED", {"refine": {"asset_convert.nif.render_shapes"}}):
+            module = ADAPTER.upstream_module("refine", Path("refine.py"), source,
+                                             {"carried_uv": lambda: "upstream transport"})
+            self.assertEqual(module.move(), "upstream transport")
+
+    def test_pixel_transport_is_lossless_without_resampling(self):
+        import io
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required for encoded pixel acceptance")
+        image = Image.new("RGBA", (4096, 4096), (128, 128, 255, 37))
+        decoded = Image.open(io.BytesIO(bytes(ADAPTER.encoded_pixels(image)["png"])))
+        self.assertEqual(decoded.size, image.size)
+        self.assertEqual(decoded.tobytes(), image.tobytes())
+
+    def test_shared_family_skin_is_painted_once_without_changing_pixels(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is required for shared skin acceptance")
+        from unittest.mock import Mock
+        color = Image.new("RGBA", (4, 4), (19, 37, 89, 255))
+        normal = Image.new("RGBA", (4, 4), (128, 128, 255, 37))
+        painter = Mock(return_value=types.SimpleNamespace(images=lambda: (color, normal)))
+        with patch.object(ADAPTER, "PAINTED_SKINS", ADAPTER.OrderedDict()):
+            first = ADAPTER.painted_skin(painter)
+            second = ADAPTER.painted_skin(painter)
+        painter.assert_called_once()
+        self.assertEqual(first, second)
+        import io
+        self.assertEqual(Image.open(io.BytesIO(first[1])).tobytes(), color.tobytes())
+        self.assertEqual(Image.open(io.BytesIO(first[2])).tobytes(), normal.tobytes())
+
+    def test_loose_frames_never_replace_a_scene_embedded_model(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy is required for original frame handoff acceptance")
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(ADAPTER.sys.modules):
+            root = Path(temporary)
+            frames = root / "frames.json"
+            frames.write_text('[[[1,2,3]],[[4,5,6]]]')
+            inputs = object.__new__(ADAPTER.OriginalInputs)
+            inputs.manifest = {"frames": {"*/animated": {"path": str(frames), "sha256": ADAPTER.source_digest(frames)}}}
+            segments = {}
+            inputs.library = types.SimpleNamespace(rob=lambda scene: (segments, b""))
+            ADAPTER.sys.modules["tes4_export.redguard_library"] = types.SimpleNamespace(ROB_EXTERNAL=512)
+            ADAPTER.sys.modules["tes4_export.redguard_scene"] = types.SimpleNamespace(to_skyrim_dir=lambda point: point)
+            np.testing.assert_array_equal(inputs.frames("island", "animated"), [[[1,2,3]],[[4,5,6]]])
+            segments["ANIMATED"] = types.SimpleNamespace(kind=0)
+            with self.assertRaisesRegex(RuntimeError, "Missing rgpre-decoded original frames"):
+                inputs.frames("island", "animated")
+            segments["ANIMATED"].kind = 512
+            self.assertEqual(inputs.frames("island", "animated").shape, (2,1,3))
+
+    def test_node_qualified_rows_use_upstream_skin_and_look_names(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy is required for upstream node/material acceptance")
+        look = types.SimpleNamespace(files=(), cutout=False, solid=1, glow=0, mapped=False,
+                                     through=0, both_sides=True)
+        painter = object()
+        family = types.SimpleNamespace(skins={"iron": painter}, looks={"iron": look})
+        rows = np.arange(33).reshape(3, 11)
+        remodel = types.SimpleNamespace(Look=lambda: look, payloads=lambda corners: [
+            {"verts": corners, "tris": [[0, 1, 2]]}])
+        with patch.dict(ADAPTER.sys.modules, {"remodel": remodel}), \
+             patch.object(ADAPTER, "painted_skin", return_value=((1, 1), b"color", b"normal")) as paint:
+            result = ADAPTER.painted_materials(family, {"Gate/iron": rows, "iron": rows})
+        self.assertEqual(set(result), {"Gate/iron", "iron"})
+        self.assertTrue(result["Gate/iron"]["look"]["both_sides"])
+        np.testing.assert_array_equal(result["Gate/iron"]["rows"], rows)
+        self.assertEqual(paint.call_args_list, [unittest.mock.call(painter)] * 2)
+
+    def test_family_inventory_and_dispatch_include_original_sculpt_recipes(self):
+        family = types.SimpleNamespace(models={"joined": object()})
+        module = types.SimpleNamespace(FAMILY=family, STATUES={"sculpted": object()})
+        with tempfile.TemporaryDirectory() as temporary, patch.object(ADAPTER, "load_catalog", return_value=(module, {})):
+            root = Path(temporary)
+            inventory = ADAPTER.family_job(root, root, Path("blender"), {}, "cooperage", set(), True)
+            self.assertEqual(inventory["models"], ["joined", "sculpted"])
+            def export(*args):
+                (root / f"{args[1]}.json").write_text("generated")
+            with patch.object(ADAPTER, "generation_identity", return_value={}), \
+                 patch.object(ADAPTER, "export_model", side_effect=export) as joined, \
+                 patch.object(ADAPTER, "export_statue", side_effect=export) as sculpted:
+                result = ADAPTER.family_job(root, root, Path("blender"), {}, "cooperage", {"joined", "sculpted"}, False)
+            self.assertEqual({value["status"] for value in result["results"].values()}, {"generated"})
+            joined.assert_called_once()
+            sculpted.assert_called_once()
+
+    def test_cpu_baking_changes_only_device_and_process_configuration(self):
+        command = ["blender", "--background", "--python", "/pinned/bake_blender.py", "--", "base", "detail", "out", "9000", "2048"]
+        with patch.object(ADAPTER, "managed_run") as run:
+            ADAPTER.cpu_bake_run(command, check=True, timeout=20)
+        actual = run.call_args.args[0]
+        self.assertEqual(actual[actual.index("--"):], command[command.index("--"):])
+        self.assertIn("/pinned/bake_blender.py", actual[actual.index("--python-expr") + 1])
+        self.assertEqual(run.call_args.kwargs, {"check": True, "timeout": 20})
+        with self.assertRaisesRegex(RuntimeError, "Unexpected"):
+            ADAPTER.cpu_bake_run(["blender", "--python", "unknown.py"])
+
+    def test_source_pins_cannot_escape_the_cache(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(RuntimeError, "escapes cache"):
+                ADAPTER.checked_source(Path(temporary), "../outside.py")
+
+    def test_original_inputs_are_read_only_case_insensitive_and_content_checked(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
+            root = Path(temporary)
+            install, cache = root / "install", root / "cache"
+            (install / "3DART").mkdir(parents=True)
+            original = install / "3DART" / "FIXTURE.3D"
+            original.write_bytes(b"original model")
+            manifest = ADAPTER.snapshot_install(cache, install)
+            inputs = ADAPTER.OriginalInputs(cache, install)
+            self.assertTrue(inputs.exists("3dart/fixture.3d"))
+            self.assertEqual(inputs.read("3dart/FIXTURE.3D"), b"original model")
+            with self.assertRaisesRegex(RuntimeError, "missing"):
+                inputs.read("../secret")
+            original.write_bytes(b"different model")
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                inputs.read("3dart/fixture.3d")
+            first = ADAPTER.source_digest(manifest)
+            ADAPTER.snapshot_install(cache, install)
+            self.assertNotEqual(first, ADAPTER.source_digest(manifest))
+
+    def test_original_input_symlinks_cannot_escape_install(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
+            root = Path(temporary)
+            install = root / "install"
+            (install / "3dart").mkdir(parents=True)
+            (root / "outside").write_bytes(b"outside")
+            (install / "3dart" / "fixture").symlink_to(root / "outside")
+            with self.assertRaisesRegex(RuntimeError, "escapes install"):
+                ADAPTER.snapshot_install(root / "cache", install)
+
     def test_checkpoints_require_identical_inputs_and_untouched_output(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -62,6 +233,26 @@ class UpstreamAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "revision mismatch"):
                 ADAPTER.load_catalog(Path("unused"), {"revision": "other"})
             load.assert_not_called()
+
+    def test_interrupted_family_retains_only_current_verified_checkpoints(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            catalog = root / "catalog.json"
+            catalog.write_text('{}')
+            output = root / "finished.json"
+            output.write_text('current output')
+            identity = {"adapter": "current"}
+            checkpoint = {"identity": identity, "output": ADAPTER.source_digest(output), "references": {}}
+            (root / "finished-checkpoint.json").write_text(ADAPTER.json.dumps(checkpoint))
+            (root / "stale.json").write_text('old output without a checkpoint')
+            failure = subprocess.TimeoutExpired(["worker"], 7200)
+            with patch.object(ADAPTER, "managed_run", side_effect=failure) as run, \
+                 patch.object(ADAPTER, "generation_identity", return_value=identity):
+                result = ADAPTER.run_family(root, root, Path("blender"), catalog, "family", {"finished", "stale"}, False)
+            self.assertEqual(run.call_args.kwargs["timeout"], 7200)
+            self.assertEqual(result["results"]["finished"]["status"], "generated")
+            self.assertEqual(result["results"]["stale"]["status"], "original")
+            self.assertIn("timed out", result["results"]["stale"]["reason"])
 
     def test_catalogue_exports_only_unique_requested_recipes_and_reports_fallbacks(self):
         def worker(cache, output, blender, catalog, name, requested, inventory):
@@ -287,8 +478,9 @@ class UpstreamAdapterTests(unittest.TestCase):
                 material = generic["materials"][key]
                 np.testing.assert_array_equal(np.asarray(material["rows"]), corners)
                 color, normal = family.FAMILY.skins[key]().images()
-                self.assertEqual(bytes(material["color"]), color.convert("RGBA").tobytes())
-                self.assertEqual(bytes(material["normal"]), normal.convert("RGBA").tobytes())
+                import io
+                self.assertEqual(Image.open(io.BytesIO(bytes(material["color"]["png"]))).tobytes(), color.convert("RGBA").tobytes())
+                self.assertEqual(Image.open(io.BytesIO(bytes(material["normal"]["png"]))).tobytes(), normal.convert("RGBA").tobytes())
 
 
 if __name__ == "__main__":

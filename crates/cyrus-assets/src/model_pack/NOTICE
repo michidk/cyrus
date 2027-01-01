@@ -5,12 +5,19 @@ Source: https://github.com/bryantmh/tes4skyrim
 Reference commit: a375fc10a7448c5698a90305c2edc8c939b7c013
 Files: the Python source catalogue in upstream-sources.json, under
 assets/redguard/visual_overhaul/ at the reference commit above.
+Input conversion: the hash-pinned modules listed in INPUT_FILES in
+upstream.py, under tes4_export/ and asset_convert/ at that same commit.
+The Redguard converters retain their upstream TamrielMerge attribution and
+permission statements in the locally cached source.
 
 The upstream README declares its own code MIT, excluding external/.
 It supplies no separate project copyright notice at this reference commit.
 Cyrus downloads these pinned, hash-checked project Python sources and executes
 their original artistic functions. The local adapter disconnects Skyrim-only
 imports, manages process paths/lifetimes and converts output to Cyrus records.
+Original source meshes and image inputs pass through upstream conversion,
+UV reconstruction, DDS encoding and welding. Host-only adaptation selects CPU
+baking instead of OptiX and bounds process counts; it does not change sculpting.
 It does not replace recipes, materials, baked occlusion or simplification with
 custom approximations. The helper is included in the executable; upstream code
 and generated outputs remain in the local cache.

@@ -1,6 +1,7 @@
 //! Native generation and content-checked local pack publication, without game-install writes.
 use super::{Geometry, Refined, Selection, cooperage::UpstreamModel};
 use crate::install::GameInstall;
+use crate::source::ReadAssets;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -108,7 +109,7 @@ impl Manifest {
                 })?
                 .len();
             ensure!(
-                (1..=64 * 1024 * 1024).contains(&size),
+                (1..=192 * 1024 * 1024).contains(&size),
                 "{}: invalid model pack artifact size",
                 path.display()
             );
@@ -214,7 +215,7 @@ impl Manifest {
             path.metadata()
                 .with_context(|| path.display().to_string())?
                 .len()
-                <= 64 * 1024 * 1024,
+                <= 192 * 1024 * 1024,
             "{}: model pack artifact exceeds decoding budget",
             path.display()
         );
@@ -244,22 +245,184 @@ fn publish(folder: &Path, name: &str, bytes: &[u8]) -> Result<()> {
 /// Generate supported named static remodels only; no startup, audio, movie or third-party game data.
 /// A failed generation never publishes a completion manifest or changes the current selection.
 pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -> Result<Manifest> {
+    generate_inner(install, folder, progress, None)
+}
+
+/// Generate an explicit diagnostic subset through the same recipe and binding pipeline.
+/// The launcher uses `generate`, which always requests the complete installed catalogue.
+pub fn generate_models(
+    install: &GameInstall,
+    folder: &Path,
+    progress: &dyn Fn(&str),
+    models: &std::collections::BTreeSet<String>,
+) -> Result<Manifest> {
+    ensure!(!models.is_empty(), "model pack: empty diagnostic selection");
+    generate_inner(install, folder, progress, Some(models))
+}
+
+fn generate_inner(
+    install: &GameInstall,
+    folder: &Path,
+    progress: &dyn Fn(&str),
+    selected: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Manifest> {
     let folder = install.cache_path(folder)?;
     std::fs::create_dir_all(&folder)?;
     let output = folder.join("upstream-output");
     let source = crate::native::Files::scan(install, false)?;
     let mut groups = BTreeMap::new();
+    let mut original_images = BTreeMap::new();
+    let mut original_frames = BTreeMap::new();
+    let art = if source
+        .manifest()
+        .files
+        .iter()
+        .any(|file| file.path.to_ascii_lowercase().starts_with("3dart/"))
+    {
+        "3dart"
+    } else {
+        "fxart"
+    };
+    let mut loose_models = BTreeMap::new();
+    for file in &source.manifest().files {
+        let path = Path::new(&file.path);
+        if !file
+            .path
+            .to_ascii_lowercase()
+            .starts_with(&format!("{art}/"))
+        {
+            continue;
+        }
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("");
+        if !extension.eq_ignore_ascii_case("3dc") && !extension.eq_ignore_ascii_case("3d") {
+            continue;
+        }
+        let Some(model) = path.file_stem().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if extension.eq_ignore_ascii_case("3dc")
+            || !loose_models.contains_key(&model.to_ascii_lowercase())
+        {
+            loose_models.insert(model.to_ascii_lowercase(), &file.path);
+        }
+    }
+    for (model, path) in loose_models {
+        let parsed = rgpre::import::model3d::parse_3d_file(&source.read(path)?)
+            .with_context(|| format!("{path}: original loose animation input"))?;
+        publish_animation_frames(
+            &folder,
+            &format!("*/{model}"),
+            &parsed,
+            &mut original_frames,
+        )?;
+    }
+    let banks: std::collections::BTreeSet<u16> = source
+        .manifest()
+        .files
+        .iter()
+        .filter_map(|file| {
+            let name = file.path.rsplit('/').next()?.to_ascii_uppercase();
+            name.strip_prefix("TEXBSI.")
+                .or_else(|| name.strip_prefix("TEXTURE."))?
+                .parse()
+                .ok()
+        })
+        .collect();
     for [world, name] in crate::game::world_options(&source)? {
         progress(&format!(
             "Inventorying original static models: {name} ({world})"
         ));
-        let geometry = crate::runtime::geometry::world(&source, &world)?;
+        let mut geometry = crate::runtime::geometry::world(&source, &world)?;
+        let palette = Path::new(
+            geometry
+                .entry
+                .palette
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(""),
+        )
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .context("original source palette has no filename")?
+        .to_ascii_lowercase();
+        for placed in &geometry.models {
+            if placed.model.header.num_frames <= 1 {
+                continue;
+            }
+            let Some(model) = placed.source_id.as_deref() else {
+                continue;
+            };
+            let model = animation_source_name(model)?;
+            ensure!(
+                !model.is_empty(),
+                "{name}/{}: empty original animation source identity",
+                placed.model_name
+            );
+            let model = model.to_ascii_lowercase();
+            let key = format!("{}/{model}", name.to_ascii_lowercase());
+            if original_frames.contains_key(&key) {
+                continue;
+            }
+            publish_animation_frames(&folder, &key, &placed.model, &mut original_frames)?;
+        }
+        let mut textures: std::collections::BTreeSet<_> = geometry
+            .models
+            .iter()
+            .flat_map(|placed| &placed.model.face_data)
+            .filter_map(|face| match face.texture_data {
+                rgpre::import::model3d::TextureData::Texture {
+                    texture_id,
+                    image_id,
+                } => Some((texture_id, image_id)),
+                _ => None,
+            })
+            .collect();
+        for bank in &banks {
+            geometry.textures.ensure_bsi_available(*bank);
+            if let Some(count) = geometry.textures.image_count(*bank) {
+                textures.extend((0..count.min(256)).map(|image| (*bank, image as u8)));
+            }
+        }
+        for (bank, image) in textures {
+            let key = format!("{palette}/{bank}_{image}");
+            if original_images.contains_key(&key) {
+                continue;
+            }
+            if let Some((bytes, _, _, _)) = geometry.textures.get_image_png(bank, image, true) {
+                let relative = format!("original-images/{palette}/{bank}_{image}.png");
+                publish(&folder, &relative, &bytes)?;
+                original_images.insert(key, relative);
+            }
+        }
         collect_glb(&geometry.glb, &mut groups)
             .with_context(|| format!("world {world} {name}: inventorying model pack sources"))?;
+    }
+    if let Some(selected) = selected {
+        let available: std::collections::BTreeSet<_> =
+            groups.values().map(|(model, _)| model.clone()).collect();
+        let missing: Vec<_> = selected.difference(&available).collect();
+        ensure!(
+            missing.is_empty(),
+            "model pack: no eligible installed static models for {missing:?}"
+        );
+        groups.retain(|_, (model, _)| selected.contains(model));
     }
     let requested: std::collections::BTreeSet<_> =
         groups.values().map(|(model, _)| model).collect();
     publish(&folder, "requested.json", &serde_json::to_vec(&requested)?)?;
+    publish(
+        &folder,
+        "original-images.json",
+        &serde_json::to_vec(&original_images)?,
+    )?;
+    publish(
+        &folder,
+        "original-frames.json",
+        &serde_json::to_vec(&original_frames)?,
+    )?;
     publish(
         &folder,
         "upstream-sources.json",
@@ -281,6 +444,9 @@ pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -
         .arg("--requested").arg(folder.join("requested.json"))
         .arg("--blender").arg(std::env::var_os("CYRUS_REWORKED_BLENDER").unwrap_or_else(|| "blender".into()))
         .arg("--parent").arg(std::process::id().to_string())
+        .env("CYRUS_REWORKED_INSTALL", &install.root)
+        .env("CYRUS_REWORKED_IMAGES", folder.join("original-images.json"))
+        .env("CYRUS_REWORKED_FRAMES", folder.join("original-frames.json"))
         .env("OPENBLAS_NUM_THREADS", "2").env("OMP_NUM_THREADS", "2")
         .status().context("upstream generation needs Python with numpy, scipy, Pillow, plus Blender; see setup documentation")?;
     ensure!(
@@ -351,6 +517,45 @@ pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -
     Ok(manifest)
 }
 
+fn animation_source_name(source: &str) -> Result<&str> {
+    match source.split_once(":tex") {
+        Some((model, texture)) => {
+            texture
+                .parse::<u16>()
+                .context("invalid animation texture qualifier")?;
+            Ok(model)
+        }
+        None => Ok(source),
+    }
+}
+
+fn publish_animation_frames(
+    folder: &Path,
+    key: &str,
+    model: &rgpre::import::model3d::Model3DFile,
+    records: &mut BTreeMap<String, String>,
+) -> Result<()> {
+    if model.header.num_frames <= 1 || records.contains_key(key) {
+        return Ok(());
+    }
+    let frames = (0..model.header.num_frames as usize)
+        .map(|frame| {
+            model.at_frame(frame).map(|pose| {
+                pose.vertex_coords
+                    .iter()
+                    .map(|vertex| [vertex.x, vertex.y, vertex.z])
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .with_context(|| format!("{key}: original animation inputs"))?;
+    let identity = blake3::hash(key.as_bytes()).to_hex();
+    let relative = format!("original-frames/{identity}.json");
+    publish(folder, &relative, &serde_json::to_vec(&frames)?)?;
+    records.insert(key.to_owned(), relative);
+    Ok(())
+}
+
 fn bind_model(
     folder: &Path,
     manifest: &mut Manifest,
@@ -397,7 +602,7 @@ fn bind_model(
         refined.validate(geometry.positions.len())?;
         let bytes = serde_json::to_vec(&refined)?;
         ensure!(
-            bytes.len() <= 64 * 1024 * 1024,
+            bytes.len() <= 192 * 1024 * 1024,
             "{model}: generated material group exceeds artifact decoding budget"
         );
         let digest = blake3::hash(&bytes).to_hex().to_string();
@@ -511,6 +716,74 @@ fn collect_glb(bytes: &[u8], groups: &mut BTreeMap<String, (String, Vec<Geometry
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_diagnostic_selection_is_rejected_before_reading_the_install() {
+        let install = GameInstall {
+            root: PathBuf::from("absent-model-pack-test-install"),
+        };
+        let result = generate_models(
+            &install,
+            Path::new("unused-model-pack-test-output"),
+            &|_| panic!("empty selection must not begin generation"),
+            &Default::default(),
+        );
+        assert!(
+            result
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("empty diagnostic selection")
+        );
+    }
+
+    #[test]
+    fn animation_inputs_use_model_identity_without_texture_override() {
+        assert_eq!(
+            animation_source_name("SPIRATE3:tex123").unwrap(),
+            "SPIRATE3"
+        );
+        assert_eq!(animation_source_name("FLAGA01").unwrap(), "FLAGA01");
+        assert!(animation_source_name("SPIRATE3:texinvalid").is_err());
+    }
+
+    #[test]
+    fn installed_animation_handoff_preserves_every_original_coordinate() {
+        let root = std::env::var_os("REDGUARD_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../redguard"));
+        if !root.exists() {
+            eprintln!("skipped: no install for original animation handoff");
+            return;
+        }
+        let install = GameInstall::open(&root).unwrap();
+        let source = crate::native::Files::scan(&install, false).unwrap();
+        let path = crate::runtime::geometry::find_name(&source, "SERPA001.3DC")
+            .or_else(|| crate::runtime::geometry::find_name(&source, "SERPA001.3D"))
+            .expect("installed serpent source exists");
+        let model = rgpre::import::model3d::parse_3d_file(&source.read(&path).unwrap()).unwrap();
+        assert!(model.header.num_frames > 1);
+        let folder =
+            std::env::temp_dir().join(format!("cyrus-original-frames-{}", std::process::id()));
+        let mut records = BTreeMap::new();
+        publish_animation_frames(&folder, "*/serpa001", &model, &mut records).unwrap();
+        let relative = &records["*/serpa001"];
+        assert!(!relative.contains('*'));
+        let frames: Vec<Vec<[f32; 3]>> =
+            serde_json::from_slice(&std::fs::read(folder.join(relative)).unwrap()).unwrap();
+        assert_eq!(frames.len(), model.header.num_frames as usize);
+        for (frame, coordinates) in frames.iter().enumerate() {
+            let expected: Vec<_> = model
+                .at_frame(frame)
+                .unwrap()
+                .vertex_coords
+                .iter()
+                .map(|vertex| [vertex.x, vertex.y, vertex.z])
+                .collect();
+            assert_eq!(coordinates, &expected);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn shared_primitive_cannot_reuse_an_incompatible_material_assignment() {

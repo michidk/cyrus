@@ -12,8 +12,9 @@ Blender ambient-occlusion bake and simplifier. Cyrus does not replace these with
 its own geometry, grain, noise, colours or shading recipes. `coverage.json` records
 the outcome and precise unavailable reason per candidate, rather than claiming
 whole-game replacement. Characters, enemies and unsupported models remain Original.
-Source-shell-dependent recipes, separate non-Family build paths, rigs, wind,
-imported materials, transparency and emission are not currently bridged.
+Source-shell-dependent recipes and the separate sculpt builders are dispatched
+through the original input bridge. Other non-Family build paths, rigs, wind,
+imported materials, transparency and emission remain explicitly unavailable.
 
 Native launcher → Game Options → **Generate reworked assets** builds the local
 pack. The in-game Backtick menu chooses Original (default) or Reworked,
@@ -31,11 +32,11 @@ dependencies only, not game runtime dependencies. Missing dependencies produce
 an error; there is no custom fallback. Python package versions affect numerical
 output; generation records the environment and source/material hashes.
 Completed model checkpoints can be reused after interruption only when their
-source catalogue, adapter, Python/packages, Blender version, material input hashes
+source catalogue, adapter, Python/packages, Blender version, original-install fingerprints, material input hashes
 and output checksum still match. Failed or stale outputs never establish coverage.
 
-On first generation, the helper downloads the 332 Python source files listed
-in its pinned source catalogue
+On first generation, the helper downloads the Python sources and recipe JSON data listed
+in its pinned source catalogue, plus pinned upstream input-conversion modules and metadata,
 from tes4skyrim commit `a375fc10a7448c5698a90305c2edc8c939b7c013`,
 verifies their SHA-256 hashes before execution, and caches them locally. Cached
 source edits are rejected, not silently executed or repaired. Only Skyrim-only
@@ -43,6 +44,25 @@ imports and process/path integration are disconnected; artistic functions run
 unchanged. No upstream binaries, finished packs, music or game assets are
 downloaded. The original painters download their ambientCG or Poly Haven CC0
 material maps rather than generating substitute patterns.
+
+Source-dependent recipes receive the original welded Shell, including its page
+names and per-triangle UVs, rather than an absent source. The upstream Redguard
+model, UV reconstruction, texture writer and Shell welding functions run unchanged.
+Software installs supply their own palette-indexed textures. For Glide installs,
+`rgpre` decodes the installed images into a local PNG handoff; the same upstream
+DDS encoder and image reader then feed the painters. Neither edition requires
+Skyrim or Oblivion. All input reads are checked against the generation snapshot;
+changed inputs invalidate checkpoints and changes during generation fail explicitly.
+Original animation frames also feed upstream prop construction without replacing
+runtime animation. Scene-specific inputs take precedence over loose models;
+loose-frame fallback never overrides an embedded scene model.
+
+The upstream `STATUES` entry points use their own cage sculpting, surface nets,
+mesh reduction and texture baking, not a local replacement sculpt. Baking selects
+Cycles CPU instead of upstream's OptiX-only device setup and bounds worker counts
+for this host; artistic parameters and functions remain upstream's. Missing source
+images, fonts, imported textures and unsupported animation/material interfaces
+remain explicit Original results, never fabricated substitutes.
 
 ```sh
 cargo run -p cyrus-assets --features native --example generate_reworked_models -- /path/to/Redguard
@@ -72,7 +92,7 @@ cancelled rebuild; only a completed manifest replaces the previous pack.
 
 The adapter converts coordinate axes/units and maps existing lighting inputs;
 it preserves upstream positions, normals, repeating UVs, per-corner tints,
-baked occlusion, colour/normal maps up to 1024² and gloss in alpha, without
+baked occlusion, colour/normal maps up to 4096² and gloss in alpha, without
 resampling. Original restores source meshes, materials and metadata, and hides
 every extra material child.
 

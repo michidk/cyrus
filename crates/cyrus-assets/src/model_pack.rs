@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod cooperage;
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 pub mod native;
+mod pixels;
 
 /// Local asset-pack selection. Original is also the fallback for unsupported meshes.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,9 +55,10 @@ pub struct Surface {
     #[serde(default)]
     pub both_sides: bool,
     pub dimensions: [u32; 2],
+    #[serde(with = "pixels")]
     pub rgba: Vec<u8>,
     pub uv: Vec<[f32; 2]>,
-    #[serde(default)]
+    #[serde(default, with = "pixels")]
     pub normal_rgba: Vec<u8>,
     #[serde(default)]
     pub tint: Vec<[f32; 3]>,
@@ -159,8 +161,8 @@ impl Refined {
         if let Some(surface) = &self.surface {
             let [width, height] = surface.dimensions;
             ensure!(
-                (1..=1024).contains(&width)
-                    && (1..=1024).contains(&height)
+                (1..=4096).contains(&width)
+                    && (1..=4096).contains(&height)
                     && surface.rgba.len() == width as usize * height as usize * 4
                     && (surface.normal_rgba.is_empty()
                         || surface.normal_rgba.len() == surface.rgba.len())
@@ -235,6 +237,14 @@ mod tests {
         assert!(refined.validate(3).is_err());
         refined.surface.as_mut().unwrap().normal_rgba.push(37);
         refined.surface.as_mut().unwrap().tint[0][0] = f32::NAN;
+        assert!(refined.validate(3).is_err());
+        let surface = refined.surface.as_mut().unwrap();
+        surface.tint[0][0] = 0.5;
+        surface.dimensions = [4096, 1];
+        surface.rgba = vec![255; 4096 * 4];
+        surface.normal_rgba = vec![128; 4096 * 4];
+        refined.validate(3).unwrap();
+        refined.surface.as_mut().unwrap().dimensions[0] = 4097;
         assert!(refined.validate(3).is_err());
     }
 }

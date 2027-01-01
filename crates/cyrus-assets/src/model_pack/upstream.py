@@ -7,6 +7,7 @@ alternative art. Unsupported entry points fail instead of fabricating output.
 
 import argparse
 import ast
+from collections import OrderedDict
 import hashlib
 import importlib
 import importlib.metadata
@@ -25,6 +26,26 @@ import urllib.request
 
 REVISION = "a375fc10a7448c5698a90305c2edc8c939b7c013"
 SOURCE = f"https://raw.githubusercontent.com/bryantmh/tes4skyrim/{REVISION}/assets/redguard/visual_overhaul/"
+PROJECT_SOURCE = f"https://raw.githubusercontent.com/bryantmh/tes4skyrim/{REVISION}/"
+PAINTED_SKINS = OrderedDict()
+INPUT_FILES = {
+    "asset_convert/nif/render_shapes.py": "e174e95b7b6995e2cee5d95a1d48c71cc8557c765af862538e387c2a799b1853",
+    "asset_convert/nif/rigged.py": "b741983831b895cd12ebfa9caefe2dd7b611c36ca881549a4f6f1349eeee439d",
+    "tes4_export/redguard_formats.py": "5fb7cf89498f4d550330f0f8d2104153c453920a67861e4f2970e1ca2c7e32d2",
+    "tes4_export/redguard_model.py": "46c6ee1c59afa75733df7ee779800854f233db6306a5d24fc240b1e12f7eef6f",
+    "tes4_export/redguard_scene.py": "eef949813a17ee4bf898e7db74e60a80a480c5c1100684b676260733b521aad3",
+    "tes4_export/redguard_soup.py": "47bd37ff9eb00ef20f80002c0e5c4fd257f7adc9e9ff24fefb53a692f154d0fb",
+    "tes4_export/redguard_script.py": "0ed5fea58f1fc95a87d7f740db4041911d0ccdb8f9405028c9cf84e994c979da",
+    "tes4_export/redguard_groups.py": "a5933aca486cbc0e816c6e080095a545abbf8b565eb90d8cbaf2da3db959ae8f",
+    "tes4_export/redguard_library.py": "81a442bd5ca0c08587a8d6fc06f9e41a08f90974cf11c10c5a5bebb4d65b46fb",
+    "tes4_export/redguard_nif.py": "5bb15c9a39e600308ca8ae2a999e2945cb4301ee636dec406a1716a981b75d52",
+    "asset_convert/texture/image_transcode.py": "1a12922210d976cc95c80c946e73f871ce2a3e43f729ab33c4300ca85349cfd4",
+    "asset_convert/texture/dds_codec.py": "dc24b5f1d5083c1e70d42833d57f704c31da6471d2baee8b22739b575d68bff2",
+}
+METADATA_FILES = {
+    "tes4_export/redguard_swaps.py": "b9ee2743dd7bab007afecfcb174a83bfa868d86da96bbd3da8f2b39b5411aa90",
+    "tes4_export/redguard_armory.json": "ecb4224d0d1c248fe88e8374914a5ee03f1f8661a88bdefea24c12a26db4deee",
+}
 FILES = {
     "cooperage/build.py": "ca69197c6910a6974bb65a8679532f23163529f4e252c76f050da335ea741ba7",
     "remodel.py": "59d0039ea74a13f5308b297ab40a02c1930fa700aae54ccc8715bf9a2045594a",
@@ -39,6 +60,21 @@ FILES = {
     "refine.py": "1bf2427853c94a4bac0890cc401edf24a1aa217f503c589a2cb6e114a84ca80d",
 }
 DISCONNECTED = {
+    "asset_convert.nif.render_shapes": {"asset_convert.nif.sse_nif"},
+    "asset_convert.nif.rigged": {
+        "asset_convert.havok.hkx_animobject", "asset_convert.havok.kf_decode",
+        "asset_convert.nif.gun_parts_falloutnv", "asset_convert.nif.morphs",
+        "asset_convert.nif.nif_flags", "asset_convert.nif.render_shapes",
+        "asset_convert.nif.sequences", "asset_convert.nif.sse_nif",
+    },
+    "played": {"tes4_export.redguard_media"},
+    "imperial_banners.pages": {"asset_convert.sources.skyrim_assets"},
+    "hunding.build": {
+        "asset_convert.nif.render_shapes", "asset_convert.nif.shape_export", "core.subprocess_flags",
+    },
+    "source_cage": {"asset_convert.nif.sse_nif", "tools.nif.nif_render"},
+    "armory.build": {"asset_convert.character.equipment_rig", "tes4_export.redguard_armory"},
+    "creatures.build": {"boatman"},
     "refine": {"asset_convert.nif.render_shapes", "asset_convert.nif.sse_nif", "tools.nif.nif_render"},
     "remodel": {
         "asset_convert.nif.render_shapes", "asset_convert.texture.image_transcode", "core.heavy_lock",
@@ -47,6 +83,15 @@ DISCONNECTED = {
     },
     "cage_sculpt": {"core.heavy_lock"},
     "scans": {"overhaul_build"},
+    "statue": {
+        "asset_convert.nif.render_shapes", "asset_convert.nif.shape_export", "core.subprocess_flags",
+    },
+    "surface_nets": {"core.heavy_lock", "core.worker_budget"},
+    "tes4_export.redguard_library": {"redguard_treble"},
+    "tes4_export.redguard_nif": {
+        "asset_convert.nif.nifcore", "asset_convert.nif.nif_converter_morrowind",
+        "asset_convert.nif.trigger_volume", "redguard_groups",
+    },
 }
 
 
@@ -56,11 +101,15 @@ def unavailable(*args, **kwargs):
 
 def checked_source(folder, relative, offline=False):
     target = folder / relative
-    expected = FILES[relative]
+    if not target.resolve().is_relative_to(folder.resolve()):
+        raise RuntimeError(f"Upstream source escapes cache: {relative}")
+    project_files = INPUT_FILES | METADATA_FILES
+    expected = project_files[relative] if relative in project_files else FILES[relative]
     if not target.exists():
         if offline:
             raise RuntimeError(f"Missing pinned upstream source: {target}")
-        with urllib.request.urlopen(SOURCE + relative, timeout=60) as response:
+        origin = PROJECT_SOURCE if relative in project_files else SOURCE
+        with urllib.request.urlopen(origin + relative, timeout=60) as response:
             data = response.read(1024 * 1024 + 1)
         if len(data) > 1024 * 1024 or hashlib.sha256(data).hexdigest() != expected:
             raise RuntimeError(f"Upstream source checksum mismatch: {relative}")
@@ -77,6 +126,7 @@ def checked_source(folder, relative, offline=False):
 def upstream_module(name, path, data, context=None):
     module = types.ModuleType(name)
     module.__file__ = str(path)
+    module.__package__ = name.rpartition(".")[0]
     module.__dict__.update(context or {})
     tree = ast.parse(data, filename=str(path))
     disconnected = DISCONNECTED.get(name, set())
@@ -87,12 +137,198 @@ def upstream_module(name, path, data, context=None):
     return module
 
 
+def upstream_constants(name, path, data, required):
+    module = types.ModuleType(name)
+    for statement in ast.parse(data, filename=str(path)).body:
+        if not isinstance(statement, ast.Assign):
+            continue
+        for target in statement.targets:
+            identifiers = [node.id for node in ast.walk(target) if isinstance(node, ast.Name)]
+            if not set(identifiers) & set(required):
+                continue
+            value = ast.literal_eval(statement.value)
+            module.__dict__.update(zip(identifiers, value if isinstance(target, (ast.Tuple, ast.List)) else [value]))
+    if not set(required) <= module.__dict__.keys():
+        raise RuntimeError(f"Missing upstream literal metadata: {name}")
+    sys.modules[name] = module
+    return module
+
+
+def snapshot_install(cache, install):
+    root = install.resolve(strict=True)
+    records = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if relative.parts[0].lower() not in {"3dart", "fxart", "maps", "soup386", "world.ini", "english.rtx"} or not path.is_file():
+            continue
+        if not path.resolve().is_relative_to(root):
+            raise RuntimeError(f"Original input escapes install: {relative}")
+        key = relative.as_posix().lower()
+        if key in records:
+            raise RuntimeError(f"Ambiguous case-insensitive original input: {relative}")
+        records[key] = {"path": relative.as_posix(), "sha256": source_digest(path)}
+    cache.mkdir(parents=True, exist_ok=True)
+    manifest = cache / f"original-inputs-{os.getpid()}.json"
+    decoded = {"images": {}, "frames": {}}
+    for kind in decoded:
+        handoff = os.environ.get(f"CYRUS_REWORKED_{kind.upper()}")
+        if handoff:
+            decoded_root = Path(handoff).resolve().parent
+            for key, relative in json.loads(Path(handoff).read_text()).items():
+                path = (decoded_root / relative).resolve(strict=True)
+                if not path.is_relative_to(decoded_root):
+                    raise RuntimeError(f"Original {kind} escape cache: {relative}")
+                decoded[kind][key] = {"path": str(path), "sha256": source_digest(path)}
+    manifest.write_text(json.dumps({"root": str(root), "files": records, **decoded}, sort_keys=True))
+    os.environ["CYRUS_REWORKED_INPUTS"] = str(manifest)
+    return manifest
+
+
+class OriginalInputs:
+    """Read-only installed inputs for the pinned upstream conversion functions."""
+
+    def __init__(self, cache, install):
+        self.root = install.resolve(strict=True)
+        self.manifest = json.loads(Path(os.environ["CYRUS_REWORKED_INPUTS"]).read_text())
+        if self.manifest["root"] != str(self.root):
+            raise RuntimeError("Original input manifest belongs to another install")
+        self.cache = cache / "original" / source_digest(Path(os.environ["CYRUS_REWORKED_INPUTS"]))
+        self.library = self.textures = self.contexts = None
+
+    def exists(self, relative):
+        return relative.lower() in self.manifest["files"]
+
+    def read(self, relative):
+        key = relative.lower()
+        record = self.manifest["files"].get(key)
+        if record is None:
+            raise RuntimeError(f"Original input is missing: {relative}")
+        path = (self.root / record["path"]).resolve(strict=True)
+        if not path.is_relative_to(self.root):
+            raise RuntimeError(f"Original input escapes install: {relative}")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != record["sha256"]:
+            raise RuntimeError(f"Original input changed during generation: {relative}")
+        return data
+
+    def load(self):
+        if self.library is not None:
+            return
+        folder = self.cache.parents[1] / "source" / REVISION
+        for package in ("tes4_export", "asset_convert", "asset_convert.texture", "asset_convert.nif"):
+            module = types.ModuleType(package)
+            module.__path__ = []
+            sys.modules[package] = module
+        order = ["asset_convert/texture/dds_codec.py", "asset_convert/texture/image_transcode.py"]
+        order += [relative for relative in INPUT_FILES if relative not in order]
+        for relative in order:
+            name = relative.removesuffix(".py").replace("/", ".")
+            upstream_module(name, *checked_source(folder, relative))
+        library_type = sys.modules["tes4_export.redguard_library"].RedguardLibrary
+        if not any(path.startswith("3dart/") for path in self.manifest["files"]):
+            sys.modules["tes4_export.redguard_library"].ART = "fxart"
+        self.library = library_type(self)
+        if sys.modules["tes4_export.redguard_library"].ART == "fxart":
+            self.library.image_rgba = self.raw_image
+        self.nif = sys.modules["tes4_export.redguard_nif"]
+        self.nif.textured_shape = self.shape
+        self.textures = self.nif.TextureWriter(self.library, self.cache / "textures")
+        self.contexts = {}
+        for entry in sorted(self.library.world_ini.maps.values(), key=lambda entry: entry.map_id):
+            if not self.exists(f"maps/{entry.scene}.RGM"):
+                continue
+            scene = self.library.scene(entry.scene)
+            names = {placed.model for placed in [*scene.statics, *scene.objects]}
+            names.update(self.library.rob(entry.scene)[0])
+            for name in names:
+                self.contexts.setdefault(name.lower(), set()).add(
+                    (self.library.scene_palette(entry.scene).lower(), entry.scene))
+
+    def raw_image(self, bank, image, palette):
+        from PIL import Image
+        record = self.manifest["images"].get(f"{palette.lower()}/{bank}_{image}")
+        if record is None:
+            raise RuntimeError(f"Missing rgpre-decoded original image: {palette}/{bank}_{image}")
+        path = Path(record["path"])
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != record["sha256"]:
+            raise RuntimeError(f"Decoded original image changed: {palette}/{bank}_{image}")
+        import io
+        with Image.open(io.BytesIO(data)) as decoded:
+            rgba = decoded.convert("RGBA")
+            return *rgba.size, rgba.tobytes()
+
+    def frames(self, scene, model):
+        import numpy as np
+        record = self.manifest["frames"].get(f"{scene.lower()}/{model.lower()}")
+        if record is None:
+            segments, _ = self.library.rob(scene)
+            embedded = segments.get(model.upper())
+            external = sys.modules["tes4_export.redguard_library"].ROB_EXTERNAL
+            if embedded is None or embedded.kind == external:
+                record = self.manifest["frames"].get(f"*/{model.lower()}")
+        if record is None:
+            raise RuntimeError(f"Missing rgpre-decoded original frames: {scene}/{model}")
+        path = Path(record["path"])
+        if source_digest(path) != record["sha256"]:
+            raise RuntimeError(f"Decoded original frames changed: {scene}/{model}")
+        to_skyrim = sys.modules["tes4_export.redguard_scene"].to_skyrim_dir
+        return np.array([[to_skyrim(vertex) for vertex in pose] for pose in json.loads(path.read_text())])
+
+    @staticmethod
+    def shape(name, relative, alpha, points, normals, uvs, triangles):
+        import numpy as np
+        return (np.asarray(points, np.float32), np.asarray(triangles, int),
+                np.asarray(uvs, np.float32), relative)
+
+    def shell(self, name):
+        from refine import read_shell
+        return read_shell(self.shapes(name))
+
+    def shapes(self, name):
+        self.load()
+        contexts = sorted(self.contexts.get(name, []))
+        if not contexts:
+            raise RuntimeError(f"Original model has no installed scene context: {name}")
+        palette, scene = contexts[0]
+        model = self.library.model(scene, name)
+        if model is None:
+            raise RuntimeError(f"Original model is missing: {scene}/{name}")
+        module = sys.modules["refine"]
+        module.read_nif = lambda raw: raw
+        module.collect_shapes = lambda raw: raw
+        return self.nif.model_shapes(model, palette, self.textures)
+
+    def image(self, stem, folder="island"):
+        self.load()
+        from PIL import Image
+        folder, stem = stem.split("/") if "/" in stem else (folder, stem)
+        parts = stem.split("_")
+        if len(parts) != 2 or not all(part.isdecimal() for part in parts):
+            raise RuntimeError(f"Unsupported original texture name: {folder}/{stem}")
+        palettes = sorted({entry.palette.lower() for entry in self.library.world_ini.maps.values()},
+                          key=lambda palette: (palette != folder.lower(), palette))
+        for palette in palettes:
+            if not self.exists(f"{sys.modules['tes4_export.redguard_library'].ART}/{palette}.COL"):
+                continue
+            if sys.modules["tes4_export.redguard_library"].ART == "fxart" and f"{palette}/{stem}" not in self.manifest["images"]:
+                continue
+            texture = self.textures.image(palette, *map(int, parts))
+            if texture is not None:
+                path = self.textures.root / texture[0].replace(chr(92), "/")
+                with Image.open(path) as image:
+                    return image.convert("RGB")
+        raise RuntimeError(f"Original texture is missing: {folder}/{stem}")
+
+
 def load_upstream(cache, offline=False):
     folder = cache / "source" / REVISION
     sources = {relative: checked_source(folder, relative, offline) for relative in FILES}
     upstream_module("skins", *sources["skins.py"])
     upstream_module("ornament", *sources["ornament.py"])
-    upstream_module("refine", *sources["refine.py"])
+    geometry = upstream_module("asset_convert.nif.render_shapes",
+                               *checked_source(folder, "asset_convert/nif/render_shapes.py", offline))
+    upstream_module("refine", *sources["refine.py"], {"carried_uv": geometry.carried_uv})
     upstream_module("thin", *sources["thin.py"])
     remodel = upstream_module("remodel", *sources["remodel.py"], {
         "ROOT": cache, "ARCHIVE": None, "OUTPUT": cache / "output", "POPEN_FLAGS": {},
@@ -165,73 +401,258 @@ def load_catalog(cache, catalog):
     bridge = types.ModuleType("overhaul_build")
     bridge.ROOT, bridge.OUTPUT, bridge.ARCHIVE = cache, cache / "output", None
     bridge.source_image = bridge.model_references = bridge.archive_files = bridge.publish = unavailable
+    if os.environ.get("CYRUS_REWORKED_INSTALL"):
+        inputs = OriginalInputs(cache, Path(os.environ["CYRUS_REWORKED_INSTALL"]))
+        bridge.source_image = inputs.image
+        bridge.original_shell = inputs.shell
+        sys.modules["scans"].source_image = inputs.image
     sys.modules["overhaul_build"] = bridge
     sys.path.insert(0, str(cache / "source" / REVISION))
+    if hasattr(bridge, "original_shell"):
+        inputs.load()
+        cage = sys.modules["cage_sculpt"]
+        cage.hold_heavy_lock = lambda *args: None
+        cage.os = types.SimpleNamespace(cpu_count=lambda: 3)
+        played = upstream_module("played", *sources["played.py"])
+        played.library = lambda: inputs.library
+        if inputs.manifest.get("frames"):
+            played.frames = inputs.frames
+        upstream_module("imperial_banners.pages", *sources["imperial_banners/pages.py"],
+                        {"get_asset_bytes": unavailable})
+        upstream_constants("tes4_export.redguard_swaps",
+                           *checked_source(cache / "source" / REVISION, "tes4_export/redguard_swaps.py"),
+                           {"TEX_DIR"})
+    if "statue.py" in sources:
+        upstream_module("surface_nets", *sources["surface_nets.py"], {
+            "hold_heavy_lock": lambda *args: None,
+            "worker_count": lambda: 2, "free_memory_mb": lambda: 4000,
+        })
+        statue = upstream_module("statue", *sources["statue.py"], {"POPEN_FLAGS": {}})
+        statue.subprocess = types.SimpleNamespace(run=cpu_bake_run, DEVNULL=subprocess.DEVNULL)
     return family, sources
 
 
-def export_model(family, model, cache, output, blender):
+def cpu_bake_run(command, **kwargs):
+    script_index = command.index("--python")
+    script = Path(command[script_index + 1])
+    if script.name != "bake_blender.py":
+        raise RuntimeError(f"Unexpected sculpt baking script: {script}")
+    expression = (
+        "import bpy,runpy,sys;"
+        f"namespace=runpy.run_path({str(script)!r},run_name='cyrus_upstream_bake');"
+        "namespace['main'].__globals__['use_gpu']=lambda:"
+        "(setattr(bpy.context.scene.render,'engine','CYCLES'),setattr(bpy.context.scene.cycles,'device','CPU'));"
+        "namespace['main'](*sys.argv[sys.argv.index('--')+1:])"
+    )
+    command = [*command[:script_index], "--threads", "2", "--python-expr", expression,
+               *command[script_index + 2:]]
+    return managed_run(command, **kwargs)
+
+
+def export_statue(module, name, cache, output, blender):
+    import io
     import numpy as np
-    from remodel import bake_openness, finish_job, payloads, Look
+    from PIL import Image
+    import statue
+    inputs = sys.modules["overhaul_build"].original_shell.__self__
+    specification = module.STATUES[name]
+    baked = statue.bake(name, specification, inputs.shapes(name), blender)
+    corners = np.load(baked / "mesh.npz")["corners"].copy()
+    corners[:, :3] /= specification.size
+    rows = np.column_stack([corners, np.ones((len(corners), 3))])
+    textures = statue.baked_textures(Path("textures"), name, baked)
+    images = []
+    for suffix in ("", "_n"):
+        with Image.open(io.BytesIO(textures[Path("textures") / f"{name}{suffix}.dds"])) as image:
+            images.append(image.convert("RGBA"))
+    materials = {name: {"rows": rows.tolist(), "dimensions": list(images[0].size),
+                       "color": encoded_pixels(images[0]), "normal": encoded_pixels(images[1]), "look": {}}}
+    if specification.fittings:
+        export_model(specification.fittings, name, cache, output, blender)
+        materials.update(json.loads((output / f"{name}.json").read_text())["materials"])
+    write_model(output, name, materials)
+
+
+def export_model(family, model, cache, output, blender):
+    from remodel import bake_openness, finish_job
 
     if not model or any(not (letter.isascii() and (letter.isalnum() or letter in "_#")) for letter in model):
         raise RuntimeError("Invalid upstream model filename")
     if model in family.rigs or family.wind is not None:
         raise RuntimeError("Upstream rig/wind requires a compatible Redguard animation bridge")
-    rows = family.models[model](None).joined()
+    bridge = sys.modules.get("overhaul_build")
+    shell = bridge.original_shell(model) if bridge is not None and hasattr(bridge, "original_shell") else None
+    rows = family.models[model](shell).joined()
     if not 1 <= len(rows) <= 64:
         raise RuntimeError("Upstream recipe exceeds supported material count or returned no geometry")
-    for key in rows:
-        look = family.looks.get(key, Look())
-        if look.files or look.cutout or look.solid != 1 or look.glow or look.mapped or look.through:
-            raise RuntimeError(f"Upstream {key} needs an unsupported imported/transparent/emissive material")
-        if key not in family.skins:
-            raise RuntimeError(f"Upstream {key} has no procedural skin painter")
+    check_materials(family, rows)
     work = cache / "work" / family.folder / model
     openness = bake_openness({model: rows}, blender, work, family.reach)[model]
     rows = finish_job((rows, openness, family.shade, family.thin))
+    materials = painted_materials(family, rows)
+    write_model(output, model, materials)
+    print(f"Upstream {family.folder}/{model}: {len(materials)} materials", flush=True)
+
+
+def check_materials(family, rows):
+    from remodel import Look
+    for key in rows:
+        skin = key.rpartition("/")[2]
+        look = family.looks.get(skin, Look())
+        if look.files or look.cutout or look.solid != 1 or look.glow or look.mapped or look.through:
+            raise RuntimeError(f"Upstream {key} needs an unsupported imported/transparent/emissive material")
+        if skin not in family.skins:
+            raise RuntimeError(f"Upstream {key} has no procedural skin painter")
+
+
+def painted_materials(family, rows):
+    import numpy as np
+    from remodel import payloads, Look
+    check_materials(family, rows)
     materials = {}
     for key, corners in rows.items():
+        skin = key.rpartition("/")[2]
         chunks = [np.asarray(part["verts"])[np.asarray(part["tris"], dtype=int)].reshape(-1, 11)
                   for part in payloads(corners)]
-        skin = family.skins[key]()
-        color, normal = skin.images()
-        if max(color.size) > 1024:
-            raise RuntimeError(f"Upstream {key} exceeds the supported map size; refusing to resample")
+        dimensions, color, normal = painted_skin(family.skins[skin])
         materials[key] = {
-            "rows": np.concatenate(chunks).tolist(), "dimensions": list(color.size),
-            "color": list(color.convert("RGBA").tobytes()),
-            "normal": list(normal.convert("RGBA").tobytes()),
-            "look": vars(family.looks.get(key, Look())),
+            "rows": np.concatenate(chunks).tolist(), "dimensions": list(dimensions),
+            "color": {"png": list(color)},
+            "normal": {"png": list(normal)},
+            "look": vars(family.looks.get(skin, Look())),
         }
+    return materials
+
+
+def load_hunding(cache, sources):
+    folder = cache / "source" / REVISION
+    sys.path[:0] = [str(folder / "harbor_wall"), str(folder / "town")]
+    importlib.import_module("wall")
+    sys.modules.pop("relief", None)
+    sys.path.insert(0, str(folder / "hunding/sculpt"))
+    upstream_module("source_cage", *sources["hunding/sculpt/source_cage.py"],
+                    {"read_nif": lambda raw: raw, "collect_shapes": lambda raw: raw})
+    preview = upstream_module("hunding_preview", *sources["hunding/sculpt/preview.py"])
+    preview.os = types.SimpleNamespace(cpu_count=lambda: 3)
+    module = upstream_module("hunding.build", *sources["hunding/build.py"], {"POPEN_FLAGS": {}})
+
+    def run(command, **kwargs):
+        if "--python" in command:
+            return cpu_bake_run(command, timeout=3600, **kwargs)
+        if Path(command[1]).resolve() != folder / "hunding/sculpt/preview.py":
+            raise RuntimeError("Unexpected Hunding sculpt worker")
+        before = sys.argv
+        try:
+            sys.argv = command[1:]
+            preview.main()
+        finally:
+            sys.argv = before
+
+    module.subprocess = types.SimpleNamespace(run=run)
+    module.build_shapes = lambda family, name, rows: {"": rows}
+    return module
+
+
+def export_hunding(module, cache, output, blender):
+    import io
+    import numpy as np
+    from PIL import Image
+    bridge = sys.modules["overhaul_build"]
+    raw = bridge.original_shell.__self__.shapes("hunding")
+    bridge.model_references = lambda archive, names: {"hunding": raw}
+    sys.modules["hunding_preview"].model_references = bridge.model_references
+    work = cache / "work/hunding"
+    work.mkdir(parents=True, exist_ok=True)
+    materials = {}
+    for name in module.PARTS:
+        module.sculpt_and_bake(name, blender, work, False)
+        corners = np.load(work / name / "mesh.npz")["corners"]
+        textures = module.part_textures(name, work / name)
+        images = [Image.open(io.BytesIO(textures[module.TEX_DIR / f"{name}{suffix}.dds"])).convert("RGBA")
+                  for suffix in ("", "_n")]
+        materials[name] = {"rows": np.column_stack([corners, np.ones((len(corners), 3))]).tolist(),
+                           "dimensions": list(images[0].size), "color": encoded_pixels(images[0]),
+                           "normal": encoded_pixels(images[1]), "look": {}}
+    materials.update(painted_materials(module.wall.FAMILY, module.wall_shapes(raw)))
+    write_model(output, "hunding", materials)
+
+
+def write_model(output, model, materials):
     output.mkdir(parents=True, exist_ok=True)
     temporary = output / f"{model}.{os.getpid()}.json.tmp"
     with temporary.open("w") as stream:
         json.dump({"revision": REVISION, "materials": materials}, stream, separators=(",", ":"), allow_nan=False)
-    if temporary.stat().st_size > 96 * 1024 * 1024:
+    if temporary.stat().st_size > 512 * 1024 * 1024:
         temporary.unlink()
         raise RuntimeError("Upstream model exceeds the supported decoding budget")
     temporary.replace(output / f"{model}.json")
-    print(f"Upstream {family.folder}/{model}: {len(materials)} materials", flush=True)
+
+
+def png_bytes(image):
+    import io
+    stream = io.BytesIO()
+    image.convert("RGBA").save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def encoded_pixels(image):
+    return {"png": list(png_bytes(image))}
+
+
+def painted_skin(painter):
+    """Paint a shared family skin once, retaining at most 32 MiB of lossless encoded pixels."""
+    if painter in PAINTED_SKINS:
+        result = PAINTED_SKINS.pop(painter)
+        PAINTED_SKINS[painter] = result
+        return result
+    color, normal = painter().images()
+    if color.size != normal.size or max(color.size) > 4096:
+        raise RuntimeError("Upstream skin has mismatched or oversized maps; refusing to resample")
+    result = color.size, png_bytes(color), png_bytes(normal)
+    size = len(result[1]) + len(result[2])
+    if size <= 32 * 1024 * 1024:
+        while sum(len(value[1]) + len(value[2]) for value in PAINTED_SKINS.values()) + size > 32 * 1024 * 1024:
+            PAINTED_SKINS.popitem(last=False)
+        PAINTED_SKINS[painter] = result
+    return result
 
 
 def family_job(cache, output, blender, catalog, name, requested, inventory):
-    cooperage, _ = load_catalog(cache, catalog)
-    module = cooperage if name == "cooperage" else importlib.import_module(f"{name}.build")
+    cooperage, sources = load_catalog(cache, catalog)
+    if name == "hunding":
+        module = load_hunding(cache, sources)
+    elif name == "armory":
+        _, table = checked_source(cache / "source" / REVISION, "tes4_export/redguard_armory.json")
+        module = upstream_module("armory.build", *sources["armory/build.py"], {
+            "shield_attach_transform": unavailable, "held_frame": unavailable,
+            "worn_frame": unavailable, "TABLE": json.loads(table),
+        })
+    elif name == "creatures":
+        module = upstream_module("creatures.build", *sources["creatures/build.py"],
+                                 {"BOATMAN_RIG": None, "oar": unavailable})
+    else:
+        module = cooperage if name == "cooperage" else importlib.import_module(f"{name}.build")
     family = getattr(module, "FAMILY", None)
-    if family is None:
+    statues = getattr(module, "STATUES", {})
+    if family is None and not statues and name != "hunding":
         raise RuntimeError("Separate upstream build path; no compatible Family entry point")
-    result = {"status": "loaded", "models": sorted(family.models), "results": {}}
+    models = {"hunding"} if name == "hunding" else (set(family.models) if family else set()) | set(statues)
+    result = {"status": "loaded", "models": sorted(models), "results": {}}
     if not inventory:
         identity = generation_identity(catalog, blender)
-        for model in sorted(requested & family.models.keys()):
+        for model in sorted(requested & models):
             try:
                 if completed_model(cache, output, model, identity):
                     result["results"][model] = {"status": "generated", "family": name, "checkpoint": "verified"}
                     print(f"Reusing verified upstream {name}/{model}", flush=True)
                     continue
                 print(f"Building upstream {name}/{model}", flush=True)
-                export_model(family, model, cache, output, blender)
+                if name == "hunding":
+                    export_hunding(module, cache, output, blender)
+                elif model in statues:
+                    export_statue(module, model, cache, output, blender)
+                else:
+                    export_model(family, model, cache, output, blender)
                 checkpoint = {
                     "identity": identity, "output": source_digest(output / f"{model}.json"),
                     "references": reference_digests(cache),
@@ -254,7 +675,9 @@ def generation_identity(catalog, blender):
         except importlib.metadata.PackageNotFoundError:
             versions[package] = None
     version = managed_run([str(blender), "--version"], check=True, capture_output=True, timeout=20).stdout.decode()
-    return {"catalog": catalog, "adapter": source_digest(Path(__file__)),
+    install = os.environ.get("CYRUS_REWORKED_INSTALL")
+    inputs = source_digest(Path(os.environ["CYRUS_REWORKED_INPUTS"])) if install else None
+    return {"catalog": catalog, "adapter": source_digest(Path(__file__)), "original_inputs": inputs,
             "python": sys.version, "packages": versions, "blender": version}
 
 
@@ -287,9 +710,19 @@ def run_family(cache, output, blender, catalog_path, name, requested, inventory)
                "--blender", str(blender), "--catalog", str(catalog_path), "--family", name,
                "--requested", str(request), "--receipt", str(receipt), "--parent", str(os.getpid())]
     try:
-        managed_run(command, check=True, timeout=3600, start_new_session=os.name != "nt")
+        managed_run(command, check=True, timeout=3600 * (1 if inventory else max(1, len(requested))),
+                    start_new_session=os.name != "nt")
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
-        return {"status": "unavailable", "reason": str(error)}
+        result = {"status": "unavailable", "reason": str(error)}
+        if not inventory:
+            identity = generation_identity(json.loads(catalog_path.read_text()), blender)
+            result["results"] = {
+                model: ({"status": "generated", "family": name, "checkpoint": "verified"}
+                        if completed_model(cache, output, model, identity)
+                        else {"status": "original", "family": name, "reason": str(error)})
+                for model in sorted(requested)
+            }
+        return result
     return json.loads(receipt.read_text())
 
 
@@ -297,6 +730,8 @@ def generate_catalog(cache, output, blender, catalog, requested):
     if catalog["revision"] != REVISION:
         raise RuntimeError("Upstream catalogue revision mismatch")
     FILES.update(catalog["files"])
+    if os.environ.get("CYRUS_REWORKED_INSTALL"):
+        snapshot_install(cache, Path(os.environ["CYRUS_REWORKED_INSTALL"]))
     folder = cache / "source" / REVISION
     for relative in FILES:
         checked_source(folder, relative)
@@ -332,7 +767,9 @@ def generate_catalog(cache, output, blender, catalog, requested):
         catalog_path.unlink(missing_ok=True)
     generated = sorted(model for model, result in coverage["models"].items() if result["status"] == "generated")
     coverage["provenance"] = {
-        "sources": catalog["files"], "python": sys.version,
+        "sources": catalog["files"], "input_sources": INPUT_FILES, "metadata_sources": METADATA_FILES,
+        "original_inputs": (source_digest(Path(os.environ["CYRUS_REWORKED_INPUTS"]))
+                            if os.environ.get("CYRUS_REWORKED_INSTALL") else None), "python": sys.version,
         "references": reference_digests(cache),
     }
     for name, value in (("coverage.json", coverage), ("models.json", generated)):

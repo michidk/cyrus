@@ -23,7 +23,9 @@ pub(crate) struct UpstreamModel {
 struct Material {
     rows: Vec<[f32; 11]>,
     dimensions: [u32; 2],
+    #[serde(with = "super::pixels")]
     color: Vec<u8>,
+    #[serde(with = "super::pixels")]
     normal: Vec<u8>,
     #[serde(default)]
     look: Look,
@@ -47,7 +49,7 @@ impl UpstreamModel {
         );
         let file = folder.join(format!("{model}.json"));
         ensure!(
-            file.metadata()?.len() <= 96 * 1024 * 1024,
+            file.metadata()?.len() <= 512 * 1024 * 1024,
             "{}: upstream output exceeds budget",
             file.display()
         );

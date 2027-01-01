@@ -497,6 +497,12 @@
     "weapons/forging.py": "95d395810d3765d96228c8afb5548d49066c95e393ad9cfc37870871be5a6dc3",
     "weapons/pages.py": "7484cbad67a9c013f44a10081678c47c7edb6bc866b7a04687709fced9b29e95",
     "woven/build.py": "e5cdf79df611b32e9c0491e2110ba45167fb8e1555ebb4a3643375a1c8c6fe9d",
-    "yard_pieces/build.py": "3fa20e3a28f99bcc023371d09887314527649d90e400972546acdf0ab60cb64f"
+    "yard_pieces/build.py": "3fa20e3a28f99bcc023371d09887314527649d90e400972546acdf0ab60cb64f",
+    "grass/cards.json": "2e813697458d6455614feb12f382a0206232e4bcf7f3a8a657dc50e0fb27c8d5",
+    "grass/plants.json": "4d08527de08fdb159c6ae22c451f4737799ebefcfb92726c96e19ec5cfd96a6b",
+    "papers/west_tamriel.json": "c146c88fc3dfcca3719e55304108173bc306831427631682f5b2815ff743c449",
+    "scenery/moat.json": "457ad5ebe6fee80d357d048005e507811dd1bda7ecb8b2dcd79fe16983cfb4d6",
+    "scenery/moat_lines.json": "d085bb36835dd02120431baed1c6766a41f4ab7123b1d242fe4195005d9a0154",
+    "tomes/texts.json": "c9bcecc461595d214f38e27ad0b04a1b55d7c93e951b873c8da6eb90968c4ac0"
   }
 }
