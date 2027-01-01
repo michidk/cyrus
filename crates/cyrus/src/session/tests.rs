@@ -19,6 +19,41 @@ fn catalog_order_merges_storage_sources_by_time_and_keeps_metadata() {
 }
 
 #[test]
+fn catalog_prefers_native_descriptions_without_removing_original_only_saves() {
+    let native = json!({"slot": 2, "description": "Harbour", "revision": "native-r1"});
+    let duplicate = json!({"slot": 12, "description": "Harbour", "source": {"type": "original", "world_id": 6}});
+    let distinct =
+        json!({"slot": 2, "description": "Palace", "source": {"type": "original", "world_id": 30}});
+    let case_distinct = json!({"slot": 13, "description": "HARBOUR", "source": {"type": "original", "world_id": 6}});
+    assert_eq!(
+        ordered_slot_values(vec![
+            (1000, 2, native.clone()),
+            (4000, 12, duplicate.clone()),
+            (3000, 2, distinct.clone()),
+            (2000, 13, case_distinct.clone()),
+        ]),
+        vec![distinct.clone(), case_distinct, native]
+    );
+    assert_eq!(
+        ordered_slot_values(vec![
+            (4000, 12, duplicate.clone()),
+            (3000, 2, distinct.clone())
+        ]),
+        vec![duplicate, distinct]
+    );
+}
+
+#[test]
+fn catalog_keeps_separate_native_saves_with_the_same_description() {
+    let first = json!({"slot": 2, "description": "Harbour", "revision": "r1"});
+    let second = json!({"slot": 3, "description": "Harbour", "revision": "r2"});
+    assert_eq!(
+        ordered_slot_values(vec![(1000, 2, first.clone()), (2000, 3, second.clone())]),
+        vec![second, first]
+    );
+}
+
+#[test]
 fn sample_resolution_without_playback_does_not_read_audio_files() -> Result<()> {
     let cache = tempfile::tempdir()?;
     assert!(

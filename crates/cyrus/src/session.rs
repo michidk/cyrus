@@ -1091,6 +1091,17 @@ fn submit(prepared: PreparedLoad, world: &mut World, saved_game: bool) -> Result
 }
 
 fn ordered_slot_values(mut slots: Vec<(u64, u16, Value)>) -> Vec<Value> {
+    let native_descriptions = slots
+        .iter()
+        .filter(|(_, _, value)| value["source"]["type"] != "original")
+        .filter_map(|(_, _, value)| value["description"].as_str().map(str::to_owned))
+        .collect::<std::collections::BTreeSet<_>>();
+    slots.retain(|(_, _, value)| {
+        value["source"]["type"] != "original"
+            || value["description"]
+                .as_str()
+                .is_none_or(|description| !native_descriptions.contains(description))
+    });
     slots.sort_by_key(|(modified_ms, slot, _)| (std::cmp::Reverse(*modified_ms), *slot));
     slots.into_iter().map(|(_, _, value)| value).collect()
 }

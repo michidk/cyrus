@@ -61,6 +61,14 @@ An original import rejected after restoring the prior world reopens the Load
 book and displays that error instead of silently resuming gameplay.
 Original entries cannot overwrite or delete an installed save. Install-backed listing tests
 use `REDGUARD_ORIGINAL_SAVE_INSTALL=/path/to/Redguard` and report a skip when absent.
+Loading an original does not convert it on disk or write a native save. Saving
+requires a separate request and writes only the native slot store. The combined
+book list prefers a native entry over originals with the exact same description;
+this is a display preference, not proof that their gameplay states are identical.
+It neither removes nor changes an original file. Removing or renaming the native
+entry makes the original visible again. Originals with different descriptions
+remain visible even when numeric slots coincide. Separate native saves remain
+visible even when their descriptions match.
 
 The public adapter regression uses an existing replay-controlled native process:
 `python3 dev/scripts/verify-original-slot.py --port 7117 --slot SLOT --world WORLD

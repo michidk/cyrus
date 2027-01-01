@@ -293,6 +293,62 @@ mod tests {
         );
     }
     #[test]
+    fn native_save_overwrite_and_delete_preserve_original_slot_files() {
+        use super::super::slots::SlotStore;
+        use cyrus_control::SlotOperation;
+
+        let install = Install::new();
+        let original = install.slot(2, 15);
+        let original_path = install.0.join("savegame/SAVEGAME.002/SAVEGAME.SAV");
+        let original_time = std::fs::metadata(&original_path)
+            .unwrap()
+            .modified()
+            .unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let store = SlotStore {
+            root: state.path().join("slots"),
+        };
+        assert!(store.delete(2, "").is_err());
+        let created = store
+            .publish(
+                store
+                    .plan(SlotOperation::Create {
+                        description: "SYNTHETI".into(),
+                    })
+                    .unwrap(),
+                b"native document",
+            )
+            .unwrap();
+        assert_eq!(created.slot, 2);
+        assert!(store.delete(2, "").is_err());
+        let replaced = store
+            .publish(
+                store
+                    .plan(SlotOperation::Overwrite {
+                        slot: 2,
+                        revision: created.revision,
+                        description: "RENAMED".into(),
+                    })
+                    .unwrap(),
+                b"replacement native document",
+            )
+            .unwrap();
+        store.delete(2, &replaced.revision).unwrap();
+        assert!(store.list().unwrap().is_empty());
+        assert_eq!(std::fs::read(&original_path).unwrap(), original);
+        assert_eq!(
+            std::fs::metadata(&original_path)
+                .unwrap()
+                .modified()
+                .unwrap(),
+            original_time
+        );
+        let originals = list(&install.0).unwrap();
+        assert_eq!(originals.len(), 1);
+        assert_eq!(originals[0].description, "SYNTHETI");
+    }
+
+    #[test]
     fn original_listing_reads_metadata_without_loading_world_payloads() {
         let install = Install::new();
         install.slot(2, 15);
