@@ -72,7 +72,7 @@ jobs:
   # Builds start alongside verify; publishing still requires it.
   native:
     name: Native (${{ matrix.target }})
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.timeout_minutes || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +84,7 @@ jobs:
           # Keep Intel builds independent of the ARM hosted-runner capacity pool.
           - os: macos-15-intel
             target: x86_64-apple-darwin
+            timeout_minutes: 180
           - os: macos-15
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}

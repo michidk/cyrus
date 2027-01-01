@@ -350,6 +350,17 @@ done
             # PR runs add an event condition after the platform test, so match the platform test itself.
             self.assertEqual(tracing_steps.count("runner.os == 'Linux' || runner.os == 'Windows'"), 2)
 
+    def test_intel_release_budget_covers_cold_native_and_guest_builds(self):
+        workflow = (Path(__file__).parents[3] / ".github/workflows/build-release.yml").read_text()
+        native = workflow.split("  native:\n", 1)[1].split("\n  web:", 1)[0]
+        self.assertIn("timeout-minutes: ${{ matrix.timeout_minutes || 90 }}", native)
+        entries = native.split("        include:\n", 1)[1].split("    runs-on:", 1)[0]
+        overrides = [entry for entry in entries.split("          - os:") if "timeout_minutes:" in entry]
+        self.assertEqual(len(overrides), 1)
+        self.assertIn("macos-15-intel", overrides[0])
+        self.assertIn("target: x86_64-apple-darwin", overrides[0])
+        self.assertIn("timeout_minutes: 180", overrides[0])
+
     def test_pr_standard_artifacts_publish_before_optional_raytracing(self):
         workflow = (Path(__file__).parents[3] / ".github/workflows/pr-artifacts.yml").read_text()
         native = workflow.split("  native:\n", 1)[1].split("\n  web:", 1)[0]
