@@ -294,6 +294,146 @@ fn model_color_planes_use_the_original_top_edge_anchor() {
 }
 
 #[test]
+fn overridden_geometry_reaches_the_clipped_draw_in_the_same_frame() {
+    use crate::pose_override::{PoseOverride, VertexWeights};
+    use bevy::asset::AssetPlugin;
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
+        .init_asset::<Mesh>()
+        .init_asset::<Image>()
+        .init_asset::<SceneMaterial>()
+        .init_resource::<Fidelity>();
+    register(&mut app);
+    app.add_systems(
+        PostUpdate,
+        crate::pose_override::apply.in_set(crate::animation::PoseRender),
+    );
+    let mut owned_mesh = mesh();
+    owned_mesh.insert_attribute(
+        crate::animation::ATTRIBUTE_FACE_NORMAL,
+        vec![[0., 0., 1.]; 3],
+    );
+    let source_mesh = app
+        .world_mut()
+        .resource_mut::<Assets<Mesh>>()
+        .add(owned_mesh);
+    let lights = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    let mut extension = material();
+    extension.lights = lights;
+    let material_handle =
+        app.world_mut()
+            .resource_mut::<Assets<SceneMaterial>>()
+            .add(SceneMaterial {
+                base: StandardMaterial::default(),
+                extension,
+            });
+    app.world_mut().spawn((
+        ViewCamera,
+        Camera {
+            viewport: Some(bevy::camera::Viewport {
+                physical_size: UVec2::new(640, 480),
+                ..default()
+            }),
+            ..default()
+        },
+        Transform::IDENTITY,
+        Projection::Perspective(PerspectiveProjection::default()),
+    ));
+    let owner = app
+        .world_mut()
+        .spawn((
+            Transform::IDENTITY,
+            PoseOverride {
+                key: 1,
+                matrices: vec![Mat4::IDENTITY],
+                weights: vec![VertexWeights(vec![(0, 1.)]); 3].into(),
+                source: None,
+            },
+        ))
+        .id();
+    let source = app
+        .world_mut()
+        .spawn((
+            ChildOf(owner),
+            Mesh3d(source_mesh),
+            MeshMaterial3d(material_handle),
+            Transform::IDENTITY,
+            Visibility::Inherited,
+            GltfExtras {
+                value: serde_json::json!({
+                    "rgpre_admission": {"version": 1, "radius_fixed": 768,
+                        "polygons": [{"vertices": [0, 1, 2], "normal": [0, 0, 1]}]},
+                    "rgpre_geometry": {"version": 1, "source_vertices": [[0, 0], [1, 0], [2, 0]]}
+                })
+                .to_string(),
+            },
+        ))
+        .id();
+    app.update();
+    app.update();
+    for translation in [0.002, 0.004, -0.003] {
+        app.world_mut()
+            .resource_mut::<Messages<AssetEvent<Mesh>>>()
+            .clear();
+        app.world_mut()
+            .get_mut::<PoseOverride>(owner)
+            .unwrap()
+            .matrices[0] = Mat4::from_translation(Vec3::X * translation);
+        app.update();
+        let world = app.world();
+        let meshes = world.resource::<Assets<Mesh>>();
+        let source_handle = &world.get::<Mesh3d>(source).unwrap().0;
+        let draw = world.get::<Source>(source).unwrap().draw;
+        let draw_handle = &world.get::<Mesh3d>(draw).unwrap().0;
+        let expected = draw_mesh(
+            meshes.get(source_handle).unwrap(),
+            &model(),
+            None,
+            Mat4::IDENTITY,
+            Mat4::IDENTITY,
+            Vec2::new(1.0, 1.0),
+            [640., 480.],
+            &material(),
+            &Image::default(),
+            false,
+            &mut Preparation::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            meshes
+                .get(draw_handle)
+                .unwrap()
+                .attribute(Mesh::ATTRIBUTE_POSITION),
+            expected.attribute(Mesh::ATTRIBUTE_POSITION),
+            "a stationary camera must consume this frame's owned deformation",
+        );
+    }
+    app.world_mut()
+        .get_mut::<PoseOverride>(owner)
+        .unwrap()
+        .matrices[0] = Mat4::from_rotation_translation(
+        Quat::from_rotation_y(std::f32::consts::PI),
+        Vec3::NEG_Z * 0.2,
+    );
+    app.update();
+    let world = app.world();
+    let draw = world.get::<Source>(source).unwrap().draw;
+    let handle = &world.get::<Mesh3d>(draw).unwrap().0;
+    let mesh = world.resource::<Assets<Mesh>>().get(handle).unwrap();
+    assert!(
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap()
+            .is_empty(),
+        "owned facing normals apply even without an ordinary frame binding"
+    );
+}
+
+#[test]
 fn source_and_draw_keep_distinct_meshes_and_share_material_changes() {
     use bevy::asset::AssetPlugin;
     let mut app = App::new();

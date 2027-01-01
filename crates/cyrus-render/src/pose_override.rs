@@ -30,6 +30,7 @@ pub(crate) struct FrozenPrimitive {
     private: Handle<Mesh>,
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
+    face_normals: Option<Vec<[f32; 3]>>,
     vertices: Vec<usize>,
 }
 
@@ -62,12 +63,16 @@ pub(crate) fn apply(
         &mut Mesh3d,
         Option<&GltfExtras>,
         Option<&FrozenPrimitive>,
+        Option<&MeshMaterial3d<StandardMaterial>>,
     )>,
 ) {
     let Some(mut meshes) = meshes else {
         return;
     };
-    for (entity, parent, mut mesh, extras, frozen) in &mut primitives {
+    for (entity, parent, mut mesh, extras, frozen, unprepared_material) in &mut primitives {
+        if unprepared_material.is_some() {
+            continue;
+        }
         let claim = std::iter::once(parent.parent())
             .chain(parents.iter_ancestors(parent.parent()))
             .find_map(|owner| overrides.get(owner).ok())
@@ -120,6 +125,23 @@ pub(crate) fn apply(
                 }
                 private.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
                 private.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+                if let Some(face_normals) = &frozen.face_normals {
+                    let face_normals: Vec<_> = face_normals
+                        .iter()
+                        .zip(&frozen.vertices)
+                        .map(|(normal, &vertex)| {
+                            deform(
+                                Vec3::ZERO,
+                                Vec3::from_array(*normal),
+                                &claim.weights[vertex],
+                                &claim.matrices,
+                            )
+                            .1
+                            .to_array()
+                        })
+                        .collect();
+                    private.insert_attribute(crate::animation::ATTRIBUTE_FACE_NORMAL, face_normals);
+                }
                 private.final_aabb = None;
                 if let Some(bounds) = private.get_aabb() {
                     commands.entity(entity).insert(bounds);
@@ -161,7 +183,8 @@ pub(crate) fn apply(
         {
             continue;
         }
-        let (positions, normals) = if let Some((handle, name, frame)) = &claim.source {
+        let (positions, normals, face_normals) = if let Some((handle, name, frame)) = &claim.source
+        {
             let Some(model) = animations
                 .as_deref()
                 .and_then(|assets| assets.get(handle))
@@ -173,9 +196,22 @@ pub(crate) fn apply(
             else {
                 continue;
             };
-            (geometry.positions, geometry.normals)
+            (
+                geometry.positions,
+                geometry.normals,
+                Some(geometry.face_normals),
+            )
         } else {
-            (positions.clone(), normals.clone())
+            let face_normals = match source.attribute(crate::animation::ATTRIBUTE_FACE_NORMAL) {
+                Some(VertexAttributeValues::Float32x3(values))
+                    if values.len() == positions.len() =>
+                {
+                    Some(values.clone())
+                }
+                Some(_) => continue,
+                None => None,
+            };
+            (positions.clone(), normals.clone(), face_normals)
         };
         let mut source = source.clone();
         let (deformed_positions, deformed_normals): (Vec<_>, Vec<_>) = positions
@@ -194,6 +230,23 @@ pub(crate) fn apply(
             .unzip();
         source.insert_attribute(Mesh::ATTRIBUTE_POSITION, deformed_positions);
         source.insert_attribute(Mesh::ATTRIBUTE_NORMAL, deformed_normals);
+        if let Some(face_normals) = &face_normals {
+            let deformed: Vec<_> = face_normals
+                .iter()
+                .zip(&mapping.source_vertices)
+                .map(|(normal, vertex)| {
+                    deform(
+                        Vec3::ZERO,
+                        Vec3::from_array(*normal),
+                        &claim.weights[vertex[0] as usize],
+                        &claim.matrices,
+                    )
+                    .1
+                    .to_array()
+                })
+                .collect();
+            source.insert_attribute(crate::animation::ATTRIBUTE_FACE_NORMAL, deformed);
+        }
         source.final_aabb = None;
         if let Some(bounds) = source.get_aabb() {
             commands.entity(entity).insert(bounds);
@@ -205,6 +258,7 @@ pub(crate) fn apply(
             private: private.clone(),
             positions,
             normals,
+            face_normals,
             vertices: mapping
                 .source_vertices
                 .into_iter()
@@ -219,6 +273,109 @@ pub(crate) fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owned_deformation_waits_for_material_geometry_conversion() {
+        use bevy::asset::AssetPlugin;
+        use bevy::mesh::PrimitiveTopology;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .add_systems(Update, apply);
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default());
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0., 0., 0.]; 3]);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0., 1., 0.]; 3]);
+        mesh.insert_attribute(
+            crate::animation::ATTRIBUTE_FACE_NORMAL,
+            vec![[0., 0., 1.]; 3],
+        );
+        let original = app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(mesh.clone());
+        let owner = app
+            .world_mut()
+            .spawn(PoseOverride {
+                key: 1,
+                matrices: vec![Mat4::from_translation(Vec3::Y)],
+                weights: vec![VertexWeights(vec![(0, 1.)]); 3].into(),
+                source: None,
+            })
+            .id();
+        let primitive = app
+            .world_mut()
+            .spawn((
+                ChildOf(owner),
+                Mesh3d(original.clone()),
+                MeshMaterial3d::<StandardMaterial>(Handle::default()),
+                GltfExtras {
+                    value: serde_json::json!({"rgpre_geometry": {
+                        "version": 1, "source_vertices": [[0, 0], [1, 0], [2, 0]]
+                    }})
+                    .to_string(),
+                },
+            ))
+            .id();
+        app.update();
+        assert!(app.world().get::<FrozenPrimitive>(primitive).is_none());
+        assert_eq!(app.world().get::<Mesh3d>(primitive).unwrap().0, original);
+
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0.5, 0.5, 0.5, 1.]; 3]);
+        let converted = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+        app.world_mut()
+            .entity_mut(primitive)
+            .remove::<MeshMaterial3d<StandardMaterial>>()
+            .insert(Mesh3d(converted.clone()));
+        app.update();
+        app.world_mut()
+            .get_mut::<PoseOverride>(owner)
+            .unwrap()
+            .matrices[0] = Mat4::from_rotation_translation(
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Vec3::Y * 2.,
+        );
+        app.update();
+        let world = app.world();
+        let private = &world.get::<Mesh3d>(primitive).unwrap().0;
+        let meshes = world.resource::<Assets<Mesh>>();
+        let deformed = meshes.get(private).unwrap();
+        assert_eq!(
+            deformed
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .unwrap()
+                .as_float3()
+                .unwrap(),
+            &[[0., 2., 0.]; 3]
+        );
+        assert_eq!(
+            deformed.attribute(Mesh::ATTRIBUTE_COLOR),
+            meshes
+                .get(&converted)
+                .unwrap()
+                .attribute(Mesh::ATTRIBUTE_COLOR)
+        );
+        for normal in deformed
+            .attribute(crate::animation::ATTRIBUTE_FACE_NORMAL)
+            .unwrap()
+            .as_float3()
+            .unwrap()
+        {
+            assert!((Vec3::from_array(*normal) + Vec3::Y).length() < 1e-5);
+        }
+        for normal in deformed
+            .attribute(Mesh::ATTRIBUTE_NORMAL)
+            .unwrap()
+            .as_float3()
+            .unwrap()
+        {
+            assert!((Vec3::from_array(*normal) - Vec3::Z).length() < 1e-5);
+        }
+        app.world_mut().entity_mut(owner).remove::<PoseOverride>();
+        app.update();
+        assert_eq!(app.world().get::<Mesh3d>(primitive).unwrap().0, converted);
+    }
+
     #[test]
     fn jointed_vertex_weights_preserve_normals_and_move_limbs_independently() {
         let matrices = [

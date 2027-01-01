@@ -60,7 +60,7 @@ pub(super) fn register(app: &mut App) {
         prepare
             .after(TransformSystems::Propagate)
             .after(bevy::camera::CameraUpdateSystems)
-            .after(crate::animation::apply_poses)
+            .after(crate::animation::PoseRender)
             .before(bevy::asset::AssetEventSystems),
     )
     .add_systems(PostUpdate, swap_for_modern_lighting.before(prepare))
@@ -236,6 +236,7 @@ fn prepare(
             &mut Source,
             Option<Ref<crate::animation::BoundFrameMesh>>,
             Ref<GltfExtras>,
+            Has<crate::pose_override::FrozenPrimitive>,
         ),
         Without<Draw>,
     >,
@@ -320,7 +321,7 @@ fn prepare(
             }
         });
     }
-    for (mesh, transform, material, mut source, animated, extras) in &mut sources {
+    for (mesh, transform, material, mut source, animated, extras, owned) in &mut sources {
         if extras.is_changed() {
             let refreshed = (|| -> anyhow::Result<_> {
                 let model = Model::parse(&extras.value)?
@@ -405,6 +406,7 @@ fn prepare(
         if source.previous.as_ref() == Some(&key)
             && meshes.contains(&draw.0)
             && meshes.contains(&mesh.0)
+            && !mesh.is_changed()
             && !animated.as_ref().is_some_and(|pose| pose.is_changed())
             && !changed_meshes.contains(&mesh.0.id())
             && !changed_images.contains(&extension.lights.id())
@@ -431,7 +433,11 @@ fn prepare(
             viewport.to_array(),
             extension,
             lights,
-            animated.is_some(),
+            animated.is_some()
+                || (owned
+                    && original
+                        .attribute(crate::animation::ATTRIBUTE_FACE_NORMAL)
+                        .is_some()),
             &mut clip,
         );
         match result {

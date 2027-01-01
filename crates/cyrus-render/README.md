@@ -114,6 +114,12 @@ from that asset when it becomes available again, including under the same handle
   from a checkpoint.
 - Presentation never advances script stages: logical poses, health, inventory
   and dialogue are owned by `cyrus-game`/`cyrus-script`; this crate presents them.
+- Owned deformation waits for source material geometry conversion before freezing a
+  private mesh, so conversion cannot replace the draw's handle while physics keeps
+  updating an abandoned mesh. Releasing ownership restores the converted source.
+  Frozen frame polygon-facing normals deform independently of shading normals, so
+  rotated limbs do not retain their pre-deformation backface decisions. Clipping
+  uses these normals even when ownership began before ordinary frame binding.
 - Runtime admission constructs external model snapshots from explicit logical model, frame
   and installed texture-set inputs, recording the independently loaded hidden root's source
   identity. Local transform and visibility are supplied by the host. Stored actor affine
@@ -124,7 +130,9 @@ from that asset when it becomes available again, including under the same handle
   same frame, before asset notifications publish, by comparing their values. An in-place
   source mesh edit applies in the same frame when it marks its entity (animation poses
   and pose overrides do) and otherwise on the next frame, so a mesh written elsewhere
-  (water, animation) never re-clips every model. Missing source
+  (water, animation) never re-clips every model. Clipping consumes the complete
+  pose-render set, including owned deformation, and both cache gates honor the
+  source entity's mesh change marker without waiting for asset events. Missing source
   meshes, source materials or runtime light tables retire the prepared draw until the
   inputs return, including restoration under the same handles. A lost prepared draw mesh
   is rebuilt from the retained source without replacing that source.
