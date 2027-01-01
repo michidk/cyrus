@@ -8,6 +8,7 @@ mod fidelity;
 mod hud_text;
 mod material_preparation;
 mod model_view;
+mod modern_water;
 mod player;
 mod player_export;
 mod player_model;

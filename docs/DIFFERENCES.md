@@ -192,7 +192,8 @@ every value is a Modern tuning choice:
 - calm water: models whose texture SURFACE.INI marks as water reflect like the sea, without its
   ripples, where they face up; a waterfall does not mirror;
 - with the `modern-water` mod, the sea moves in several crossing, sharp-crested waves that calm towards the
-  shore, with ripples whose crests bend so they never line up into stripes. Foam breaks along the
+  shore. Wave strength and phase vary locally, and drifting, rotated noise layers replace regular
+  ripple trains to reduce repeating reflection patterns. Foam breaks along the
   shore, running up and back with the swash while wash lines roll in, and the beach behind is darker
   and glossier where the swash wets it. The foam follows the waterline the terrain textures draw:
   the beach tiles SURFACE.INI marks as water draw it across the cell, and elsewhere it is the

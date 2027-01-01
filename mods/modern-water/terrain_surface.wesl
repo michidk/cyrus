@@ -31,12 +31,20 @@ fn water_wave(position: vec2<f32>, seconds: f32, amplitude: f32, cell: f32, calm
     for (var i = 0u; i < 4u; i++) {
         let w = wave(i);
         let k = tau / (w.length * cell);
-        let phase = dot(position, w.direction) * k - seconds * w.speed * tau / w.length;
+        let variation_scale = 0.18 / cell;
+        let variation = water_noise_gradient(position * variation_scale
+            + vec2(f32(i) * 17.3, seconds * 0.035));
+        let envelope = 0.55 + 0.45 * variation.x;
+        let phase = dot(position, w.direction) * k - seconds * w.speed * tau / w.length
+            + variation.x * 5.0;
         // A sharpened sine: crests narrower than troughs, as wind waves are.
         let s = sin(phase);
         let shaped = s * (1.0 - 0.25 * (1.0 - abs(s)));
-        height += w.share * shaped;
-        slope += w.share * cos(phase) * (0.75 + 0.5 * abs(s)) * k * w.direction;
+        height += w.share * envelope * shaped;
+        let variation_slope = variation.yz * variation_scale;
+        let phase_slope = k * w.direction + variation_slope * 5.0;
+        slope += w.share * (envelope * cos(phase) * (0.75 + 0.5 * abs(s))
+            * phase_slope + shaped * 0.45 * variation_slope);
     }
     let scale = amplitude * (1.0 - 0.6 * calm);
     return vec3(height * scale, slope * scale);
@@ -48,13 +56,12 @@ fn water_wave(position: vec2<f32>, seconds: f32, amplitude: f32, cell: f32, calm
 fn water_ripple(position: vec2<f32>, seconds: f32, distance: f32) -> vec2<f32> {
     let near = 1.0 - smoothstep(12.0, 45.0, distance);
     let far = 1.0 - smoothstep(50.0, 220.0, distance);
-    // Noise bends the larger ripples' crests, which would otherwise line up into regular stripes.
-    let bend = water_noise(position * 0.06) * 9.0;
-    let a = sin(dot(position, vec2(1.3, 0.7)) - seconds * 1.7 + bend);
-    let b = sin(dot(position, vec2(-0.6, 2.1)) - seconds * 2.3 - bend * 0.7);
-    let c = sin(dot(position, vec2(3.7, -2.9)) + seconds * 3.1);
-    let d = sin(dot(position, vec2(-4.9, -1.3)) - seconds * 2.7);
-    return vec2(a * 0.6, b * 0.6) * far + vec2(c * 0.3 + d * 0.2, d * 0.3 - c * 0.2) * near;
+    let coarse = water_noise_gradient(position * 0.45 + vec2(-seconds * 0.19, seconds * 0.11));
+    let turned = vec2(0.8 * position.x - 0.6 * position.y, 0.6 * position.x + 0.8 * position.y);
+    let middle = water_noise_gradient(turned * 0.83 + vec2(seconds * 0.13, -seconds * 0.27));
+    let fine = water_noise_gradient(position * 1.71 + vec2(-seconds * 0.31, -seconds * 0.17));
+    let middle_slope = vec2(0.8 * middle.y + 0.6 * middle.z, -0.6 * middle.y + 0.8 * middle.z);
+    return (coarse.yz * 0.6 + middle_slope * 0.35) * far + fine.yz * 0.25 * near;
 }
 
 fn hash(cell: vec2<f32>) -> f32 {
@@ -62,12 +69,24 @@ fn hash(cell: vec2<f32>) -> f32 {
 }
 
 // Smooth value noise in 0..1.
-fn water_noise(position: vec2<f32>) -> f32 {
+fn water_noise_gradient(position: vec2<f32>) -> vec3<f32> {
     let cell = floor(position);
     let f = fract(position);
-    let u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), u.x),
-               mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0)), u.x), u.y);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let derivative = 30.0 * f * f * (f - 1.0) * (f - 1.0);
+    let lower_left = hash(cell);
+    let lower_right = hash(cell + vec2(1.0, 0.0));
+    let upper_left = hash(cell + vec2(0.0, 1.0));
+    let upper_right = hash(cell + vec2(1.0));
+    let lower = mix(lower_left, lower_right, u.x);
+    let upper = mix(upper_left, upper_right, u.x);
+    return vec3(mix(lower, upper, u.y),
+        mix(lower_right - lower_left, upper_right - upper_left, u.y) * derivative.x,
+        (upper - lower) * derivative.y);
+}
+
+fn water_noise(position: vec2<f32>) -> f32 {
+    return water_noise_gradient(position).x;
 }
 
 // Foam at the drawn waterline, 0..1, on water `land` texels from it (10 or more: none near);
