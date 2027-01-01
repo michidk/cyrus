@@ -1,6 +1,6 @@
 //! Real WebAssembly guest/host exercise, optionally with offscreen GPU capture.
 use super::*;
-use crate::{Catalog, Entry, add_components_to_linker, particles};
+use crate::{Catalog, Entry, add_components_to_linker, geometry, particles};
 use bevy::asset::AssetPlugin;
 use bevy_hanabi::{EffectAsset, HanabiPlugin, ParticleEffect};
 use std::path::PathBuf;
@@ -13,15 +13,18 @@ fn setup(
     guest: Res<GuestPath>,
     mut mods: Mods,
     mut catalog: ResMut<Catalog>,
-    mut host: Query<(&mut Settings, &mut Damage)>,
+    mut host: Query<(&mut Settings, &mut Damage, &mut geometry::Geometry)>,
 ) {
     let entry = &mut catalog.entries[0];
     let instance = mods.spawn(guest.0.clone(), Some(entry.manifest.name.clone()));
     mods.enable_access(instance, ModAccess::World);
     entry.instance = Some(instance);
-    let (mut settings, mut damage) = host.single_mut().unwrap();
+    let (mut settings, mut damage, mut geometry) = host.single_mut().unwrap();
     settings.numbers.insert("blood/amount".into(), 1.0);
     settings.numbers.insert("blood/lifetime".into(), 0.7);
+    settings.numbers.insert("blood/stains".into(), 1.0);
+    settings.numbers.insert("blood/stain_lifetime".into(), 1.0);
+    geometry.floors = crate::surfaces::Floors::fixture();
     damage.events.push(DamageHit {
         id: vec![],
         actor_index: 0,
@@ -67,6 +70,14 @@ fn wasm_blood_particles() {
             .init_resource::<Assets<StandardMaterial>>()
             .init_resource::<Assets<EffectAsset>>();
     }
+    app.init_resource::<geometry::GeometryState>()
+        .init_resource::<Assets<cyrus_render::fog::geometry::GeometryMaterial>>()
+        .insert_resource(super::grass_runtime_test::test_context())
+        .add_systems(
+            PreUpdate,
+            (crate::state::publish, geometry::publish).chain(),
+        )
+        .add_systems(PostUpdate, geometry::update);
     let mut actors = ScriptActors::default();
     actors.current = Some(particles::tests::world(1));
     app.add_plugins(ModLoaderPlugin::default().add_functionality(add_components_to_linker))
@@ -140,7 +151,23 @@ fn wasm_blood_particles() {
         .unwrap()
         .events
         .clear();
-
+    let mut stains = false;
+    for _ in 0..5 {
+        app.update();
+        stains = app
+            .world_mut()
+            .query::<&mut geometry::Geometry>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .contains("blood".into(), "stain-0".into());
+        if stains {
+            break;
+        }
+    }
+    assert!(
+        stains,
+        "real guest must project damage onto floor geometry without locomotion"
+    );
     if let (Some(path), Some(image)) = (capture, image) {
         // Let the initial burst spread before capturing its motion.
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -163,6 +190,22 @@ fn wasm_blood_particles() {
             std::thread::sleep(Duration::from_millis(10));
         }
     }
+    app.world_mut()
+        .query::<&mut Input>()
+        .single_mut(app.world_mut())
+        .unwrap()
+        .set_test_delta(0.5);
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(
+        !app.world_mut()
+            .query::<&mut geometry::Geometry>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .contains("blood".into(), "stain-0".into()),
+        "expired floor meshes must be removed"
+    );
     app.world_mut().resource_mut::<Catalog>().entries[0].active = false;
     app.update();
     assert_eq!(

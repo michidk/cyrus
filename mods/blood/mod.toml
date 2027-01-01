@@ -1,5 +1,5 @@
-name = "Blood particles"
-description = "Directional droplets and a brief fine spray on health loss, rendered with Hanabi."
+name = "Blood"
+description = "Small directional droplets and temporary blood stains clipped to static floors on health loss."
 version = "0.1.0"
 author = "michidk"
 
@@ -18,3 +18,19 @@ type = "number"
 default = 0.7
 min = 0.1
 max = 2
+
+[[setting]]
+key = "stains"
+label = "Floor blood amount"
+type = "number"
+default = 1
+min = 0
+max = 3
+
+[[setting]]
+key = "stain_lifetime"
+label = "Floor blood lifetime (seconds)"
+type = "number"
+default = 60
+min = 1
+max = 120

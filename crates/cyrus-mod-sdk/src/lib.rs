@@ -22,7 +22,7 @@ mod effects;
 mod gameplay;
 mod geometry;
 pub use geometry::{
-    Geometry, GeometryError, GeometryLease, Material, Mesh, Pixels, Region, Terrain,
+    Floor, Geometry, GeometryError, GeometryLease, Material, Mesh, Pixels, Region, Terrain,
     TerrainRevision, TerrainTriangle, TextureId, Vertex, WorldGeneration,
 };
 mod lifecycle;

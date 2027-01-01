@@ -18,7 +18,7 @@ build does not load mods. Mods start disabled: open the Backtick menu and select
 | `grass` | Wasm + shader | Seeded grass blades on green terrain with distance bands and wind |
 | `ragdolls` | Wasm | Articulated visual death physics |
 | `sway` | Wasm | Palm trees and plants sway in the wind, with Faithful or Modern lighting |
-| `blood` | Wasm | A brief spray of red particles when the player or an actor loses health |
+| `blood` | Wasm | Small directional droplets and temporary blood stains clipped to static floors on health loss |
 | `modern-water` | Wasm + shader | Locally varying crossing waves, drifting irregular ripples, shore foam and wet sand (reflections are the base game's Modern Lighting) |
 | `flycam` | Wasm | Insert toggles a free camera: WASD, Space/Left Shift, mouse look; optionally the player follows the camera ("Move the player with the camera") or lands where it stops ("Leave the player where the camera stops", a high drop can hurt) |
 | `movement` | Wasm | Camera-relative third-person movement with mouse orbit and optional camera follow |
@@ -141,6 +141,26 @@ actors; a missing position means there is nothing to place an effect at.
 units, simulated by [Hanabi](https://crates.io/crates/bevy_hanabi) on game time,
 with no collision. Limits: 64 particles per burst, 256 per mod, 1024 total; `burst`
 returns false when rejected. Effects clear on disable, reload or world change.
+
+Blood also places irregular, dark surface meshes on dry terrain and static-model
+floors, including interiors. Stains follow and clip to the actual supporting
+triangles; missing support produces no mark. They are artistic mod effects, not
+original behaviour. At most 64 groups live for 60 game seconds by default
+(1–120 configurable); the floor amount can be set to zero independently of the
+droplets. Stains are temporary, not saved, and clear on disable, reload or world
+replacement. Moving actor floors are not included.
+
+`cx.geometry.floors(generation, origins, depth)` casts vertically down in scene
+coordinates without claiming locomotion. The host prepares static source geometry
+on demand; `None` means not ready, unavailable, stale or rejected. A ready batch
+has one optional hit per origin, carrying the supporting triangle and upward
+normal so a guest can clip its visual geometry. Limits are 128 origins per owner
+per frame, 512 globally, depth at most 64 scene units, one million source
+triangles and four million index references. Pathologically dense query cells
+(over 8192 triangles) are rejected, rather than stalling a frame. Snapshots are
+shared while querying owners remain active and cleared on world replacement or
+when those mods stop owning their instances. Water and moving actor geometry
+are not included.
 
 ## Save service
 

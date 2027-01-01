@@ -1,11 +1,14 @@
 //! Optional directional blood droplets. Appearance and fallback placement are mod preferences.
 use cyrus_mod_sdk::{Cx, DamageEvent, Mod, ParticleBurst, Vec3};
+mod stains;
 
 struct Blood;
 impl Mod for Blood {
     const ID: &'static str = "blood";
     fn frame(cx: &Cx) {
-        for event in cx.damage.events() {
+        let events = cx.damage.events();
+        stains::frame(cx, &events);
+        for event in events {
             for burst in spray(
                 &event,
                 cx.settings.number("amount"),
@@ -37,7 +40,7 @@ fn spray(event: &DamageEvent, amount: f32, lifetime: f32) -> Vec<ParticleBurst> 
     });
     // Environmental damage has no attacker. A short downward spill avoids inventing one.
     let direction = incoming.unwrap_or(Vec3::new(0.0, -1.0, 0.0));
-    let count = ((10.0 + f32::from(event.loss) * 0.6) * amount.clamp(0.0, 3.0))
+    let count = ((5.0 + f32::from(event.loss) * 0.3) * amount.clamp(0.0, 3.0))
         .round()
         .clamp(1.0, 64.0) as u32;
     let duration = lifetime.clamp(0.1, 2.0);
@@ -47,20 +50,20 @@ fn spray(event: &DamageEvent, amount: f32, lifetime: f32) -> Vec<ParticleBurst> 
         acceleration: Vec3::new(0.0, -9.8, 0.0),
         color: [0.52, 0.025, 0.018, 0.95],
         speed: if incoming.is_some() {
-            [4.0, 7.0]
+            [2.0, 4.0]
         } else {
             [0.3, 1.0]
         },
-        radius: [0.045, 0.09],
+        radius: [0.012, 0.025],
         lifetime: [duration * 0.6, duration],
         spread: 0.38,
-        stretch: 2.4,
+        stretch: 1.8,
         count,
     };
     let fine = ParticleBurst {
-        color: [0.48, 0.02, 0.015, 0.5],
-        radius: [0.015, 0.035],
-        speed: [2.0, 4.5],
+        color: [0.36, 0.01, 0.008, 0.65],
+        radius: [0.005, 0.012],
+        speed: [1.0, 2.5],
         lifetime: [duration * 0.2, duration * 0.45],
         spread: 0.65,
         stretch: 1.3,

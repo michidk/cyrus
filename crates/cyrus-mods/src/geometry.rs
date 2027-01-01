@@ -89,9 +89,29 @@ pub struct Geometry {
     world: Option<(u32, u64)>,
     uploads: BTreeMap<(String, String), Upload>,
     dirty: Vec<(String, String)>,
+    #[reflect(ignore)]
+    pub(crate) floors: crate::surfaces::Floors,
+}
+impl Geometry {
+    pub(crate) fn floor_owners(&self) -> std::collections::BTreeSet<String> {
+        self.owners.keys().cloned().collect()
+    }
 }
 #[wasvy::methods]
 impl Geometry {
+    /// Read-only downward surface queries; never acquires player locomotion.
+    pub fn floors(
+        &mut self,
+        owner: String,
+        revision: u64,
+        origins: Vec<f32>,
+        depth: f32,
+    ) -> Option<Vec<Vec<f32>>> {
+        if !self.owners.contains_key(&owner) || self.world?.1 != revision {
+            return None;
+        }
+        self.floors.query(&owner, &origins, depth)
+    }
     /// Returns 0 accepted, 1 unavailable, 2 invalid, 3 budget exceeded.
     pub fn replace(
         &mut self,

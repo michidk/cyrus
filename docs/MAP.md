@@ -205,6 +205,7 @@ module where it is defined and regenerate.
 - `src/scenery.rs` — Placed static scenery mods may tilt about its base, such as swaying plants.
 - `src/settings.rs` — Mod settings: declared as `[[setting]]` in a mod's `mod.toml`, edited in the Mods window,
 - `src/state.rs` — Versioned guest state with explicit session, world and loaded-instance lifetimes.
+- `src/surfaces.rs` — Bounded read-only static floor queries for mod-owned surface geometry.
 - `src/sway_runtime_test.rs` — Load the actual sway component against the scenery hook.
 - `src/terrain.rs` — Bounded, revision-scoped reads of retained terrain geometry and installed image pixels.
 

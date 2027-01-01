@@ -81,6 +81,13 @@ checks use `CYRUS_FLYCAM_WASM` and `wasm_flycam`, exercising both values
 of `carry_player` and the per-frame `follow` placement through the real guest/host interface. See
 [`mods/README.md`](../../mods/README.md#building-and-testing).
 
+Read-only `geometry.floors` queries use bounded, demand-prepared static-model and
+dry-terrain triangles without claiming player locomotion. They return real
+supporting triangles in scene axes for clipping mod-owned meshes. Missing support
+produces an empty hit; unavailable snapshots and rejected batches return none.
+Moving actor floors are not included. The optional blood mod uses this service
+for temporary floor stains; see the mod guide for limits and lifetimes.
+
 The player hook accepts `place` in map units with a heading in 1/2048 turns.
 It consumes the last finite request before the next ordinary update, clears
 retained movement state through the controller's placement API, and lets

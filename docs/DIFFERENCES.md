@@ -408,12 +408,17 @@ samplers with a hardware anisotropy limit of sixteen. The indexed world paths in
 existing source textures without mipmaps, which costs GPU time. Turning it off restores the image
 samplers.
 
-## Optional blood particles
+## Optional blood effects
 
 The native `blood` mod adds a brief spray of red particles when health services reduce an actor's
 health. It defaults to inactive. Spray size, color, gravity and lifetime are mod preferences,
-with amount and lifetime exposed in the Mods window. Particles fade without collision or surface
-marks. See the [mod authoring example](../mods/README.md#damage-driven-particles).
+with amount and lifetime exposed in the Mods window. Small droplets fade without collision.
+Separate irregular stains are clipped to actual dry terrain and static-model floor
+triangles, including interiors; missing surfaces produce no mark, and moving actor
+floors are not supported. Up to 64 stain groups last 60 game seconds by default,
+with independent amount and 1–120 second lifetime settings. Stains are temporary,
+not saved, and clear on disable, reload or world replacement. These are artistic
+mod preferences, not original behaviour. See the [mod authoring example](../mods/README.md#damage-driven-particles).
 
 ## Optional periodic autosave
 

@@ -30,6 +30,7 @@ mod physics;
 mod scenery;
 mod settings;
 mod state;
+mod surfaces;
 mod terrain;
 
 use anyhow::{Context, ensure};
@@ -307,6 +308,7 @@ impl Plugin for ModsPlugin {
                     api::exchange,
                     particles::publish,
                     geometry::publish,
+                    surfaces::publish,
                     terrain::publish,
                     lifecycle::publish,
                     api::publish_identities,

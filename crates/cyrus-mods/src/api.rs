@@ -459,6 +459,12 @@ pub struct Input {
     mouse_delta: Vec<f32>,
     delta_seconds: f32,
 }
+#[cfg(test)]
+impl Input {
+    pub(crate) fn set_test_delta(&mut self, seconds: f32) {
+        self.delta_seconds = seconds;
+    }
+}
 
 #[wasvy::methods]
 impl Input {

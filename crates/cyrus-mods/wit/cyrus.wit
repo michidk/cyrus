@@ -45,6 +45,12 @@ interface components {
   /// wasvy:type-path=cyrus_mods::geometry::Geometry
   resource geometry {
     constructor(component: component);
+    /// Read-only vertical casts in scene axes against static models and dry terrain.
+    /// No locomotion claim. Up to 128 xyz origins per owner per frame (512 total), depth 0..64.
+    /// None means loading, unavailable, stale or invalid; each empty hit means no surface.
+    /// Hits are position xyz, upward normal xyz, then the three supporting triangle corners.
+    /// World/reload clears results. Moving actor geometry is not included.
+    floors: func(owner: string, revision: u64, origins: list<f32>, depth: f32) -> option<list<list<f32>>>;
     contains: func(owner: string, key: string) -> bool;
     generation: func() -> option<u64>;
     /// Opaque instance/revision pair; empty when unavailable. Changes after successful

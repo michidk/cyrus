@@ -24,7 +24,7 @@ fn setup(
     camera.pose = vec![2., 2., 2., 0., 0., 0., 1.];
     *terrain = terrain::Terrain::fixture();
 }
-fn test_context() -> cyrus_render::fog::geometry::GeometryContext {
+pub(crate) fn test_context() -> cyrus_render::fog::geometry::GeometryContext {
     let environment = cyrus_assets::environment::Environment {
         effects: None,
         texture_scale: [1, 1],

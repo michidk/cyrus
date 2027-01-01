@@ -169,6 +169,45 @@ pub struct Geometry {
     pub(crate) id: &'static str,
 }
 impl Geometry {
+    /// Vertical casts against static model floors and dry terrain, in scene units.
+    /// Results become available after the host prepares the requested snapshot. No
+    /// movement claim is needed. Moving actor geometry is not included. At most
+    /// 128 origins per owner per frame, and depth must be positive and at most 64.
+    pub fn floors(
+        &self,
+        generation: WorldGeneration,
+        origins: &[Vec3],
+        depth: f32,
+    ) -> Option<Vec<Option<Floor>>> {
+        self.raw
+            .floors(
+                self.id,
+                generation.0,
+                &origins
+                    .iter()
+                    .flat_map(|point| <[f32; 3]>::from(*point))
+                    .collect::<Vec<_>>(),
+                depth,
+            )
+            .map(|hits| {
+                hits.iter()
+                    .map(|hit| {
+                        let values: &[f32; 15] = hit.as_slice().try_into().ok()?;
+                        Some(Floor {
+                            position: Vec3::new(values[0], values[1], values[2]),
+                            normal: Vec3::new(values[3], values[4], values[5]),
+                            triangle: std::array::from_fn(|index| {
+                                Vec3::new(
+                                    values[6 + index * 3],
+                                    values[7 + index * 3],
+                                    values[8 + index * 3],
+                                )
+                            }),
+                        })
+                    })
+                    .collect()
+            })
+    }
     pub fn contains(&self, key: &str) -> bool {
         self.raw.contains(self.id, key)
     }
@@ -226,6 +265,14 @@ impl Geometry {
     pub fn remove(&self, key: &str) {
         self.raw.remove(self.id, key);
     }
+}
+
+/// A real supporting triangle, for clipping surface-conforming visual geometry.
+#[derive(Clone, Copy, Debug)]
+pub struct Floor {
+    pub position: Vec3,
+    pub normal: Vec3,
+    pub triangle: [Vec3; 3],
 }
 
 impl Persist for TerrainRevision {
