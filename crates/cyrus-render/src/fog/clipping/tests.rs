@@ -15,6 +15,7 @@ fn material() -> ModelExtension {
             color: Vec4::ZERO,
             clipping: Vec4::new(1.0, 100.0, 0.0, 0.0),
             water: Vec4::ZERO,
+            obstruction: Vec4::ZERO,
             table: [Vec4::ZERO; 16],
         },
         lights: Handle::default(),
@@ -22,6 +23,7 @@ fn material() -> ModelExtension {
         lighting: Vec4::ZERO,
         compositing: Vec4::splat(-1.0),
         calm_water: false,
+        camera_subject: false,
     }
 }
 

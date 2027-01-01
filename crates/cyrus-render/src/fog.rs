@@ -91,6 +91,7 @@ pub(crate) fn fixture_model_material(image: Handle<Image>) -> SceneMaterial {
         clipping: Vec4::new(1.0, 1000.0, 0.0, 0.0),
         table: [Vec4::ZERO; 16],
         water: Vec4::ZERO,
+        obstruction: Vec4::ZERO,
         ambient: Vec4::ONE,
         directional: Vec4::ONE,
         direction: Vec4::Z,
@@ -153,6 +154,7 @@ type MaterialCache = HashMap<
         Option<(Entity, u64)>,
         Option<u8>,
         Option<u16>,
+        bool,
     ),
     Handle<SceneMaterial>,
 >;
@@ -226,6 +228,10 @@ fn skip_prepass(descriptor: &mut bevy::render::render_resource::RenderPipelineDe
 }
 
 impl MaterialExtension for TerrainExtension {
+    fn prepass_fragment_shader() -> ShaderRef {
+        "embedded://cyrus_render/model_prepass.wesl".into()
+    }
+
     fn vertex_shader() -> ShaderRef {
         "embedded://cyrus_render/terrain.wesl".into()
     }
@@ -240,6 +246,9 @@ impl MaterialExtension for TerrainExtension {
         key: bevy::pbr::MaterialExtensionKey<Self>,
     ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
         if is_prepass(descriptor) {
+            if let Some(fragment) = &mut descriptor.fragment {
+                fragment.shader_defs.push("TERRAIN_PREPASS".into());
+            }
             return Ok(());
         }
         if key.bind_group_data.modern {
@@ -279,6 +288,7 @@ struct FogExtension {
     clipping: Vec4,
     table: [Vec4; 16],
     water: Vec4,
+    obstruction: Vec4,
     ambient: Vec4,
     directional: Vec4,
     direction: Vec4,
@@ -326,6 +336,7 @@ pub(crate) struct ModelExtension {
     texture_scale: Vec4,
     /// The texture is water by SURFACE.INI; the modern screen pass reflects it without ripples.
     calm_water: bool,
+    camera_subject: bool,
 }
 
 /// `ModelExtension` as the shaders read it, `ModelMaterial` in `model_lights.wesl`.
@@ -344,7 +355,7 @@ struct ModelParameters {
     chroma_key: Vec4,
     texture_layout: UVec4,
     texture_scale: Vec4,
-    /// x: 1 on calm water.
+    /// x: 1 on calm water; y: 1 on geometry belonging to the camera subject.
     surface: Vec4,
 }
 
@@ -360,7 +371,12 @@ impl From<&ModelExtension> for ModelUniform {
                 chroma_key: extension.chroma_key,
                 texture_layout: extension.texture_layout,
                 texture_scale: extension.texture_scale,
-                surface: Vec4::new(f32::from(u8::from(extension.calm_water)), 0.0, 0.0, 0.0),
+                surface: Vec4::new(
+                    f32::from(extension.calm_water),
+                    f32::from(extension.camera_subject),
+                    0.0,
+                    0.0,
+                ),
             },
         }
     }
@@ -470,6 +486,7 @@ impl Plugin for FogPlugin {
         load_shader_library!(app, "sampling.wesl");
         load_shader_library!(app, "terrain_texture.wesl");
         load_shader_library!(app, "terrain_surface.wesl");
+        load_shader_library!(app, "camera_obstruction.wesl");
         embedded_asset!(app, "scene_fog.wesl");
         embedded_asset!(app, "model_prepass.wesl");
         embedded_asset!(app, "terrain.wesl");
@@ -581,6 +598,7 @@ fn apply_scene_fog(
         Query<(), With<crate::persistence::StagedRenderRoot>>,
         Query<&cyrus_script::script::ScriptBinding>,
         LightBindingInputs,
+        Query<(), With<cyrus_script::player::Player>>,
     ),
     mut fog_materials: ResMut<Assets<SceneMaterial>>,
     mut converted: Local<MaterialCache>,
@@ -604,7 +622,7 @@ fn apply_scene_fog(
         crate::lighting::runtime::LightView,
     ),
 ) {
-    let (parents, staged, actor_bindings, mut light_inputs) = hierarchy;
+    let (parents, staged, actor_bindings, mut light_inputs, players) = hierarchy;
     let (
         mut previous,
         mut lights,
@@ -675,6 +693,9 @@ fn apply_scene_fog(
     extension.water = inputs
         .as_deref()
         .map_or(Vec4::ZERO, crate::hooks::EffectSlots::terrain_surface);
+    extension.obstruction = inputs
+        .as_deref()
+        .map_or(Vec4::ZERO, crate::hooks::EffectSlots::camera_obstruction);
     extension.set_water_gloss(effects.as_deref());
     // The modern day/night cycle tints the fog with the sky.
     if let Some(sky) = daylight.and_then(|daylight| daylight.0) {
@@ -880,6 +901,9 @@ fn apply_scene_fog(
                 }
             }
         }
+        let camera_subject = std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|ancestor| players.contains(ancestor));
         let material = converted
             .entry((
                 handle.0.id(),
@@ -890,6 +914,7 @@ fn apply_scene_fog(
                     .map(|(entity, generation, _)| (*entity, *generation)),
                 attributes,
                 flats.get(entity).ok().map(|flat| flat.alpha),
+                camera_subject,
             ))
             .or_insert_with(|| {
                 let mut material = model_material(
@@ -908,6 +933,7 @@ fn apply_scene_fog(
                 );
                 material.extension.calm_water =
                     !terrain && is_water_texture(material_name, environment);
+                material.extension.camera_subject = camera_subject;
                 fog_materials.add(material)
             })
             .clone();
@@ -1057,6 +1083,7 @@ fn model_material(
                 attributes.map_or(-1.0, f32::from),
             ),
             calm_water: false,
+            camera_subject: false,
         },
     }
 }
@@ -1080,6 +1107,7 @@ fn fog_extension(
             0.0,
         ),
         water: Vec4::ZERO,
+        obstruction: Vec4::ZERO,
         lighting: Vec4::new(
             u8::from(fidelity.mode(Area::Lighting) == Mode::Modern) as f32,
             u8::from(fidelity.mode(Area::Textures) == Mode::Modern) as f32,

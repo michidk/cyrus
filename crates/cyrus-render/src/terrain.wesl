@@ -15,6 +15,7 @@ import package::glide_fog::{framebuffer_dither, blend_fog, fog_table_position, f
 import package::sampling::{base_color_level, base_color_size, sample_encoded, color_channel};
 import package::terrain_texture::{terrain_texture_uv, texture_plane};
 import package::terrain_surface::{water_wave, water_ripple, shore_foam, shore_wetness};
+import package::camera_obstruction::discard_obstruction;
 import constants::MATERIAL_BIND_GROUP;
 @if(BINDLESS)
 import bevy_pbr::render::mesh_bindings::mesh;
@@ -185,6 +186,7 @@ fn modern_lit(input: PbrInput, albedo: vec3<f32>, water: f32, wet: f32, normal: 
 @fragment
 fn fragment(in: TerrainVertex, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     load_terrain_material(in.instance_index);
+    if discard_obstruction(in.world_position.xyz, in.position.xy, view.world_position, fog.obstruction) { discard; }
     var depth = -(view.view_from_world * in.world_position).z * 20.0;
 @if(PREPARED_TERRAIN) { depth = in.depth; }
 @if(!PREPARED_TERRAIN) {

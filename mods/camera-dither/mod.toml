@@ -1,0 +1,16 @@
+name = "Camera obstruction dither"
+author = "michidk"
+description = "Dithers foreground surfaces around the player when they obstruct the camera view. Does not move the camera or change collision."
+version = "0.1.0"
+
+[[shader]]
+replaces = "embedded://cyrus_render/camera_obstruction.wesl"
+file = "camera_obstruction.wesl"
+
+[[setting]]
+key = "radius"
+label = "Player visibility radius"
+type = "number"
+default = 3
+min = 0.5
+max = 3

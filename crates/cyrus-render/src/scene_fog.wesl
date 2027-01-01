@@ -19,6 +19,7 @@ import bevy_pbr::render::mesh_view_bindings::view_transmission_texture;
 import package::model_lights::{apply_local_lights, load_model_material, model};
 import package::sampling::{sample_encoded, sample_flat, sample_model, matches_chroma, color_channel};
 import package::terrain_texture::texture_coordinates;
+import package::camera_obstruction::discard_obstruction;
 
 
 struct ModelVertex {
@@ -145,6 +146,7 @@ fn modern_lit(input: PbrInput, albedo: vec3<f32>, depth: f32) -> vec3<f32> {
 @fragment
 fn fragment(in: ModelVertex, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     load_model_material(in.instance_index);
+    if model.surface.y == 0.0 && discard_obstruction(in.world_position.xyz, in.position.xy, view.world_position, fog.obstruction) { discard; }
     let depth = -(view.view_from_world * in.world_position).z * 20.0;
     if depth < fog.clipping.x || depth > fog.clipping.y { discard; }
     var surface: VertexOutput;

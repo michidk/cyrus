@@ -100,6 +100,7 @@ mod tests {
             clipping: Vec4::new(1.0, 1000.0, 0.0, 0.0),
             table: [Vec4::ZERO; 16],
             water: Vec4::ZERO,
+            obstruction: Vec4::ZERO,
             ambient: Vec4::splat(71.0),
             directional: Vec4::splat(137.0),
             direction: Vec4::new(0.0, 0.0, -1.0, 0.0),

@@ -13,7 +13,7 @@ struct ModelParameters {
     chroma_key: vec4<f32>,
     texture_layout: vec4<u32>,
     texture_scale: vec4<f32>,
-    // x: 1 on calm water.
+    // x: calm water; y: camera subject, exempt from foreground obstruction effects.
     surface: vec4<f32>,
 };
 

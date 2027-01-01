@@ -339,6 +339,8 @@ interface components {
   /// surface library's shore foam, wet sand and ripples; a positive `amplitude` also moves the
   /// waves in the terrain shader, `cell` being the grid cell size in scene units (`environment.water`).
   /// Fill every frame; when a mod stops, the shaders return to the original.
+  /// "camera-obstruction" = `[center.x, center.y, center.z, radius]` in scene units,
+  /// for an optional foreground-discard library; the built-in library never discards.
   /// wasvy:type-path=cyrus_mods::api::Effects
   resource effects {
     constructor(component: component);

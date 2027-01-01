@@ -41,7 +41,7 @@ fn key(material: &SceneMaterial, animation: Option<&Binding>) -> Option<String> 
         return None;
     }
     Some(format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{}",
         material.base,
         model.solid_color,
         model.chroma_key,
@@ -52,6 +52,7 @@ fn key(material: &SceneMaterial, animation: Option<&Binding>) -> Option<String> 
         model.fog.water.y,
         animation.map(|binding| &binding.key),
         model.calm_water,
+        model.camera_subject,
     ))
 }
 
@@ -165,12 +166,35 @@ mod tests {
     use super::super::super::{FogExtension, model_material};
     use super::*;
 
+    #[test]
+    fn camera_subject_geometry_never_shares_an_obstruction_material_with_scenery() {
+        let mut material = crate::fog::fixture_model_material(Handle::default());
+        let scenery = key(&material, None);
+        assert_eq!(
+            super::super::super::ModelUniform::from(&material.extension)
+                .model
+                .surface
+                .y,
+            0.0
+        );
+        material.extension.camera_subject = true;
+        assert_ne!(key(&material, None), scenery);
+        assert_eq!(
+            super::super::super::ModelUniform::from(&material.extension)
+                .model
+                .surface
+                .y,
+            1.0
+        );
+    }
+
     fn fog(lights_on: f32) -> FogExtension {
         FogExtension {
             color: Vec4::ZERO,
             clipping: Vec4::ZERO,
             table: [Vec4::ZERO; 16],
             water: Vec4::ZERO,
+            obstruction: Vec4::ZERO,
             ambient: Vec4::ZERO,
             directional: Vec4::ZERO,
             direction: Vec4::ZERO,

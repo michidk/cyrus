@@ -205,6 +205,7 @@ mod tests {
             clipping: Vec4::ZERO,
             table: [Vec4::ZERO; 16],
             water: Vec4::ZERO,
+            obstruction: Vec4::ZERO,
             ambient: Vec4::ZERO,
             directional: Vec4::ZERO,
             direction: Vec4::ZERO,

@@ -1150,6 +1150,10 @@ mod grass_runtime_test;
 mod sway_runtime_test;
 
 #[cfg(test)]
+#[path = "camera_dither_runtime_test.rs"]
+mod camera_dither_runtime_test;
+
+#[cfg(test)]
 mod camera_tests {
     use super::*;
     #[test]

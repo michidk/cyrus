@@ -393,6 +393,15 @@ pub struct TerrainSurface {
 pub struct Effects(pub(crate) raw::Effects);
 
 impl Effects {
+    /// Fill the optional camera-obstruction shader target for this frame.
+    /// Center and positive radius are in scene units. This changes presentation only.
+    pub fn camera_obstruction(&self, center: Vec3, radius: f32) {
+        self.0.set(
+            "camera-obstruction",
+            &[center.x, center.y, center.z, radius],
+        );
+    }
+
     pub fn terrain_surface(&self, surface: TerrainSurface) {
         self.0.set(
             "terrain-surface",

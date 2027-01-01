@@ -17,6 +17,7 @@ build does not load mods. Mods start disabled: open the Backtick menu and select
 | `autosave` | Wasm | Periodic saves during eligible gameplay ([below](#save-service)) |
 | `grass` | Wasm + shader | Seeded grass blades on green terrain with distance bands and wind |
 | `ragdolls` | Wasm | Articulated visual death physics |
+| `camera-dither` | Wasm + shader | Screen-door transparency in foreground geometry around the player; does not change collision or camera position |
 | `sway` | Wasm | Palm trees and plants sway in the wind, with Faithful or Modern lighting |
 | `blood` | Wasm | Small directional droplets and temporary blood stains clipped to static floors on health loss |
 | `modern-water` | Wasm + shader | Locally varying crossing waves, drifting irregular ripples, shore foam and wet sand (reflections are the base game's Modern Lighting) |
@@ -32,6 +33,15 @@ topic menus. Dialogue keeps the script-owned camera instead of accepting orbit
 input.
 
 Everything these mods add is a mod preference, not recovered original behaviour.
+
+`camera-dither` cuts a pixel-stable screen-door window into foreground model
+and terrain surfaces around the player. Its radius is an artistic preference,
+not an original-engine constant. Surfaces behind the player and outside that
+window stay opaque. The player's model and its child geometry are exempt,
+without preserving adjacent walls that would still hide the player.
+It does not change camera placement, visibility flags or collision. The effect
+expires when the mod stops supplying its target; without the mod the neutral
+shader library leaves all surfaces unchanged.
 `unofficial-patch` fixes flags and counters nothing set, wrong tests and receivers,
 misplaced logbook lines and about ninety typos; it leaves out the Soul Sword
 strength fix that the patch's version 1.03 removed. Its

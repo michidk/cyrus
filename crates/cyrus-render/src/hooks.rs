@@ -33,6 +33,9 @@ pub struct WaterFacts {
 /// its base grid. The terrain and screen-pass shaders read it as `fog.water`.
 pub const TERRAIN_SURFACE: &str = "terrain-surface";
 
+/// Optional camera-obstruction shader target: scene-space center and positive radius.
+pub const CAMERA_OBSTRUCTION: &str = "camera-obstruction";
+
 /// Four-value parameter blocks a provider writes into named effect slots. The presentation reads
 /// each slot it documents every frame, so a provider that stops writing hands the shaders their
 /// built-in behaviour back.
@@ -40,6 +43,16 @@ pub const TERRAIN_SURFACE: &str = "terrain-surface";
 pub struct EffectSlots(pub HashMap<String, [f32; 4]>);
 
 impl EffectSlots {
+    /// Valid target for the optional obstruction library; zero disables the effect.
+    pub fn camera_obstruction(&self) -> Vec4 {
+        self.0
+            .get(CAMERA_OBSTRUCTION)
+            .filter(|values| values.iter().all(|value| value.is_finite()) && values[3] > 0.0)
+            .copied()
+            .map(Vec4::from_array)
+            .unwrap_or_default()
+    }
+
     /// The `TERRAIN_SURFACE` slot, all zero when no provider writes it.
     pub fn terrain_surface(&self) -> Vec4 {
         Vec4::from_array(self.0.get(TERRAIN_SURFACE).copied().unwrap_or_default())
@@ -77,3 +90,26 @@ pub struct SceneryPiece {
 /// collision reads the installed placement.
 #[derive(Resource, Default)]
 pub struct SceneryTilts(pub HashMap<u32, Quat>);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn obstruction_targets_expire_and_reject_invalid_geometry() {
+        let mut slots = EffectSlots::default();
+        assert_eq!(slots.camera_obstruction(), Vec4::ZERO);
+        for values in [
+            [0., 0., 0., -1.],
+            [f32::NAN, 0., 0., 1.],
+            [0., 0., 0., f32::INFINITY],
+        ] {
+            slots.0.insert(CAMERA_OBSTRUCTION.into(), values);
+            assert_eq!(slots.camera_obstruction(), Vec4::ZERO);
+        }
+        slots.0.insert(CAMERA_OBSTRUCTION.into(), [1., 2., 3., 1.5]);
+        assert_eq!(slots.camera_obstruction(), Vec4::new(1., 2., 3., 1.5));
+        slots.0.clear();
+        assert_eq!(slots.camera_obstruction(), Vec4::ZERO);
+    }
+}

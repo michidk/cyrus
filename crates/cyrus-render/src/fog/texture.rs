@@ -584,6 +584,7 @@ mod tests {
                     clipping: Vec4::ZERO,
                     table: [Vec4::ZERO; 16],
                     water: Vec4::ZERO,
+                    obstruction: Vec4::ZERO,
                     ambient: Vec4::ZERO,
                     directional: Vec4::ZERO,
                     direction: Vec4::ZERO,
@@ -593,6 +594,7 @@ mod tests {
                 placement: Mat4::IDENTITY,
                 lighting: Vec4::ZERO,
                 calm_water: false,
+                camera_subject: false,
             },
         };
         let terrain_frames: Vec<_> = (0..4)

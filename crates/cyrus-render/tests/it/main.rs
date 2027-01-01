@@ -3,6 +3,7 @@
 mod animation;
 mod animation_script;
 mod animation_script_sounds;
+mod camera_obstruction;
 mod effect_textures;
 mod fidelity;
 mod hud_text;
