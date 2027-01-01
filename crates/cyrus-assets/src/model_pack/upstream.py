@@ -7,7 +7,8 @@ alternative art. Unsupported entry points fail instead of fabricating output.
 
 import argparse
 import ast
-from collections import OrderedDict
+from collections import Counter, OrderedDict, defaultdict
+from dataclasses import dataclass, replace
 import hashlib
 import importlib
 import importlib.metadata
@@ -17,6 +18,7 @@ from pathlib import Path
 import sys
 import shutil
 import signal
+import struct
 import subprocess
 import threading
 import time
@@ -43,6 +45,12 @@ INPUT_FILES = {
     "asset_convert/texture/dds_codec.py": "dc24b5f1d5083c1e70d42833d57f704c31da6471d2baee8b22739b575d68bff2",
 }
 METADATA_FILES = {
+    "tes4_export/export_redguard.py": "b05918a11926426e488be5a3ad1e005516e9f4ff620fa7d03475bc26043988dd",
+    "tes4_export/redguard_actors.py": "9d15147b522c50a0695ed14d6adc46c58aabf0645eedc5857f27da07773896cb",
+    "tes4_export/redguard_actors.json": "f5095919e185453f4288d05018b359f780feadc31ccfdede782d2be1be4ad9fd",
+    "tes4_export/redguard_creatures.py": "b8cfb5cb2a8b85f55a7693c49a7ada974ca251643edca299017996920a735cae",
+    "tes4_export/redguard_streams.py": "88ae9092c4a1dc7ae8e6512b55256b13ed35c65cbab5e9e60af73b8dbc202cd7",
+    "tes4_export/redguard_water.py": "a7bb4a4618ddbc9d0de6b67b2247e53b96e779939a8cfcce58fccbe0a5b019ba",
     "tes4_export/redguard_swaps.py": "b9ee2743dd7bab007afecfcb174a83bfa868d86da96bbd3da8f2b39b5411aa90",
     "tes4_export/redguard_armory.json": "ecb4224d0d1c248fe88e8374914a5ee03f1f8661a88bdefea24c12a26db4deee",
 }
@@ -154,6 +162,23 @@ def upstream_constants(name, path, data, required):
     return module
 
 
+def upstream_definitions(path, data, required, context):
+    """Execute only named, checksum-checked upstream definitions, without exporter side effects."""
+    tree = ast.parse(data, filename=str(path))
+    selected, found = [], set()
+    for statement in tree.body:
+        names = ({statement.name} if isinstance(statement, (ast.FunctionDef, ast.ClassDef)) else
+                 {node.id for target in statement.targets for node in ast.walk(target)
+                  if isinstance(node, ast.Name)} if isinstance(statement, ast.Assign) else set())
+        if names & required:
+            selected.append(statement)
+            found.update(names)
+    if not required <= found:
+        raise RuntimeError(f"Missing upstream definitions: {path}: {sorted(required - found)}")
+    exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"), context)
+    return context
+
+
 def snapshot_install(cache, install):
     root = install.resolve(strict=True)
     records = {}
@@ -194,6 +219,7 @@ class OriginalInputs:
             raise RuntimeError("Original input manifest belongs to another install")
         self.cache = cache / "original" / source_digest(Path(os.environ["CYRUS_REWORKED_INPUTS"]))
         self.library = self.textures = self.contexts = None
+        self.textures_primed = False
 
     def exists(self, relative):
         return relative.lower() in self.manifest["files"]
@@ -258,6 +284,74 @@ class OriginalInputs:
             rgba = decoded.convert("RGBA")
             return *rgba.size, rgba.tobytes()
 
+    def prime_textures(self):
+        """Retain the upstream export's global DDS aliases before any family reads a Shell."""
+        self.load()
+        if self.textures_primed:
+            return
+        identity = {"adapter": source_digest(Path(__file__)), "sources": INPUT_FILES,
+                    "metadata": METADATA_FILES, "python": sys.version,
+                    "packages": {name: importlib.metadata.version(name) for name in ("numpy", "Pillow")}}
+        digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        namespace = self.cache / f"texture-namespace-{digest}.json"
+        if namespace.exists():
+            written = json.loads(namespace.read_text())
+            for expected, relative in written.items():
+                path = (self.textures.root / relative.replace(chr(92), "/")).resolve(strict=True)
+                if not path.is_relative_to(self.textures.root.resolve()) or source_digest(path) != expected:
+                    raise RuntimeError(f"Original texture namespace changed: {relative}")
+            self.textures.written = {bytes.fromhex(expected): relative for expected, relative in written.items()}
+            self.textures_primed = True
+            return
+        folder = self.cache.parents[1] / "source" / REVISION
+        scope = {"defaultdict": defaultdict, "Counter": Counter, "replace": replace,
+                 "dataclass": dataclass, "struct": struct, "RedguardLibrary": type(self.library),
+                 "RedguardExport": object, "__name__": __name__,
+                 "ACTOR_PREFIX": sys.modules["tes4_export.redguard_soup"].ACTOR_PREFIX,
+                 "ACTOR_SIZE": sys.modules["tes4_export.redguard_soup"].ACTOR_SIZE}
+        definitions = {
+            "tes4_export/export_redguard.py": {"scenes_by_kind", "body_models", "body_model"},
+            "tes4_export/redguard_actors.py": {"Actor", "ACTOR_KIND", "RAAN_OFFSET", "NAME_AT",
+                                             "RAAN_PATH", "ATTR_BYTES", "EXTRA_BYTES", "TAUNT_AT",
+                                             "scene_actors", "listed", "person_doubles"},
+            "tes4_export/redguard_creatures.py": {"corpse_kind", "without_bodies"},
+            "tes4_export/redguard_streams.py": {"LIFT", "BED"},
+            "tes4_export/redguard_water.py": {"FALLING", "STANDING", "FOAM", "BASIN",
+                                            "_picture", "_rooted", "dry_model"},
+        }
+        for relative, required in definitions.items():
+            upstream_definitions(*checked_source(folder, relative), required, scope)
+        interiors, worlds = scope["scenes_by_kind"](self.library)
+        scenes = [scene for scene in [*interiors, *worlds] if self.exists(f"maps/{scene}.RGM")]
+        _, table = checked_source(folder, "tes4_export/redguard_actors.json")
+        table = json.loads(table)
+        table["doubles"] |= scope["person_doubles"](table, [
+            scope["scene_actors"](self.library.files.read(f"maps/{scene}.RGM"),
+                                  self.library.scene(scene).sections) for scene in scenes])
+        run = types.SimpleNamespace(library=self.library, table=table)
+        seen = set()
+        for scene in scenes:
+            palette = self.library.scene_palette(scene)
+            placed = self.library.scene(scene)
+            bodies = scope["body_models"](run, scene)
+            for item in [*placed.statics, *placed.objects]:
+                item = scope["without_bodies"](table, scope["body_model"](item, bodies))
+                name = item.model.split(".")[0]
+                key = palette.upper(), name.upper()
+                if not name or key in seen:
+                    continue
+                seen.add(key)
+                model = self.library.model(scene, name)
+                if model and scene in worlds:
+                    model = scope["dry_model"](model)
+                if model is None:
+                    continue
+                self.nif._group_faces(model, palette, self.textures)
+        temporary = namespace.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_text(json.dumps({digest.hex(): relative for digest, relative in self.textures.written.items()}))
+        temporary.replace(namespace)
+        self.textures_primed = True
+
     def frames(self, scene, model):
         import numpy as np
         record = self.manifest["frames"].get(f"{scene.lower()}/{model.lower()}")
@@ -286,7 +380,7 @@ class OriginalInputs:
         return read_shell(self.shapes(name))
 
     def shapes(self, name):
-        self.load()
+        self.prime_textures()
         contexts = sorted(self.contexts.get(name, []))
         if not contexts:
             raise RuntimeError(f"Original model has no installed scene context: {name}")
@@ -300,7 +394,7 @@ class OriginalInputs:
         return self.nif.model_shapes(model, palette, self.textures)
 
     def image(self, stem, folder="island"):
-        self.load()
+        self.prime_textures()
         from PIL import Image
         folder, stem = stem.split("/") if "/" in stem else (folder, stem)
         parts = stem.split("_")

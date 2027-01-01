@@ -22,6 +22,45 @@ SPEC.loader.exec_module(ADAPTER)
 
 
 class UpstreamAdapterTests(unittest.TestCase):
+    def test_upstream_definitions_exclude_exporter_side_effects(self):
+        source = b"raise RuntimeError('exporter executed')\nFIRST, SECOND = 1, 2\ndef combine(value):\n return value + FIRST + SECOND\n"
+        scope = ADAPTER.upstream_definitions(Path("fixture.py"), source,
+                                             {"FIRST", "SECOND", "combine"}, {})
+        self.assertEqual(scope["combine"](3), 6)
+        with self.assertRaisesRegex(RuntimeError, "Missing upstream definitions"):
+            ADAPTER.upstream_definitions(Path("fixture.py"), source, {"missing"}, {})
+
+    def test_original_texture_namespace_checks_cached_bytes_and_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = object.__new__(ADAPTER.OriginalInputs)
+            inputs.load = lambda: None
+            inputs.cache = root
+            inputs.textures_primed = False
+            inputs.textures = types.SimpleNamespace(root=root / "textures", written={})
+            inputs.textures.root.mkdir()
+            texture = inputs.textures.root / "canonical.dds"
+            texture.write_bytes(b"encoded source pixels")
+            digest = ADAPTER.source_digest(texture)
+            with patch.object(ADAPTER.importlib.metadata, "version", return_value="fixture"):
+                identity = {"adapter": ADAPTER.source_digest(SCRIPT), "sources": ADAPTER.INPUT_FILES,
+                            "metadata": ADAPTER.METADATA_FILES, "python": sys.version,
+                            "packages": {name: "fixture" for name in ("numpy", "Pillow")}}
+                key = hashlib.sha256(ADAPTER.json.dumps(identity, sort_keys=True).encode()).hexdigest()
+                namespace = root / f"texture-namespace-{key}.json"
+                namespace.write_text(ADAPTER.json.dumps({digest: "canonical.dds"}))
+                inputs.prime_textures()
+                self.assertEqual(inputs.textures.written, {bytes.fromhex(digest): "canonical.dds"})
+                inputs.textures_primed = False
+                texture.write_bytes(b"different pixels")
+                with self.assertRaisesRegex(RuntimeError, "namespace changed"):
+                    inputs.prime_textures()
+                outside = root / "outside.dds"
+                outside.write_bytes(b"encoded source pixels")
+                namespace.write_text(ADAPTER.json.dumps({digest: "../outside.dds"}))
+                with self.assertRaisesRegex(RuntimeError, "namespace changed"):
+                    inputs.prime_textures()
+
     def test_upstream_metadata_does_not_execute_exporters_or_read_game_assets(self):
         source = b"raise RuntimeError('exporter executed')\nTEX_DIR, OTHER = 'original/path', 'other'\n"
         with patch.dict(ADAPTER.sys.modules):

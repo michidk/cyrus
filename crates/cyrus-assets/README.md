@@ -14,6 +14,11 @@ images through a read-only, content-checked install bridge. The upstream cage-sc
 `STATUES` path is dispatched separately using its unchanged sculpting and baking
 functions with CPU/worker configuration adapted to the host. Source meshes are
 never replaced with an empty input or a custom procedural approximation.
+Original DDS pages are primed in upstream interior/world and placement order
+before recipes run, preserving upstream's first-writer aliases for identical
+images. The bridge executes the pinned actor-body filtering, terrain-water
+preprocessing and polygon grouping functions rather than guessing painter names.
+The cached namespace is input/tool-specific and verifies every referenced DDS.
 Original frame inputs and complete texture-bank images are decoded by `rgpre`
 when the installed Glide files require it. Authored maps through 4096² use lossless
 PNG pixel transport in the local pack; no map is resized to fit a smaller limit.

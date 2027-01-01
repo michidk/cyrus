@@ -16,8 +16,14 @@ Cyrus downloads these pinned, hash-checked project Python sources and executes
 their original artistic functions. The local adapter disconnects Skyrim-only
 imports, manages process paths/lifetimes and converts output to Cyrus records.
 Original source meshes and image inputs pass through upstream conversion,
-UV reconstruction, DDS encoding and welding. Host-only adaptation selects CPU
-baking instead of OptiX and bounds process counts; it does not change sculpting.
+UV reconstruction, DDS encoding and welding.
+The hash-pinned METADATA_FILES also supply the original scene ordering,
+actor-body filtering and terrain-water preprocessing used to establish the
+global DDS page namespace before individual recipes read source Shells.
+The bridge selects these unchanged definitions without running export entry
+points, music conversion, game-record generation or external-game imports.
+Host-only adaptation selects CPU baking instead of OptiX and bounds process
+counts; it does not change sculpting.
 It does not replace recipes, materials, baked occlusion or simplification with
 custom approximations. The helper is included in the executable; upstream code
 and generated outputs remain in the local cache.

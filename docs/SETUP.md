@@ -48,6 +48,12 @@ material maps rather than generating substitute patterns.
 Source-dependent recipes receive the original welded Shell, including its page
 names and per-triangle UVs, rather than an absent source. The upstream Redguard
 model, UV reconstruction, texture writer and Shell welding functions run unchanged.
+The original DDS texture namespace is established before any family reads its
+Shell: byte-identical images retain the upstream first-writer page name, in
+interior/world and placed-model order. Pinned upstream actor-body filtering,
+terrain-water preprocessing and polygon grouping supply these inputs; no
+missing painter is replaced with a custom material. The input/tool-specific
+namespace cache verifies every referenced DDS before reuse.
 Software installs supply their own palette-indexed textures. For Glide installs,
 `rgpre` decodes the installed images into a local PNG handoff; the same upstream
 DDS encoder and image reader then feed the painters. Neither edition requires
