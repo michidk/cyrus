@@ -56,6 +56,24 @@ Buy and install or extract the GOG release of *The Elder Scrolls Adventures: Red
 
 See [Playing and controls](docs/PLAYING.md) for saving, resuming and key bindings. To build from source or select an install on the command line, see [Advanced use](#advanced-use).
 
+### Function keys
+
+| Key | In-game action |
+| --- | --- |
+| F1 | Show Cyrus and original compatibility versions; Enter, Escape or Action closes the dialog |
+| F2 / F3 | Open Save / Load directly; Escape returns to gameplay |
+| F4 / F5 / F6 | Open Display / Sound / Controls directly; Escape returns to gameplay |
+| F7 | Toggle auto-defend |
+| F8 | Cycle conditional candle, always-visible candle, and candle with numeric health |
+| F9 | Replace the reserved Quick Save Game entry; successful storage shows “Game Saved.” |
+| F10 | Show credits; Escape returns to gameplay |
+| F11 | No fixed gameplay shortcut |
+| F12 | Open or close the developer console |
+
+The conditional candle remains visible during combat and briefly after health or
+weapon changes. Fixed book and quick-save shortcuts require the installed
+`final_version` setting. Desktop or browser shortcuts can intercept function keys.
+
 ## Web version
 
 Open the [browser build](https://michidk.github.io/cyrus/game/) and click

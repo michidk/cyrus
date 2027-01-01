@@ -29,12 +29,26 @@ struct Presentation {
     confirmed: bool,
     painted: bool,
     time_was_paused: bool,
+    displayed_at: Option<std::time::Duration>,
 }
 
 pub(super) fn register(app: &mut App) {
     app.add_systems(OnEnter(AppState::GameplayOverlay), setup)
+        .add_systems(Last, request_saved.run_if(in_state(AppState::InGame)))
         .add_systems(Update, drive.run_if(in_state(AppState::GameplayOverlay)))
         .add_systems(OnExit(AppState::GameplayOverlay), cleanup);
+}
+
+fn request_saved(
+    mut commands: Commands,
+    completed: Option<Res<super::QuickSaveCompleted>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if completed.is_some() && !matches!(*next, NextState::Pending(_)) {
+        commands.remove_resource::<super::QuickSaveCompleted>();
+        commands.insert_resource(GameplayOverlay::GameSaved);
+        next.set(AppState::GameplayOverlay);
+    }
 }
 
 fn setup(
@@ -42,6 +56,7 @@ fn setup(
     server: Res<AssetServer>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut time: ResMut<Time<Virtual>>,
+    screen: Res<GameplayOverlay>,
 ) {
     let time_was_paused = time.is_paused();
     time.pause();
@@ -56,11 +71,17 @@ fn setup(
         confirmed: false,
         painted: false,
         time_was_paused,
+        displayed_at: None,
     });
     commands
         .spawn((
             Panel,
             GlobalZIndex(110),
+            BackgroundColor(if *screen == GameplayOverlay::Credits {
+                Color::BLACK
+            } else {
+                Color::NONE
+            }),
             Node {
                 width: percent(100),
                 height: percent(100),
@@ -98,7 +119,15 @@ fn drive(
     mut next: ResMut<NextState<AppState>>,
 ) {
     let pixels = match *screen {
-        GameplayOverlay::Version => {
+        GameplayOverlay::Version | GameplayOverlay::GameSaved => {
+            if *screen == GameplayOverlay::GameSaved
+                && active.displayed_at.is_some_and(|start| {
+                    time.elapsed().saturating_sub(start) >= std::time::Duration::from_millis(500)
+                })
+            {
+                next.set(AppState::InGame);
+                return;
+            }
             let Some(menu) = menus.get(&active.menu) else {
                 if matches!(
                     server.get_load_state(&active.menu),
@@ -109,24 +138,32 @@ fn drive(
                 }
                 return;
             };
-            let input = input.p0();
-            let confirming =
-                input.devices().keys.is_some_and(|keys| {
+            if *screen == GameplayOverlay::Version {
+                let input = input.p0();
+                let confirming = input.devices().keys.is_some_and(|keys| {
                     keys.pressed(KeyCode::Enter) || keys.pressed(KeyCode::Escape)
                 }) || input.pressed(Action::Use);
-            if active.confirmed && !confirming {
-                next.set(AppState::InGame);
-                return;
+                if active.confirmed && !confirming {
+                    next.set(AppState::InGame);
+                    return;
+                }
+                active.confirmed |= confirming;
             }
-            active.confirmed |= confirming;
             if active.painted {
                 return;
             }
-            // Compatibility versions displayed by the GOG original, including its save and console formats.
-            match LastGameConfirmation::paint_information(
-                &menu.confirmation,
-                "Redguard v1.0\nBuild 1.0\nSaveGame v1.31\nConsole v2.0",
-            ) {
+            let image = if *screen == GameplayOverlay::GameSaved {
+                LastGameConfirmation::paint_saved(&menu.confirmation)
+            } else {
+                LastGameConfirmation::paint_information(
+                    &menu.confirmation,
+                    &format!(
+                        "Cyrus v{}\nRedguard v1.0\nBuild 1.0\nSaveGame v1.31\nConsole v2.0",
+                        env!("CARGO_PKG_VERSION")
+                    ),
+                )
+            };
+            match image {
                 Ok(image) => image.into_raw(),
                 Err(error) => {
                     error!("F1 version dialog: {error:#}");
@@ -209,6 +246,7 @@ fn drive(
         *previous = image;
     }
     active.painted = true;
+    active.displayed_at.get_or_insert(time.elapsed());
 }
 
 fn cleanup(
@@ -242,6 +280,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quick_save_confirmation_waits_for_an_intervening_menu() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(super::super::QuickSaveCompleted)
+            .insert_resource(NextState::Pending(AppState::Menu))
+            .add_systems(Last, request_saved);
+        app.update();
+        assert!(
+            app.world()
+                .contains_resource::<super::super::QuickSaveCompleted>()
+        );
+        assert!(!app.world().contains_resource::<GameplayOverlay>());
+        app.insert_resource(NextState::<AppState>::Unchanged);
+        app.update();
+        assert!(
+            !app.world()
+                .contains_resource::<super::super::QuickSaveCompleted>()
+        );
+        assert_eq!(
+            app.world().resource::<GameplayOverlay>(),
+            &GameplayOverlay::GameSaved
+        );
+        assert!(matches!(
+            app.world().resource::<NextState<AppState>>(),
+            NextState::Pending(AppState::GameplayOverlay)
+        ));
+    }
+
+    #[test]
     fn modal_lifecycle_retains_world_time_and_drains_return_keys() {
         let mut app = App::new();
         app.add_plugins((
@@ -263,7 +330,11 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::ArrowUp);
-        for screen in [GameplayOverlay::Version, GameplayOverlay::Credits] {
+        for screen in [
+            GameplayOverlay::Version,
+            GameplayOverlay::Credits,
+            GameplayOverlay::GameSaved,
+        ] {
             app.insert_resource(screen);
             app.world_mut()
                 .resource_mut::<NextState<AppState>>()
@@ -271,6 +342,21 @@ mod tests {
             app.update();
             assert!(app.world().resource::<Time<Virtual>>().is_paused());
             assert!(app.world().contains_resource::<Presentation>());
+            let (node, background) = app
+                .world_mut()
+                .query_filtered::<(&Node, &BackgroundColor), With<Panel>>()
+                .single(app.world())
+                .unwrap();
+            assert_eq!(node.width, percent(100));
+            assert_eq!(node.height, percent(100));
+            assert_eq!(
+                background.0,
+                if screen == GameplayOverlay::Credits {
+                    Color::BLACK
+                } else {
+                    Color::NONE
+                }
+            );
             let before = app.world().resource::<Time<Virtual>>().elapsed();
             app.update();
             assert_eq!(app.world().resource::<Time<Virtual>>().elapsed(), before);
@@ -344,6 +430,7 @@ mod tests {
             confirmed: false,
             painted: false,
             time_was_paused: false,
+            displayed_at: None,
         });
         app.world_mut().spawn((Picture, ImageNode::default()));
         app.update();
@@ -385,6 +472,28 @@ mod tests {
             app.insert_resource(NextState::<AppState>::Unchanged);
             app.world_mut().resource_mut::<Presentation>().confirmed = false;
         }
+        app.insert_resource(GameplayOverlay::GameSaved)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ));
+        {
+            let mut active = app.world_mut().resource_mut::<Presentation>();
+            active.painted = false;
+            active.displayed_at = None;
+        }
+        app.update();
+        for _ in 0..4 {
+            app.update();
+            assert!(matches!(
+                app.world().resource::<NextState<AppState>>(),
+                NextState::Unchanged
+            ));
+        }
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<AppState>>(),
+            NextState::Pending(AppState::InGame)
+        ));
     }
     #[test]
     fn credits_present_reader_records_and_escape_returns_without_a_movie() {
@@ -443,6 +552,7 @@ mod tests {
             confirmed: false,
             painted: false,
             time_was_paused: false,
+            displayed_at: None,
         });
         app.world_mut().spawn((Picture, ImageNode::default()));
         app.update();

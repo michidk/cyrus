@@ -946,7 +946,9 @@ pub(super) fn drive(
                 &mut output.2,
             );
         } else if keys.just_released(KeyCode::Escape) {
-            if menu.page != MenuPageId::Main {
+            if menu.context == MenuContext::InGame && menu.entry_page != MenuPageId::Main {
+                next.set(AppState::InGame);
+            } else if menu.page != MenuPageId::Main {
                 let target = menu.page.parent();
                 menu.open(book, target);
             } else if menu.context.is_from_world()

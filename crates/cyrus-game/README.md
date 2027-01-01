@@ -19,6 +19,9 @@ the session random stream, `AppState`, movie unlocks and ropes. It builds on
 
 ## Notes
 
+- `GameplayOverlay::GameSaved` suspends gameplay for the successful quick-save
+  confirmation; the storage host owns persistence and startup owns presentation.
+
 - Every fidelity area defaults to `Faithful`; a deviation runs only in a
   `Modern` branch (see the hard rules in [AGENTS.md](../../AGENTS.md) and
   [docs/DIFFERENCES.md](../../docs/DIFFERENCES.md)).

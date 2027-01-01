@@ -345,6 +345,23 @@ fn installed_settings_input_emits_adjustment_cues_only_for_saved_changes() {
             .resource_mut::<Messages<SoundCue>>()
             .drain()
             .collect();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<AppState>>(),
+            NextState::Pending(AppState::InGame)
+        ));
         assert_eq!(
             cues.len(),
             usize::from(expected != old),

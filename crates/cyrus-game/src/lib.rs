@@ -81,6 +81,8 @@ pub struct PauseBookEntry {
 pub enum GameplayOverlay {
     Version,
     Credits,
+    /// Successful reserved quick save, followed by its timed return to gameplay.
+    GameSaved,
 }
 
 #[cfg(test)]

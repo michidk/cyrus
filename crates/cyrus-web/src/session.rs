@@ -72,6 +72,7 @@ struct Host {
     result: Option<Result<Value>>,
     last_game: bool,
     book: bool,
+    quick: bool,
     diagnostics: bool,
 }
 
@@ -303,6 +304,7 @@ fn update(world: &mut World) {
                 let plan = storage::plan(&operation).await?;
                 Ok(IoResult::Planned(operation, plan))
             })));
+            host.quick = true;
         }
         let request = world
             .resource_mut::<cyrus_startup::SaveLoadHost>()
@@ -387,6 +389,17 @@ fn update(world: &mut World) {
                 Ok(phase) => host.phase = phase,
                 Err(error) => host.result = Some(Err(error)),
             }
+        }
+        if host.quick
+            && let Some(result) = host.result.take()
+        {
+            match result {
+                Ok(_) => {
+                    world.insert_resource(cyrus_startup::QuickSaveCompleted);
+                }
+                Err(error) => error!("Quick Save Game: {error:#}"),
+            }
+            host.quick = false;
         }
         if host.last_game
             && let Some(result) = host.result.take()

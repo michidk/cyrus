@@ -150,6 +150,10 @@ impl SavedSessionLoading {
 #[derive(Message)]
 pub struct QuitRequest;
 
+/// A storage host completed F9 successfully; presentation waits until gameplay owns the view.
+#[derive(Resource)]
+pub struct QuickSaveCompleted;
+
 #[derive(Resource)]
 struct Playback {
     /// Frames the splash plays; zero when it is skipped.

@@ -108,7 +108,7 @@ impl LastGameConfirmation {
         background: &RgbaImage,
         prompt: &str,
     ) -> anyhow::Result<RgbaImage> {
-        self.paint_dialog(artwork, background, prompt, true)
+        self.paint_dialog(artwork, background, prompt, true, 160)
     }
 
     pub(super) fn paint_description(
@@ -121,6 +121,7 @@ impl LastGameConfirmation {
             background,
             &format!("Game Description\n{description}"),
             false,
+            160,
         )
     }
 
@@ -133,6 +134,17 @@ impl LastGameConfirmation {
             &RgbaImage::new(640, 480),
             &format!("{prompt}\n\nOK"),
             false,
+            160,
+        )
+    }
+
+    pub(super) fn paint_saved(artwork: &ConfirmationArtwork) -> anyhow::Result<RgbaImage> {
+        Self::displayed(0, 0).paint_dialog(
+            artwork,
+            &RgbaImage::new(640, 480),
+            "Game Saved.",
+            false,
+            240,
         )
     }
 
@@ -142,6 +154,7 @@ impl LastGameConfirmation {
         background: &RgbaImage,
         prompt: &str,
         choices: bool,
+        text_top: i32,
     ) -> anyhow::Result<RgbaImage> {
         anyhow::ensure!(
             background.dimensions() == (640, 480),
@@ -194,7 +207,7 @@ impl LastGameConfirmation {
             }
         };
         for (line, value) in prompt.split('\n').enumerate() {
-            text(value, 160 + line as i32 * line_height, true);
+            text(value, text_top + line as i32 * line_height, true);
         }
         if choices {
             text(

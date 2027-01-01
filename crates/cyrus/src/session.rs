@@ -876,8 +876,11 @@ pub(crate) fn poll(world: &mut World) {
     if state.quick
         && let Some(result) = state.slot_result.take()
     {
-        if let Err(error) = result {
-            bevy::log::error!("Quick Save Game: {error:#}");
+        match result {
+            Ok(_) => {
+                world.insert_resource(cyrus_startup::QuickSaveCompleted);
+            }
+            Err(error) => bevy::log::error!("Quick Save Game: {error:#}"),
         }
         state.quick = false;
     }

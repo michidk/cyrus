@@ -57,14 +57,15 @@ the installed `final_version` setting; the tested GOG install enables it.
 | Input | Action |
 | --- | --- |
 | Escape, then release | Open the gameplay book; close or back out of other screens |
-| F1 | Show original compatibility versions; Enter, Escape or Action closes it |
-| F2 / F3 | Open Save / Load |
-| F4 / F5 / F6 | Open Display / Sound / Controls |
+| F1 | Show Cyrus and original compatibility versions; Enter, Escape or Action closes it |
+| F2 / F3 | Open Save / Load; Escape returns directly to gameplay |
+| F4 / F5 / F6 | Open Display / Sound / Controls; Escape returns directly to gameplay |
 | F7 | Toggle auto-defend |
-| F8 | Cycle candle visibility |
+| F8 | Cycle conditional candle, candle, and candle with numeric health |
 | Tab | Toggle walk mode |
-| F9 | Quick save, when saving is permitted |
+| F9 | Quick save, when saving is permitted; successful storage shows “Game Saved.” |
 | F10 | Show credits; Escape returns to the world |
+| F11 | No fixed gameplay shortcut |
 | Backtick (`` ` ``) | Open cyrus inspection settings |
 | F12 | Open or close the developer console |
 
@@ -126,6 +127,9 @@ to gameplay. To check a save, quit or reload, reconnect the same install, then
 load that entry. **Continue** resumes the world already held by the open book.
 
 F9 replaces the reserved **Quick Save Game** entry and has no gameplay thumbnail.
+The success dialog returns automatically after half a second; failed storage
+never displays success. The conditional F8 mode hides the candle only after its
+health/weapon feedback expires, with the sword sheathed and inventory closed.
 Quitting through the book from a live world writes **Redguard AutoSave**; quitting
 from the death book removes that automatic save. Manual saves remain separate.
 Saving can be unavailable while the game cannot capture a resumable state.

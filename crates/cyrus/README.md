@@ -1,5 +1,8 @@
 # cyrus (binary)
 
+Successful F9 storage queues the shared timed “Game Saved.” confirmation. Failed
+writes do not queue it; the original save library remains read-only.
+
 `--generate-reworked-models` builds the optional local static-model pack and
 exits before game startup. The launcher exposes this command; the in-game
 Asset pack selector is independent of graphics fidelity. See

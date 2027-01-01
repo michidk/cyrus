@@ -1,5 +1,11 @@
 # cyrus-startup
 
+Gameplay information shows the running Cyrus version alongside original format
+versions. Credits cover the entire window in black, including widescreen margins.
+Direct settings shortcuts return to gameplay on Escape. Storage hosts publish
+`QuickSaveCompleted` only after a successful F9 write; startup defers its half-second
+confirmation until gameplay owns the view, preserving an intervening book visit.
+
 Everything the player sees before and around gameplay: the 3dfx splash, the
 title, the book menu and its settings, Save/Load pages, cinematics, world-entry
 loading screens and fades, the logbook reader, the examine view, task GXA

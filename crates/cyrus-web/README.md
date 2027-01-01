@@ -1,5 +1,8 @@
 # cyrus-web
 
+F9 completes and clears its host operation before queuing the shared timed
+“Game Saved.” confirmation, allowing subsequent quick saves in the same visit.
+
 The browser build of the cyrus game. It runs the same world, game and presentation
 plugins as the native game ([cyrus](../cyrus/README.md)), with
 [cyrus-startup](../cyrus-startup/README.md) for splash, title, book menu and

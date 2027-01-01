@@ -887,6 +887,13 @@ fn gameplay_toggles_survive_hud_recreation_and_drive_its_projection() {
 #[test]
 fn fixed_toggles_cycle_and_respect_inspection_focus() {
     let mut app = compass_app();
+    app.update();
+    {
+        let feedback = app.world().resource::<cyrus_script::script::ScriptHud>();
+        feedback.advance_health_feedback(false, 0, 0, feedback.health_feedback_ticks());
+    }
+    app.update();
+    assert!(!app.world().resource::<HudState>().candle_visible);
     let original_auto_defend = app
         .world()
         .resource::<cyrus_script::player::input::PlayerToggles>()
@@ -897,6 +904,10 @@ fn fixed_toggles_cycle_and_respect_inspection_focus() {
             .press(KeyCode::F8);
         app.update();
         assert_eq!(app.world().resource::<HudState>().candle_mode, expected);
+        assert_eq!(
+            app.world().resource::<HudState>().candle_visible,
+            expected != 0
+        );
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .reset_all();
