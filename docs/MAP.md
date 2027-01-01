@@ -190,6 +190,7 @@ module where it is defined and regenerate.
 ## `cyrus-mods` — Native-only WebAssembly mods: discovery, activation, hot reload and the hook API.
 
 - `src/api.rs` — Host components behind `wit/cyrus.wit`, exchanged with the engine once per frame.
+- `src/camera_dither_runtime_test.rs` — Load the bundled camera-dither guest and check its transient target requests.
 - `src/gameplay.rs` — Native gameplay services requested by Wasm guests; hosts own eligibility and completion.
 - `src/gameplay_runtime_test.rs` — Actual Wasm guests exercise typed gameplay hooks without a renderer or installed assets.
 - `src/geometry.rs` — Validated owner-scoped raster mesh uploads. Guest code owns all placement and LOD policy.
