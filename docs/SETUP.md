@@ -4,107 +4,129 @@
 
 ## Reworked model pack
 
-**This is a limited Redguard-only remodel pack, not the complete TESRACT
-Redguard Remastered pack.** Reworked currently rebuilds supported `BARREL`
-models from individual staves, recessed wooden heads, iron hoops and rivets,
-with independent UVs and a locally generated wood/iron atlas. Every other
-model, including characters and enemies, retains Original. It does not import
-the upstream finished packs or require Skyrim or Oblivion.
+**Redguard-only static recipes, not the complete TESRACT overhaul.**
+Generation inventories 163 pinned upstream family builders in separate Python
+processes, avoiding collisions between their family-local modules. It runs unique
+compatible recipes for the installed static-model catalogue, scanned-material painters,
+Blender ambient-occlusion bake and simplifier. Cyrus does not replace these with
+its own geometry, grain, noise, colours or shading recipes. `coverage.json` records
+the outcome and precise unavailable reason per candidate, rather than claiming
+whole-game replacement. Characters, enemies and unsupported models remain Original.
+Source-shell-dependent recipes and the separate sculpt builders are dispatched
+through the original input bridge. Other non-Family build paths, rigs, wind,
+imported materials, transparency and emission remain explicitly unavailable.
 
-Native launcher → Game Options → **Generate reworked assets** builds an optional
-local pack. Generation runs separately from the game; Play is blocked while it
-runs, and cancelling or closing the launcher stops generation. Only a completed
-manifest enables **Reworked** in the in-game Backtick menu's Asset pack row.
-That selection persists independently of graphics fidelity. Original is the
-default and fallback, including browser builds. Generation never selects the pack.
+Native launcher → Game Options → **Generate reworked assets** builds the local
+pack. The in-game Backtick menu chooses Original (default) or Reworked,
+independently of Faithful/Modern graphics. Generation never activates the pack.
+Cancelling or closing the launcher stops the generation process; its helper
+monitors the parent and reaps Blender. The install remains read-only. Logical
+geometry, collision, animation and gameplay are not replaced.
 
-From source, without launching a window:
+### Generation requirements
+
+Install Python 3.11 or later with NumPy, SciPy, Pillow, Shapely and `opencv-python-headless`, and Blender. Set
+`CYRUS_REWORKED_PYTHON` and `CYRUS_REWORKED_BLENDER` to executable paths when
+they are not available as `python3` and `blender` on PATH. These are generation
+dependencies only, not game runtime dependencies. Missing dependencies produce
+an error; there is no custom fallback. Python package versions affect numerical
+output; generation records the environment and source/material hashes.
+Completed model checkpoints can be reused after interruption only when their
+source catalogue, adapter, Python/packages, Blender version, original-install fingerprints, material input hashes
+and output checksum still match. Failed or stale outputs never establish coverage.
+
+On first generation, the helper downloads the Python sources and recipe JSON data listed
+in its pinned source catalogue, plus pinned upstream input-conversion modules and metadata,
+from tes4skyrim commit `a375fc10a7448c5698a90305c2edc8c939b7c013`,
+verifies their SHA-256 hashes before execution, and caches them locally. Cached
+source edits are rejected, not silently executed or repaired. Only Skyrim-only
+imports and process/path integration are disconnected; artistic functions run
+unchanged. No upstream binaries, finished packs, music or game assets are
+downloaded. The original painters download their ambientCG or Poly Haven CC0
+material maps rather than generating substitute patterns.
+
+Source-dependent recipes receive the original welded Shell, including its page
+names and per-triangle UVs, rather than an absent source. The upstream Redguard
+model, UV reconstruction, texture writer and Shell welding functions run unchanged.
+The original DDS texture namespace is established before any family reads its
+Shell: byte-identical images retain the upstream first-writer page name, in
+interior/world and placed-model order. Pinned upstream actor-body filtering,
+terrain-water preprocessing and polygon grouping supply these inputs; no
+missing painter is replaced with a custom material. The input/tool-specific
+namespace cache verifies every referenced DDS before reuse.
+Software installs supply their own palette-indexed textures. For Glide installs,
+`rgpre` decodes the installed images into a local PNG handoff; the same upstream
+DDS encoder and image reader then feed the painters. Neither edition requires
+Skyrim or Oblivion. All input reads are checked against the generation snapshot;
+changed inputs invalidate checkpoints and changes during generation fail explicitly.
+Original animation frames also feed upstream prop construction without replacing
+runtime animation. Scene-specific inputs take precedence over loose models;
+loose-frame fallback never overrides an embedded scene model.
+
+The upstream `STATUES` entry points use their own cage sculpting, surface nets,
+mesh reduction and texture baking, not a local replacement sculpt. Baking selects
+Cycles CPU instead of upstream's OptiX-only device setup and bounds worker counts
+for this host; artistic parameters and functions remain upstream's. Missing source
+images, fonts, imported textures and unsupported animation/material interfaces
+remain explicit Original results, never fabricated substitutes.
 
 ```sh
 cargo run -p cyrus-assets --features native --example generate_reworked_models -- /path/to/Redguard
 ```
 
 The packaged game supports `cyrus --generate-reworked-models --install /path/to/Redguard`.
-Artifacts live in the config crate's cache directory under `reworked-models/v2`;
-selection lives in `asset-pack.json` in its config directory. Removing the pack
-falls back to Original. Regenerate after changing installed models. Artifact
-identity includes the source model name, exact source positions and triangles; unknown source geometry
-is never matched by filename alone. Missing or corrupt artifacts retain original
-geometry and report an error. Generated assets must not be committed or redistributed.
+Artifacts live under the config crate's cache directory at `reworked-models/v5`;
+selection lives in `asset-pack.json`. Earlier smoothing and custom-atlas packs
+are incompatible and never loaded. Regenerate to use upstream output.
+Generated art stays local and must not enter Cyrus's tracked files.
 
-**Verified source provenance:** the reference is tes4skyrim commit
-`a375fc10a7448c5698a90305c2edc8c939b7c013`, specifically
-`assets/redguard/visual_overhaul/cooperage/build.py` and `joinery.py`. Its README
-declares its own code MIT, expressly excluding `external/`; see the
-[attribution and notice](../crates/cyrus-assets/src/model_pack/NOTICE).
-Cyrus independently adapts the barrel recipe's artistic profile, sixteen staves,
-hoop locations, recessed heads and rivets. Deterministic variation and the
-procedural wood/iron atlas are implemented locally rather than importing its
-scanned materials. It does not run the original Python recipe, Blender baking
-or the full upstream material pipeline. No upstream source files, Python
-packages, binaries, scans, game assets or additional game installation are used.
-The compiled generator also writes that notice as `ATTRIBUTION.txt` beside its
-local artifacts. No external runtime, package or material download is needed.
-The dependency additions are existing workspace `cyrus-config` and the already
-locked `gltf` 1.4 reader (MIT OR Apache-2.0); no new external package is added.
+Verified: upstream model directions use `(x,z,-y)` from Redguard, while the
+preservation scene exporter uses `(-x,-y,z)`. The bridge therefore maps upstream
+positions to `(-x,z,y)/20` and normals to `(-x,z,y)`, preserving triangle winding,
+UVs and original placement transforms. Version 5 rejects older converted packs
+whose horizontal axes reversed asymmetric models; regenerate them in the launcher.
 
-Only two-primitive static `BARREL` models with supported body/cap proportions
-are eligible. Animated geometry, terrain, characters, other named models,
-other variants and oversized meshes retain their original rendering.
-Only visual geometry and material bindings change; logical geometry, collision
-and gameplay are unchanged. Each source primitive is bounded to 60,000 positions
-and 15,000 indices; output to 60,000 vertices. Runtime work is spread over frames
-(at most four model groups per update) and capped at one million generated vertices
-per live scene. Excess
-scenery keeps Original geometry with a visible status message. This experimental
-pack does not claim whole-game remaster coverage or reproduce the complete
-TESRACT overhaul. The source-code license grants no rights to the game's art.
-The earlier `v1` smoothing artifacts are not used; regenerate to build actual
-barrel remodels. Missing `v2` assets leave Original selected. Atlas and material
-handles are restored alongside geometry when switching back to Original.
-Every source primitive must match the completed model group before any part
-switches. The new body includes its own recessed heads, so the original cap
-layer is hidden only with that complete remodel and restored with Original.
-Corruption, unmatched primitives or a full budget retain the whole Original model.
+### Export and rendering boundary
 
-### How the upstream remaster differs
+Each model's independent material parts are bound as one complete source group to
+the installed model name and exact source geometry. Every part must prepare
+successfully before the group switches. Extra materials draw as owned children;
+covered source primitives are suppressed only while Reworked is selected.
+Missing, corrupt, unmatched or over-budget
+groups retain Original. Content-addressed artifacts are not overwritten by a
+cancelled rebuild; only a completed manifest replaces the previous pack.
 
-**Verified source behavior:** at the reference commit above, TESRACT's
-[visual-overhaul documentation](https://github.com/bryantmh/tes4skyrim/blob/a375fc10a7448c5698a90305c2edc8c939b7c013/docs/commentary/assets_redguard_visual_overhaul.md)
-and the accompanying build code distinguish several different techniques:
+The adapter converts coordinate axes/units and maps existing lighting inputs;
+it preserves upstream positions, normals, repeating UVs, per-corner tints,
+baked occlusion, colour/normal maps up to 4096² and gloss in alpha, without
+resampling. Original restores source meshes, materials and metadata, and hides
+every extra material child.
 
-- Object-specific Python recipes rebuild forms rather than just subdividing
-  triangles. For example, `cooperage/build.py` assembles barrels from individual
-  staves, heads, hoops and rivets. Other families sculpt surfaces, trace painted
-  patterns into geometry, or construct leaves and architectural fittings.
-- Materials combine source colors with scans identified by upstream as CC0
-  from ambientCG or Poly Haven, plus procedural or redrawn detail. The builds
-  produce new diffuse and normal maps and bake shading with Blender. Cyrus's
-  barrel adaptation instead generates a procedural diffuse atlas; it does not
-  reproduce those scans, normal maps or baked occlusion.
-- Character appearances are not all generated by the same method. Many people
-  use Skyrim character stand-ins; many enemies use Skyrim or converted Oblivion
-  creatures. N'Gasta and the gremlin instead have bespoke procedural sculpts,
-  and several small animals have custom geometry and skeletal motion.
-- The normal end-user conversion downloads four pinned, checksum-verified
-  finished overhaul packs. Building their source recipes instead requires a
-  converted Redguard archive and additional tooling. Skyrim-derived swaps and
-  exposed body skin are built separately from the player's own Skyrim data,
-  not distributed in those packs.
+**Not a Skyrim renderer:** Cyrus retains its own configured lighting and fog.
+Faithful lighting does not reproduce Skyrim's per-pixel material lighting.
+Upstream gloss/reflection metadata remains in the generation output, but Cyrus
+does not reproduce that shader response or import the referenced Skyrim
+reflection cubemap. No claim of identical Skyrim screenshots is made, and no
+substitute reflection asset is invented. Rigs, NIF/HKX
+import and Skyrim/Oblivion substitutions are unsupported.
 
-**Not implemented in Cyrus:** the other family builds, upstream scanned/PBR
-materials, NIF/HKX import, skeletal retargeting and Skyrim/Oblivion substitutions.
-The upstream conversion targets Skyrim; it is not a drop-in asset generator for
-Cyrus. The current static-only artifacts carry independent geometry, UVs and
-diffuse atlases, retaining original lighting inputs, but cannot represent
-that whole skeletal and material pipeline.
+Each source primitive is bounded to 60,000 positions and 15,000 indices; each
+generated part to 60,000 corners. Work is spread over frames (at most four
+groups per update) and capped at one million generated vertices per scene.
+Excess scenery stays Original with a status message.
+Decoded artifacts are cached across placements while each read still verifies
+the content checksum and source mappings, avoiding repeated JSON decoding during a switch.
 
-The upstream README declares its own code MIT and excludes `external/`.
-That statement must not be treated as a blanket license for generated art,
-downloaded packs, scans, or Bethesda assets. Any future integration must retain
-source notices, audit the selected recipes and their dependencies, and establish
-asset provenance separately. No remaster pack or third-party game data is
-downloaded by Cyrus's current generator; Skyrim and Oblivion are not required.
+### Licensing and provenance
+
+The upstream README declares its own code MIT, excluding `external/`.
+The helper uses only audited project Python sources and writes the
+[attribution and MIT notice](../crates/cyrus-assets/src/model_pack/NOTICE)
+beside the pack. AmbientCG's
+[CC0 terms](https://docs.ambientcg.com/license/) apply separately to its scans.
+Python packages and Blender retain their respective licenses; they are not
+bundled by Cyrus. None of these permissions licenses Bethesda game art.
+Skyrim and Oblivion are not required.
 
 To play a downloaded package, start with [Playing cyrus](PLAYING.md#start). This page covers source builds, configuration, and developer diagnostics; the capture and comparison procedures are not prerequisites for normal play.
 

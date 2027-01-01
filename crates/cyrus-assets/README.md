@@ -4,11 +4,38 @@
 native module generates local artifacts and publishes a completion manifest;
 it never exports music or writes into the installation. The
 `generate_reworked_models` example runs this path without a graphics device.
-`model_pack::cooperage` rebuilds supported BARREL models with individual staves,
-heads, hoops and rivets, plus an independent procedural wood/iron atlas. It is a
-limited adaptation of the upstream cooperage construction, not its complete
-scan-based material pipeline. No other model family or external game is used.
+`model_pack::cooperage` mechanically converts pinned upstream recipe output.
+Generation inventories the pinned static-model families in isolated Python processes,
+then runs unique compatible recipes against the installed static-model catalogue.
+It retains independent material parts, repeating UVs, per-corner tints and original
+colour/normal maps. `coverage.json` records every candidate's generated/Original result.
+Source-dependent recipes receive upstream-welded original meshes and original
+images through a read-only, content-checked install bridge. The upstream cage-sculpt
+`STATUES` path is dispatched separately using its unchanged sculpting and baking
+functions with CPU/worker configuration adapted to the host. Source meshes are
+never replaced with an empty input or a custom procedural approximation.
+Original DDS pages are primed in upstream interior/world and placement order
+before recipes run, preserving upstream's first-writer aliases for identical
+images. The bridge executes the pinned actor-body filtering, terrain-water
+preprocessing and polygon grouping functions rather than guessing painter names.
+The cached namespace is input/tool-specific and verifies every referenced DDS.
+Original frame inputs and complete texture-bank images are decoded by `rgpre`
+when the installed Glide files require it. Authored maps through 4096² use lossless
+PNG pixel transport in the local pack; no map is resized to fit a smaller limit.
+Other separate build paths, rigs or unsupported materials remain explicitly unavailable. No local artistic generator,
+custom texture fallback or external game is used. Generation requires Python packages and Blender; playing the completed
+pack does not. Artifacts are content addressed so cancellation preserves the
+previous completed manifest and files.
+Verified per-model checkpoints avoid repeating completed recipes after an
+interruption; changed tools, sources, material inputs or output invalidate reuse.
 See [scope and provenance](../../docs/SETUP.md#reworked-model-pack).
+
+The `generate_reworked_models` example accepts model names after the install
+path for bounded diagnostic runs through the production pipeline. Such a run
+publishes an explicitly limited manifest; it is not full-catalogue acceptance.
+With no names, and from the launcher, generation always requests all eligible
+installed static models. Shared family painters retain at most 32 MiB of
+losslessly encoded maps; interrupted workers retain only verified checkpoints.
 
 Renderer-independent asset handling for the game and the asset viewer. It
 validates the install, prepares original files into portable cache records and
@@ -127,6 +154,11 @@ Installed-data tests use `REDGUARD_DIR` or the repository's test install link
 and report a skip when neither is available; `tests/it/software_edition.rs` uses
 `REDGUARD_SOFTWARE_DIR` for a software-only install. Exported content stays in the
 ignored local cache.
+
+With an install present, the native cooperage acceptance test also requires
+`CYRUS_REWORKED_UPSTREAM_OUTPUT` to point at the `upstream-output` folder from
+a completed [reworked-pack generation](../../docs/SETUP.md#reworked-model-pack).
+It reads that actual upstream output without downloading or baking during tests.
 
 Examples (all need `--features native` and an install; keep output under local research storage):
 

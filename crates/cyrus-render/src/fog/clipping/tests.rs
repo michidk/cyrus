@@ -31,6 +31,33 @@ fn model() -> Model {
     Model::parse(r#"{"rgpre_admission":{"version":1,"radius_fixed":768,"polygons":[{"vertices":[0,1,2],"normal":[0,0,1]}]}}"#).unwrap().unwrap()
 }
 
+#[test]
+fn generated_material_parts_use_active_draw_layers_in_both_lighting_modes() {
+    let mut world = World::new();
+    let layers = RenderLayers::layer(3);
+    let draw = world.spawn(layers.clone()).id();
+    let source = world
+        .spawn((
+            RenderLayers::none(),
+            Source {
+                draw,
+                polygons: model(),
+                pixels: None,
+                previous: None,
+                pending: true,
+            },
+        ))
+        .id();
+    assert_eq!(model_render_layers(&world, source), Some(layers.clone()));
+    world.entity_mut(draw).insert(RenderLayers::none());
+    world
+        .entity_mut(source)
+        .insert((layers.clone(), ModernDrawn(layers.clone())));
+    assert_eq!(model_render_layers(&world, source), Some(layers.clone()));
+    let unclipped = world.spawn(layers.clone()).id();
+    assert_eq!(model_render_layers(&world, unclipped), Some(layers));
+}
+
 fn mesh() -> Mesh {
     let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default());
     mesh.insert_attribute(

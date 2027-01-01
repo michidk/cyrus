@@ -30,6 +30,10 @@ mod shadows;
 mod sharing;
 pub use day_night::{DayNight, Daylight, SkyLight};
 pub use effects::{Effect, ModernEffects, Tonemapper};
+pub(crate) use sharing::retain_own_material;
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ShareMaterials;
 pub use plugin::ModernLightingPlugin;
 
 /// The order in which the lighting tiers hand the camera over in `Update`. Each tier adds its camera

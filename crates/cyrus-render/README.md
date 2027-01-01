@@ -3,9 +3,15 @@
 `model_pack` replaces only supported named static render meshes from a completed local
 pack. It retains original mesh/material handles and clipping metadata for reversible
 in-game switching, carries original lighting inputs into new geometry, binds the
-generated normalized UVs and procedural atlas, and leaves
+upstream repeating UVs, per-corner tints and separate scanned colour/normal maps, and leaves
 logical collision and animation untouched. Selection is independent of fidelity.
+Decoded pack artifacts are reused across placements; every use still checks the
+current disk checksum and source vertex mappings.
 Browser hosts keep Original. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
+Cyrus retains its configured lighting rather than reproducing Skyrim's shader,
+gloss response or reflection cubemap. Each complete source group switches together;
+additional materials draw as owned children on the active render layers. Selecting
+Original restores the source primitives and hides every generated child.
 
 Shared native and browser presentation: the exported world scene and its
 materials (Glide fog, sky, water, terrain, texture animation), model lighting

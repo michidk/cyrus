@@ -73,4 +73,6 @@ Game Options offers **Generate reworked assets**, invoking the adjacent game's
 generation-only CLI against the selected install. Generation is cancellable,
 stopped when the launcher closes, and mutually exclusive with Play. Success and
 bounded failure diagnostics are shown here; selection happens independently in
-the in-game Backtick menu. See [pack scope](../../docs/SETUP.md#reworked-model-pack).
+the in-game Backtick menu. **View generation coverage** opens the local report
+of completed recipes, successful source-group bindings and Original fallbacks.
+It is not a whole-game remaster. See [pack scope](../../docs/SETUP.md#reworked-model-pack).

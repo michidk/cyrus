@@ -42,8 +42,9 @@ module where it is defined and regenerate.
 - `src/logbook.rs` — Installed logbook paper, fonts and scroll geometry for native and browser readers.
 - `src/menu.rs` — Portable menu presentation cache. Installed parsers remain native in rgpre.
 - `src/model_pack.rs` — Opt-in render geometry, independent of graphics fidelity and logical model topology.
-- `src/model_pack/cooperage.rs` — Redguard-only barrel remodeling with separate staves, recessed heads, iron hoops and rivets.
+- `src/model_pack/cooperage.rs` — Mechanical conversion of pinned upstream cooperage output, without local artistic recipes.
 - `src/model_pack/native.rs` — Native generation and content-checked local pack publication, without game-install writes.
+- `src/model_pack/pixels.rs` — Lossless local pixel transport; material dimensions remain owned by Surface.
 - `src/movie.rs` — Portable cinematic metadata and on-demand browser assets from the local export.
 - `src/movie/original.rs` — Installed cinematic metadata and bounded original-file reads on either target.
 - `src/music.rs` — Read-only CD and world track preparation, from GOG's disc image or a CD edition's ripped soundtrack.

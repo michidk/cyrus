@@ -30,6 +30,8 @@ struct ModelVertex {
     @location(3) color: vec3<f32>,
     @location(4) @interpolate(flat) instance_index: u32,
     @location(5) @interpolate(flat) retained_solid: u32,
+@if(VERTEX_TANGENTS)
+    @location(14) world_tangent: vec4<f32>,
 @if(PREPARED_MODEL)
     @location(6) @interpolate(flat) red: vec4<i32>,
 @if(PREPARED_MODEL)
@@ -50,6 +52,8 @@ struct ModelVertex {
 
 @vertex
 fn vertex(raw: Vertex,
+@if(UPSTREAM_TINT)
+    @location(15) upstream_tint: vec3<f32>,
 @if(PREPARED_MODEL)
     @location(6) projected: vec4<f32>,
 @if(PREPARED_MODEL)
@@ -94,6 +98,8 @@ fn vertex(raw: Vertex,
 @if(MODERN_LIGHTING)
     out.normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, raw.instance_index);
     out.uv = vertex.uv;
+@if(VERTEX_TANGENTS)
+    out.world_tangent = mesh_functions::mesh_tangent_local_to_world(transform, vertex.tangent, raw.instance_index);
     let weight = max(0.0, -dot(fog.direction.xyz, out.normal));
     var color = fog.ambient.xyz + vec3(vertex.uv_b.x) + weight * fog.directional.xyz;
     var tint = vec3(vertex.uv_b.y);
@@ -117,6 +123,8 @@ fn vertex(raw: Vertex,
     // Modern lighting replaces the vertex light; the tint is the surface colour.
 @if(MODERN_LIGHTING)
     out.color = clamp(tint, vec3(0.0), vec3(1.0)) * out.position.w;
+@if(MODERN_LIGHTING && UPSTREAM_TINT)
+    out.color = upstream_tint * out.position.w;
     out.instance_index = raw.instance_index;
     return out;
 }
@@ -154,6 +162,8 @@ fn fragment(in: ModelVertex, @builtin(front_facing) is_front: bool) -> FragmentO
     surface.world_position = in.world_position;
     surface.world_normal = in.normal;
     surface.uv = in.uv;
+@if(VERTEX_TANGENTS)
+    surface.world_tangent = in.world_tangent;
 @if(VERTEX_COLORS)
     surface.color = vec4(1.0);
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)

@@ -637,7 +637,15 @@ impl App {
         }
         theme::section(ui, "Optional model pack");
         ui.label(theme::muted("Generate once here, then select Original or Reworked in the in-game menu. Independent of graphics fidelity."));
-        ui.label(theme::muted("Redguard-only barrel remodels: individual staves, hoops, rivets and a new procedural wood/iron material. Other models remain Original. No Skyrim/Oblivion, scans or downloads."));
+        ui.label(theme::muted("Build compatible Redguard-only upstream static-model recipes. Coverage is reported per model; unsupported models, characters and enemies remain Original. No Skyrim or Oblivion required."));
+        ui.label(theme::muted("Generation needs Python with NumPy, SciPy, Pillow, Shapely and headless OpenCV, plus Blender. The first generation downloads pinned source code and CC0 material scans."));
+        let report = cyrus_config::cache_dir().join("reworked-models/v4/coverage.json");
+        if report.is_file()
+            && theme::secondary(ui, "View generation coverage").clicked()
+            && let Err(error) = open(report.as_os_str())
+        {
+            self.problem = Some(format!("Open generation coverage: {error}"));
+        }
         if self.generation.is_some() {
             ui.spinner();
             ui.label("Generating local assets… You can keep using the launcher.");
