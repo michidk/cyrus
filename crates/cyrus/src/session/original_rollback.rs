@@ -117,6 +117,7 @@ pub(super) fn cancel_entry(world: &mut World) {
     world.remove_resource::<cyrus_startup::WorldLoadRequest>();
     world.remove_resource::<cyrus_startup::SavedWorldLoadRequest>();
     world.remove_resource::<cyrus_startup::StartGame>();
+    world.remove_resource::<cyrus_startup::SavedSessionLoading>();
     world.remove_resource::<cyrus_world::lifecycle::SceneLoadError>();
 }
 
@@ -182,6 +183,7 @@ mod tests {
     #[test]
     fn cancelling_original_entry_removes_saved_screen_request() {
         let mut world = World::new();
+        world.init_resource::<cyrus_startup::SavedSessionLoading>();
         world.insert_resource(
             cyrus_startup::SavedWorldLoadRequest::new(
                 30,
@@ -195,6 +197,7 @@ mod tests {
         );
         cancel_entry(&mut world);
         assert!(!world.contains_resource::<cyrus_startup::SavedWorldLoadRequest>());
+        assert!(!world.contains_resource::<cyrus_startup::SavedSessionLoading>());
     }
 
     #[test]

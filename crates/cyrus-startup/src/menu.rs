@@ -1,6 +1,6 @@
 //! MENU.INI-derived presentation data, shared by native and browser builds.
 use super::StartupContent;
-use super::book_motion::BookMotion;
+use super::book_motion::{BookMotion, BookPose};
 use super::fit_image;
 use super::settings::{adjust_value, apply_bindings, persist};
 use bevy::{
@@ -100,6 +100,17 @@ impl LaunchRequest {
 struct MenuTiming {
     checkpoint: ClockCheckpoint,
     last_tick: u32,
+}
+
+enum BookExitAction {
+    Resume,
+    Load(super::SaveLoadRequest),
+}
+
+struct BookExit {
+    action: Option<BookExitAction>,
+    restore_pose: BookPose,
+    thumbnail: Option<Vec<u8>>,
 }
 
 /// A dialog is drawn on its own transparent layer over the book scene.
@@ -216,9 +227,81 @@ pub struct MenuState {
     /// Quit waits for its automatic-save preparation to finish.
     #[serde(skip)]
     quit_pending: bool,
+    #[serde(skip)]
+    exit: Option<BookExit>,
 }
 
 impl MenuState {
+    fn begin_exit(&mut self, action: BookExitAction) -> bool {
+        let Some(motion) = self.motion.as_mut() else {
+            return false;
+        };
+        let restore_pose = motion.pose.clone();
+        motion.approach_picture();
+        let thumbnail = if matches!(action, BookExitAction::Load(_)) {
+            self.selected
+                .and_then(|index| self.slot_rows.get(&index))
+                .and_then(|row| self.slots.get(*row))
+                .and_then(|slot| slot.thumbnail.clone())
+        } else {
+            self.gameplay_thumbnail.clone()
+        };
+        self.exit = Some(BookExit {
+            action: Some(action),
+            restore_pose,
+            thumbnail,
+        });
+        self.ready = false;
+        self.dirty = true;
+        true
+    }
+
+    fn cancel_exit(&mut self) {
+        if let Some(exit) = self.exit.take()
+            && let Some(motion) = self.motion.as_mut()
+        {
+            motion.pose = exit.restore_pose;
+        }
+    }
+
+    pub(super) fn main_thumbnail(&self) -> Option<&Vec<u8>> {
+        self.exit
+            .as_ref()
+            .map_or(self.gameplay_thumbnail.as_ref(), |exit| {
+                exit.thumbnail.as_ref()
+            })
+    }
+
+    fn visible_notice(&self) -> &str {
+        match self.unavailable.as_deref() {
+            Some(super::ORIGINAL_IMPORT_LIMITATION) if self.exit.is_some() => "",
+            message => message.unwrap_or_default(),
+        }
+    }
+
+    fn advance_exit(
+        &mut self,
+        save_load: &mut super::SaveLoadHost,
+        next: &mut NextState<AppState>,
+    ) {
+        if self.motion.as_ref().is_some_and(BookMotion::busy) {
+            return;
+        }
+        let Some(action) = self.exit.as_mut().and_then(|exit| exit.action.take()) else {
+            return;
+        };
+        match action {
+            BookExitAction::Resume => next.set(AppState::InGame),
+            BookExitAction::Load(request) => {
+                if let Err(error) = save_load.start(request) {
+                    self.cancel_exit();
+                    self.unavailable = Some(error);
+                    self.dirty = true;
+                }
+            }
+        }
+    }
+
     pub(super) fn main_entry_disabled(&self, page: MenuPageId, index: usize) -> bool {
         page == MenuPageId::Main
             && match index {
@@ -634,13 +717,16 @@ fn description_text(
     }
 }
 
+type MenuEntry<'w> = (
+    Res<'w, LaunchRequest>,
+    Option<ResMut<'w, SimulationClock>>,
+    ResMut<'w, cyrus_game::random::EngineRandom>,
+    Option<Res<'w, super::SavedSessionLoading>>,
+);
+
 pub(super) fn drive(
     assets: (Res<AssetServer>, Res<Assets<MenuAsset>>),
-    (launch, clock, mut random): (
-        Res<LaunchRequest>,
-        Option<ResMut<SimulationClock>>,
-        ResMut<cyrus_game::random::EngineRandom>,
-    ),
+    (launch, clock, mut random, saved_loading): MenuEntry,
     input: Inputs,
     mut menu: ResMut<MenuState>,
     mut images: ResMut<Assets<Image>>,
@@ -651,7 +737,7 @@ pub(super) fn drive(
     ),
     runtime: MenuRuntime,
 ) {
-    if menu.last_game.is_some() {
+    if menu.last_game.is_some() || saved_loading.is_some() {
         return;
     }
     let (assets, definitions) = assets;
@@ -770,6 +856,7 @@ pub(super) fn drive(
             }
             Ok(_) => {}
             Err(error) => {
+                menu.cancel_exit();
                 menu.quit_pending = false;
                 menu.unavailable = Some(error);
             }
@@ -823,10 +910,13 @@ pub(super) fn drive(
         output.0.write(AppExit::Success);
         return;
     }
+    if !moving && menu_tick {
+        menu.advance_exit(&mut save_load, &mut next);
+    }
     let keys = &input.1;
     let previous = (menu.page, menu.selected, menu.capturing, menu.blink_on);
     let flying = input.5.as_deref().is_some_and(|suppressed| suppressed.0);
-    if !moving && !menu.closing && !save_load.busy() && !flying {
+    if !moving && !menu.closing && menu.exit.is_none() && !save_load.busy() && !flying {
         if let Some(editor) = menu.description_editor.take() {
             edit_description(&mut menu, editor, keys, &mut save_load);
         } else if let Some(confirmation) = menu.delete_confirmation.take() {
@@ -859,7 +949,10 @@ pub(super) fn drive(
             if menu.page != MenuPageId::Main {
                 let target = menu.page.parent();
                 menu.open(book, target);
-            } else if menu.context.is_from_world() && !menu.main_disabled[1] {
+            } else if menu.context.is_from_world()
+                && !menu.main_disabled[1]
+                && !menu.begin_exit(BookExitAction::Resume)
+            {
                 next.set(AppState::InGame);
             }
         } else {
@@ -926,7 +1019,7 @@ pub(super) fn drive(
         match super::menu_raster::paint(book, &menu) {
             Ok(painted) => {
                 menu.painted = Some(painted);
-                menu.ready = !moving && !menu.closing;
+                menu.ready = !moving && !menu.closing && menu.exit.is_none();
                 menu.dirty = false;
             }
             Err(error) => {
@@ -936,9 +1029,9 @@ pub(super) fn drive(
         }
     }
     if !menu.dirty {
-        menu.ready = !moving && !menu.closing;
+        menu.ready = !moving && !menu.closing && menu.exit.is_none();
     }
-    let message = menu.unavailable.clone().unwrap_or_default();
+    let message = menu.visible_notice().to_owned();
     if let Ok(mut notice) = output.1.single_mut() {
         **notice = message;
     } else if !message.is_empty() {
@@ -1105,7 +1198,9 @@ fn activate(
     }
     match entry.action {
         MenuAction::Continue if menu.context.is_from_world() && !menu.main_disabled[1] => {
-            next.set(AppState::InGame);
+            if !menu.begin_exit(BookExitAction::Resume) {
+                next.set(AppState::InGame);
+            }
         }
         MenuAction::Quit if menu.context.is_from_world() => {
             // Preservation engine/menu.md: Quit saves the live world, or removes
@@ -1142,7 +1237,9 @@ fn activate(
                             menu.unavailable = Some(super::ORIGINAL_IMPORT_LIMITATION.into());
                             menu.dirty = true;
                         }
-                        if let Err(error) = save_load.start(request) {
+                        if !menu.begin_exit(BookExitAction::Load(request.clone()))
+                            && let Err(error) = save_load.start(request)
+                        {
                             menu.unavailable = Some(error);
                         }
                     }

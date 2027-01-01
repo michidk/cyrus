@@ -2,6 +2,81 @@
 use super::*;
 
 #[test]
+fn saved_load_waits_for_the_picture_camera_and_dispatches_once() {
+    let mut menu = MenuState {
+        motion: Some(BookMotion::settled([9, 9, 0, 9, 9])),
+        gameplay_thumbnail: Some(vec![1, 2, 3]),
+        selected: Some(0),
+        slots: vec![crate::SaveSlot {
+            source: crate::SaveSlotSource::Native,
+            slot: 17,
+            description: "Selected save".into(),
+            revision: "selected-revision".into(),
+            modified_ms: 0,
+            thumbnail: Some(vec![4, 5, 6]),
+        }],
+        ..default()
+    };
+    menu.slot_rows.insert(0, 0);
+    let mut host = crate::SaveLoadHost::default();
+    let mut next = NextState::Unchanged;
+    assert!(
+        menu.begin_exit(BookExitAction::Load(crate::SaveLoadRequest::Load {
+            slot: 17,
+            revision: "selected-revision".into(),
+        }))
+    );
+    assert_eq!(menu.main_thumbnail(), Some(&vec![4, 5, 6]));
+    menu.unavailable = Some(crate::ORIGINAL_IMPORT_LIMITATION.into());
+    assert!(menu.visible_notice().is_empty());
+    menu.unavailable = Some("actual load error".into());
+    assert_eq!(menu.visible_notice(), "actual load error");
+    menu.unavailable = Some(crate::ORIGINAL_IMPORT_LIMITATION.into());
+    for _ in 0..6 {
+        menu.advance_exit(&mut host, &mut next);
+        assert!(host.take_request().is_none());
+        assert!(!host.busy());
+        menu.motion.as_mut().unwrap().tick(|_| {});
+    }
+    assert_eq!(
+        menu.motion.as_ref().unwrap().pose.camera,
+        [-4., -100., 240.]
+    );
+    menu.advance_exit(&mut host, &mut next);
+    assert!(
+        matches!(host.take_request(), Some(crate::SaveLoadRequest::Load {
+        slot: 17, revision,
+    }) if revision == "selected-revision")
+    );
+    assert!(host.busy());
+    menu.advance_exit(&mut host, &mut next);
+    assert!(host.take_request().is_none());
+    assert!(matches!(next, NextState::Unchanged));
+    menu.cancel_exit();
+    assert!(menu.exit.is_none());
+    assert_eq!(menu.visible_notice(), crate::ORIGINAL_IMPORT_LIMITATION);
+    assert_eq!(menu.main_thumbnail(), Some(&vec![1, 2, 3]));
+    assert_eq!(menu.motion.as_ref().unwrap().pose.camera, [0.; 3]);
+}
+
+#[test]
+fn continue_waits_for_the_picture_camera_before_resuming() {
+    let mut menu = MenuState {
+        motion: Some(BookMotion::settled([9, 9, 0, 9, 9])),
+        ..default()
+    };
+    let mut host = crate::SaveLoadHost::default();
+    let mut next = NextState::Unchanged;
+    assert!(menu.begin_exit(BookExitAction::Resume));
+    menu.advance_exit(&mut host, &mut next);
+    assert!(matches!(next, NextState::Unchanged));
+    while menu.motion.as_mut().unwrap().tick(|_| {}) {}
+    menu.advance_exit(&mut host, &mut next);
+    assert!(matches!(next, NextState::Pending(AppState::InGame)));
+    assert!(!host.busy());
+}
+
+#[test]
 fn diagnostic_notice_replaces_previous_error_without_loading_installed_fonts() {
     let mut world = World::new();
     let mut queue = bevy::ecs::world::CommandQueue::default();
@@ -459,6 +534,13 @@ fn menu_exit_restores_saved_clock_without_resetting_menu_warmup_or_last_step() {
 fn assert_original_keyboard_request(app: &mut App, row: usize) {
     app.world_mut()
         .resource_mut::<crate::SaveLoadHost>()
+        .finish(Err("load rejected".into()));
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.update();
+    app.world_mut()
+        .resource_mut::<crate::SaveLoadHost>()
         .finish(Ok(serde_json::json!({"slots": [{
             "source": {"type":"original", "world_id":15},
             "slot": 2, "description":"Original harbour", "revision":""
@@ -472,6 +554,12 @@ fn assert_original_keyboard_request(app: &mut App, row: usize) {
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::Enter);
     app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    for _ in 0..100 {
+        app.update();
+    }
     assert!(matches!(
         app.world_mut()
             .resource_mut::<crate::SaveLoadHost>()
@@ -485,6 +573,10 @@ fn assert_original_keyboard_request(app: &mut App, row: usize) {
         app.world().resource::<MenuState>().unavailable.as_deref(),
         Some(crate::ORIGINAL_IMPORT_LIMITATION)
     );
+    app.world_mut()
+        .resource_mut::<crate::SaveLoadHost>()
+        .finish(Err("original load rejected".into()));
+    app.update();
     // Restore the native row for the remainder of the deletion test.
     app.world_mut()
         .resource_mut::<crate::SaveLoadHost>()
@@ -757,10 +849,30 @@ fn installed_death_book_restricts_resume_and_never_loads_a_fresh_world() {
         .position(|entry| entry.action == MenuAction::LoadSlot && entry.eligible())
         .unwrap();
     app.world_mut().resource_mut::<MenuState>().selected = Some(row);
+    let restored_pose = app
+        .world()
+        .resource::<MenuState>()
+        .motion
+        .as_ref()
+        .unwrap()
+        .pose
+        .clone();
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::Enter);
     app.update();
+    assert!(
+        app.world_mut()
+            .resource_mut::<crate::SaveLoadHost>()
+            .take_request()
+            .is_none()
+    );
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    for _ in 0..100 {
+        app.update();
+    }
     assert!(matches!(
         app.world_mut().resource_mut::<crate::SaveLoadHost>().take_request(),
         Some(crate::SaveLoadRequest::Load { slot: 17, revision }) if revision == "harbour-r1"
@@ -774,6 +886,17 @@ fn installed_death_book_restricts_resume_and_never_loads_a_fresh_world() {
         .reset_all();
     app.update();
     assert_eq!(app.world().resource::<MenuState>().page, MenuPageId::Load);
+    assert!(app.world().resource::<MenuState>().exit.is_none());
+    assert_eq!(
+        app.world()
+            .resource::<MenuState>()
+            .motion
+            .as_ref()
+            .unwrap()
+            .pose
+            .camera,
+        restored_pose.camera
+    );
     assert_eq!(
         app.world().resource::<MenuState>().unavailable.as_deref(),
         Some("save slot 17 changed; refresh the save list")
@@ -1043,6 +1166,18 @@ fn installed_death_book_restricts_resume_and_never_loads_a_fresh_world() {
         .resource_mut::<ButtonInput<KeyCode>>()
         .release(KeyCode::Escape);
     app.update();
+    for _ in 0..20 {
+        if matches!(
+            app.world().resource::<NextState<AppState>>(),
+            NextState::Pending(AppState::InGame)
+        ) {
+            break;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.update();
+    }
     assert!(matches!(
         app.world().resource::<NextState<AppState>>(),
         NextState::Pending(AppState::InGame)

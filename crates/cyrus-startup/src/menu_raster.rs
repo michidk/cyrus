@@ -326,7 +326,7 @@ fn selected_thumbnail<'a>(context: &PageContext<'a>) -> Option<&'a Vec<u8>> {
             }
         })
     } else if id == MenuPageId::Main {
-        state.gameplay_thumbnail.as_ref()
+        state.main_thumbnail()
     } else {
         None
     }

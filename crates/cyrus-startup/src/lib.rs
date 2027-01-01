@@ -115,15 +115,34 @@ pub struct StartGame {
     background: Vec<u8>,
     font: cyrus_text::Font,
     progress: (usize, usize),
-    /// Menu entries fade the loading screen in, then out before entering the world.
+    /// Destination-artwork entries fade in, then out before entering the world.
     faded_in: bool,
     fade_out: Option<Entity>,
 }
 
 impl StartGame {
+    fn uses_world_entry_fades(&self) -> bool {
+        self.artwork_world.is_some() && self.image != Handle::default()
+    }
+
     /// WORLD.INI destination supplying artwork; absent for saved screens and startup titles.
     pub fn artwork_world(&self) -> Option<u32> {
         self.artwork_world
+    }
+}
+
+/// Keeps an original save's loading picture visible across internal baseline preparation.
+/// The storage host completes it only after successful session publication, or removes it
+/// on rejection. Presentation waits for the restored world's first published frame.
+#[derive(Resource, Default)]
+pub struct SavedSessionLoading {
+    committed: bool,
+}
+
+impl SavedSessionLoading {
+    /// Marks successful publication; the picture remains until gameplay can be drawn.
+    pub fn complete(&mut self) {
+        self.committed = true;
     }
 }
 

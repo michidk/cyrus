@@ -76,7 +76,82 @@ pub(super) fn register(app: &mut App) {
                 .run_if(in_state(AppState::Loading)),
         )
         .add_systems(OnEnter(AppState::InGame), fade_in_world)
+        .add_systems(Last, present_saved_session)
         .add_systems(OnExit(AppState::Loading), cleanup);
+}
+
+#[derive(Component)]
+struct SavedSessionPicture;
+
+type SavedSessionReadiness<'w> = (
+    Res<'w, State<AppState>>,
+    Option<Res<'w, cyrus_script::script::CameraFrameState>>,
+    Option<Res<'w, cyrus_script::script::ScriptActors>>,
+    Option<Res<'w, cyrus_script::script::WorldClockSample>>,
+);
+
+fn present_saved_session(
+    mut commands: Commands,
+    retained: Option<Res<super::SavedSessionLoading>>,
+    game: Option<Res<StartGame>>,
+    (state, camera, actors, sample): SavedSessionReadiness,
+    pictures: Query<Entity, With<SavedSessionPicture>>,
+) {
+    let ready = *state.get() == AppState::InGame
+        && camera.is_some_and(|camera| camera.published.is_some())
+        && actors
+            .as_ref()
+            .and_then(|actors| actors.current.as_ref())
+            .is_some_and(|world| {
+                world.ordinary_updates() > 0
+                    && sample
+                        .as_ref()
+                        .and_then(|sample| sample.presentation_step(world.generation()))
+                        .is_some()
+            });
+    if retained
+        .as_ref()
+        .is_none_or(|retained| retained.committed && ready)
+    {
+        for entity in &pictures {
+            commands.entity(entity).despawn();
+        }
+        if retained.is_some() {
+            commands.remove_resource::<super::SavedSessionLoading>();
+        }
+        return;
+    }
+    if !pictures.is_empty() {
+        return;
+    }
+    let Some(game) = game.filter(|game| !game.uses_world_entry_fades()) else {
+        return;
+    };
+    commands
+        .spawn((
+            SavedSessionPicture,
+            GlobalZIndex(i32::MAX),
+            BackgroundColor(Color::BLACK),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                ImageNode::new(game.image.clone()),
+                Node {
+                    height: percent(100),
+                    max_width: percent(100),
+                    aspect_ratio: Some(640. / 480.),
+                    ..default()
+                },
+            ));
+        });
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -313,7 +388,7 @@ fn poll(
     let fade_clock = clock
         .filter(|_| {
             game.as_ref()
-                .is_some_and(|game| game.image != Handle::default())
+                .is_some_and(|game| game.uses_world_entry_fades())
         })
         .map(|clock| clock.settings());
     let loading_fade_in = fade_clock.is_some()

@@ -200,6 +200,12 @@ impl BookMotion {
         self.turn(0, self.frame_counts[0], 2);
     }
 
+    /// Approach the gameplay snapshot before Continue or an existing-save load.
+    pub fn approach_picture(&mut self) {
+        debug_assert!(!self.busy());
+        self.request([-4.0, -100.0, 240.0], 0, 0.15);
+    }
+
     /// Advances one presentation update and dispatches installed effect indices.
     /// True includes the final settling update. Cue rules are preservation PR #34.
     pub fn tick(&mut self, mut sound: impl FnMut(usize)) -> bool {
@@ -281,6 +287,24 @@ mod tests {
             }
         }
         panic!("book motion did not settle");
+    }
+
+    #[test]
+    fn gameplay_picture_exit_uses_the_camera_without_turning_pages() {
+        let mut motion = settled();
+        motion.navigate(MenuPageId::Main, MenuPageId::Load).unwrap();
+        cues(&mut motion);
+        let frames = motion.pose.frames;
+        let depth = motion.pose.depth;
+        motion.approach_picture();
+        assert!(motion.busy());
+        motion.tick(|_| panic!("picture approach has no page sound"));
+        assert_eq!(motion.pose.camera, [0.0, -15.0, 36.0]);
+        assert!(cues(&mut motion).is_empty());
+        assert_eq!(motion.pose.camera, [-4.0, -100.0, 240.0]);
+        assert_eq!(motion.pose.pitch, 0);
+        assert_eq!(motion.pose.frames, frames);
+        assert_eq!(motion.pose.depth, depth);
     }
 
     #[test]

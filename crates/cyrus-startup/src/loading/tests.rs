@@ -1,6 +1,61 @@
 //! Tests for `loading`.
 use super::*;
 
+#[test]
+fn saved_session_picture_survives_internal_book_and_waits_for_publication() {
+    let mut app = App::new();
+    app.init_resource::<Assets<Image>>()
+        .insert_resource(State::new(AppState::Loading))
+        .init_resource::<super::super::SavedSessionLoading>()
+        .add_systems(Last, present_saved_session);
+    let image = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    app.insert_resource(StartGame {
+        image: image.clone(),
+        ..default()
+    });
+    app.update();
+    let picture = app
+        .world_mut()
+        .query_filtered::<Entity, With<SavedSessionPicture>>()
+        .single(app.world())
+        .unwrap();
+    let child = app.world().get::<Children>(picture).unwrap()[0];
+    assert_eq!(app.world().get::<ImageNode>(child).unwrap().image, image);
+    app.world_mut().remove_resource::<StartGame>();
+    for state in [AppState::InGame, AppState::Menu, AppState::InGame] {
+        app.insert_resource(State::new(state));
+        app.update();
+        assert!(app.world().get_entity(picture).is_ok());
+    }
+    app.world_mut()
+        .resource_mut::<super::super::SavedSessionLoading>()
+        .complete();
+    app.update();
+    assert!(app.world().get_entity(picture).is_ok());
+    app.world_mut()
+        .remove_resource::<super::super::SavedSessionLoading>();
+    app.update();
+    assert!(app.world().get_entity(picture).is_err());
+    assert!(app.world().get_entity(child).is_err());
+}
+
+#[test]
+fn saved_screen_loading_keeps_the_picture_while_artwork_entries_fade() {
+    let mut images = Assets::<Image>::default();
+    let mut game = StartGame {
+        image: images.add(Image::default()),
+        ..default()
+    };
+    assert!(!game.uses_world_entry_fades());
+    game.artwork_world = Some(0);
+    assert!(game.uses_world_entry_fades());
+    game.image = Handle::default();
+    assert!(!game.uses_world_entry_fades());
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MissingAsset {

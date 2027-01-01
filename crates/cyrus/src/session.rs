@@ -302,6 +302,7 @@ fn begin_original_entry(
     let world_id = saved.game.metadata.world_id;
     let loading = original_slots::loading_request(&saved.game)?;
     let checkpoint = original_rollback::begin(world)?;
+    world.insert_resource(cyrus_startup::SavedSessionLoading::default());
     let loading = if matches!(checkpoint, original_rollback::Checkpoint::Capturing) {
         Some(loading)
     } else {
@@ -811,6 +812,15 @@ pub(crate) fn poll(world: &mut World) {
         original_rollback::reject(&mut state, world);
     }
     if let Some(result) = state.result.take() {
+        if result.is_ok() {
+            if let Some(mut loading) =
+                world.get_resource_mut::<cyrus_startup::SavedSessionLoading>()
+            {
+                loading.complete();
+            }
+        } else {
+            world.remove_resource::<cyrus_startup::SavedSessionLoading>();
+        }
         if result.is_ok() {
             state.original_rollback = None;
         }

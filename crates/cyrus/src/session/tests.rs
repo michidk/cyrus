@@ -307,6 +307,7 @@ fn original_startup_entry_requests_the_saved_world_and_waits_for_its_baseline() 
     world.init_resource::<NativeSessionLoad>();
     world.init_resource::<SessionBoundary>();
     begin_original_entry(&mut world, 2, synthetic_original_entry(15)).unwrap();
+    assert!(world.contains_resource::<cyrus_startup::SavedSessionLoading>());
     assert!(
         !world.contains_resource::<cyrus_startup::WorldLoadRequest>(),
         "save restoration must not request randomized destination artwork"

@@ -11,6 +11,15 @@ the rules it implements belong to redguard-preservation.
 
 ## Modules
 
+**Verified:** Continue and Load approach the book's gameplay snapshot using the
+camera path in preservation's `engine/menu.md` before handing control back to
+the world or storage host. A rejected load restores the settled book pose.
+Saved-screen loading retains the picture and cuts to the restored world;
+destination-artwork entry retains its black loading/world fades.
+The native original-save host retains `SavedSessionLoading` through baseline
+preparation and internal book states, completes it after publication, and removes
+it on rejection. Its saved picture stays visible until a published gameplay frame.
+
 | Module | Responsibility |
 | --- | --- |
 | [lib](src/lib.rs) | `StartupPlugin`, `StartupPresentation`, `StartGame`, `WorldLoadRequest`, `QuitRequest` |

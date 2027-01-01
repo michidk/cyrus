@@ -16,7 +16,9 @@ loading and menu transitions. Presentation receipts include the active world-ent
 The native Load list also discovers original `SAVEGAME.NNN` slots under the
 selected install's `SAVEGAME` directory through published rgpre parsing. These
 entries are read-only. Saving uses only the native Cyrus format in the config-directory
-store. Import automatically converts original records into an off-live native
+store. Import retains the saved loading picture across internal
+baseline and book states until the committed world publishes a gameplay frame.
+It automatically converts original records into an off-live native
 session candidate before shared validation and restoration; it does not write
 a converted save or modify the original slot. The native adapter retains the complete typed slot, including
 visited worlds and journal, and prepares every interpreter, native service,
