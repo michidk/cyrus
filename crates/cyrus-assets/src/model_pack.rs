@@ -106,7 +106,7 @@ impl Geometry {
     /// Bind an artifact to both the named source model and its exact original geometry.
     pub fn model_key(&self, model: &str) -> Result<String> {
         Ok(
-            blake3::hash(format!("cyrus-remodel-v4:{model}:{}", self.key()?).as_bytes())
+            blake3::hash(format!("cyrus-remodel-v5:{model}:{}", self.key()?).as_bytes())
                 .to_hex()
                 .to_string(),
         )

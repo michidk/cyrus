@@ -101,7 +101,7 @@ impl UpstreamModel {
         let vertices = rows
             .iter()
             .map(|row| {
-                let position = Vec3::new(row[0], row[2], -row[1]) / 20.0;
+                let position = Vec3::new(-row[0], row[2], row[1]) / 20.0;
                 let nearest = source
                     .positions
                     .iter()
@@ -115,7 +115,7 @@ impl UpstreamModel {
                     .expect("nonempty source was validated");
                 Vertex {
                     position: position.to_array(),
-                    normal: [row[3], row[5], -row[4]],
+                    normal: [-row[3], row[5], row[4]],
                     source: [nearest; 2],
                     weight: 0.0,
                 }
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(result.vertices.len(), 60_000);
         assert_eq!(result.parts.len(), 1);
         assert_eq!(result.parts[0].vertices.len(), 3);
-        assert_eq!(result.parts[0].vertices[0].position, [1.0, 0.0, 0.0]);
+        assert_eq!(result.parts[0].vertices[0].position, [-1.0, 0.0, 0.0]);
         assert!(result.parts[0].parts.is_empty());
     }
 
@@ -207,12 +207,69 @@ mod tests {
             indices: vec![0, 1, 2],
         };
         let result = upstream.convert(&source, "red oak").unwrap();
-        assert_eq!(result.vertices[0].position, [1.0, 3.0, -2.0]);
+        assert_eq!(result.vertices[0].position, [-1.0, 3.0, 2.0]);
         assert_eq!(result.vertices[0].normal, [0.0, 1.0, 0.0]);
         let surface = result.surface.unwrap();
         assert_eq!(surface.uv, vec![[-0.25, 2.0]; 3]);
         assert_eq!(surface.tint, vec![[0.5, 0.6, 0.7]; 3]);
         assert_eq!(surface.rgba, [80, 40, 20, 255]);
         assert_eq!(surface.normal_rgba, [128, 128, 255, 37]);
+    }
+
+    #[cfg(feature = "native")]
+    #[test]
+    fn upstream_axes_match_original_scene_axes_without_reversing_winding() {
+        use super::*;
+        let original = [[20.0, 40.0, 60.0], [40.0, 60.0, 60.0], [20.0, 60.0, 80.0]];
+        let original_normal = Vec3::new(1.0, -1.0, 1.0).normalize();
+        let rows: Vec<_> = original
+            .iter()
+            .map(|[original_x, original_y, original_z]| {
+                [
+                    *original_x,
+                    *original_z,
+                    -*original_y,
+                    original_normal.x,
+                    original_normal.z,
+                    -original_normal.y,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                ]
+            })
+            .collect();
+        let upstream: UpstreamModel = serde_json::from_value(serde_json::json!({
+            "revision": REVISION,
+            "materials": {"pump": {"rows": rows, "dimensions": [1,1],
+                "color": [80,40,20,255], "normal": [128,128,255,37]}}
+        }))
+        .unwrap();
+        let source = Geometry {
+            positions: original
+                .iter()
+                .map(|[original_x, original_y, original_z]| {
+                    [-original_x / 20.0, -original_y / 20.0, original_z / 20.0]
+                })
+                .collect(),
+            indices: vec![0, 1, 2],
+        };
+        let result = upstream.convert(&source, "pump").unwrap();
+        let expected_normal = Vec3::new(-original_normal.x, -original_normal.y, original_normal.z);
+        for (index, vertex) in result.vertices.iter().enumerate() {
+            assert_eq!(vertex.position, source.positions[index]);
+            assert_eq!(vertex.source, [index as u32; 2]);
+            assert_eq!(vertex.normal, expected_normal.to_array());
+        }
+        let points: Vec<_> = result
+            .vertices
+            .iter()
+            .map(|vertex| Vec3::from_array(vertex.position))
+            .collect();
+        let face_normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize();
+        assert!(face_normal.dot(expected_normal) > 0.999);
     }
 }

@@ -49,10 +49,16 @@ cargo run -p cyrus-assets --features native --example generate_reworked_models -
 ```
 
 The packaged game supports `cyrus --generate-reworked-models --install /path/to/Redguard`.
-Artifacts live under the config crate's cache directory at `reworked-models/v4`;
+Artifacts live under the config crate's cache directory at `reworked-models/v5`;
 selection lives in `asset-pack.json`. Earlier smoothing and custom-atlas packs
 are incompatible and never loaded. Regenerate to use upstream output.
 Generated art stays local and must not enter Cyrus's tracked files.
+
+Verified: upstream model directions use `(x,z,-y)` from Redguard, while the
+preservation scene exporter uses `(-x,-y,z)`. The bridge therefore maps upstream
+positions to `(-x,z,y)/20` and normals to `(-x,z,y)`, preserving triangle winding,
+UVs and original placement transforms. Version 5 rejects older converted packs
+whose horizontal axes reversed asymmetric models; regenerate them in the launcher.
 
 ### Export and rendering boundary
 

@@ -23,7 +23,7 @@ pub struct Manifest {
 pub struct ArtifactCache(BTreeMap<String, Refined>);
 
 pub fn directory() -> PathBuf {
-    cyrus_config::cache_dir().join("reworked-models/v4")
+    cyrus_config::cache_dir().join("reworked-models/v5")
 }
 
 pub fn selection_file() -> PathBuf {
@@ -61,7 +61,7 @@ impl Manifest {
         let manifest: Self =
             serde_json::from_slice(&bytes).with_context(|| file.display().to_string())?;
         ensure!(
-            manifest.version == 4 && !manifest.meshes.is_empty(),
+            manifest.version == 5 && !manifest.meshes.is_empty(),
             "{}: incomplete or unsupported model pack",
             file.display()
         );
@@ -290,7 +290,7 @@ pub fn generate(install: &GameInstall, folder: &Path, progress: &dyn Fn(&str)) -
     let generated: std::collections::BTreeSet<String> =
         serde_json::from_slice(&std::fs::read(output.join("models.json"))?)?;
     let mut manifest = Manifest {
-        version: 4,
+        version: 5,
         install: install.root.clone(),
         meshes: BTreeMap::new(),
         groups: BTreeMap::new(),
@@ -543,7 +543,7 @@ mod tests {
             indices: vec![0, 1, 2],
         };
         let mut manifest = Manifest {
-            version: 4,
+            version: 5,
             models: Default::default(),
             install: Default::default(),
             meshes: Default::default(),
@@ -608,7 +608,7 @@ mod tests {
         let path = folder.join(format!("{digest}.json"));
         std::fs::write(&path, bytes).unwrap();
         let manifest = Manifest {
-            version: 4,
+            version: 5,
             models: ["barrel".to_owned()].into(),
             install: Default::default(),
             meshes: [(source.model_key("barrel").unwrap(), digest)].into(),
@@ -638,6 +638,28 @@ mod tests {
     }
 
     #[test]
+    fn previous_coordinate_frame_pack_requires_regeneration() {
+        let folder =
+            std::env::temp_dir().join(format!("cyrus-pack-old-frame-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = Manifest {
+            version: 4,
+            install: Default::default(),
+            meshes: [("a".repeat(64), "b".repeat(64))].into(),
+            groups: Default::default(),
+            models: ["pump".to_owned()].into(),
+        };
+        std::fs::write(
+            folder.join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let error = Manifest::load(&folder).err().unwrap().to_string();
+        assert!(error.contains("incomplete or unsupported model pack"));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn installed_cooperage_builds_complete_group() {
         let root = std::env::var_os("REDGUARD_DIR")
             .map(PathBuf::from)
@@ -656,7 +678,7 @@ mod tests {
         );
         let upstream = UpstreamModel::read(Path::new(&upstream_folder), "barrel").unwrap();
         let mut manifest = Manifest {
-            version: 4,
+            version: 5,
             models: ["barrel".to_owned()].into(),
             install: install.root,
             meshes: BTreeMap::new(),
@@ -700,7 +722,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cyrus-model-pack-{}", std::process::id()));
         assert!(Manifest::load(&dir).is_err());
         let manifest = Manifest {
-            version: 4,
+            version: 5,
             models: ["barrel".to_owned()].into(),
             install: PathBuf::new(),
             meshes: BTreeMap::from([("../escape".into(), "a".repeat(64))]),
@@ -726,7 +748,7 @@ mod tests {
         };
         let key = geometry.model_key("barrel").unwrap();
         let manifest = Manifest {
-            version: 4,
+            version: 5,
             models: ["barrel".to_owned()].into(),
             install: PathBuf::new(),
             meshes: BTreeMap::from([(key.clone(), "a".repeat(64))]),
