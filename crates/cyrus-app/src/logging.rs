@@ -59,6 +59,11 @@ struct Sinks {
     name: &'static str,
 }
 
+/// Configured daily-log directory; absent when file logging is disabled.
+/// This describes configuration, not a guarantee that a log file opened successfully.
+#[derive(Resource)]
+pub struct LogLocation(pub Option<PathBuf>);
+
 fn filter(value: &str) -> Result<String, String> {
     EnvFilter::try_new(value)
         .map(|_| value.to_owned())
@@ -111,6 +116,9 @@ impl LogArgs {
             .max()
             .and_then(LevelFilter::into_level)
             .unwrap_or(Level::ERROR);
+        app.insert_resource(LogLocation(
+            enabled(&file_filter(&sinks.file)).then(|| sinks.dir.clone()),
+        ));
         app.insert_resource(sinks);
         LogPlugin {
             level,
@@ -219,6 +227,20 @@ mod tests {
     struct Cli {
         #[command(flatten)]
         log: LogArgs,
+    }
+
+    #[test]
+    fn diagnostic_location_respects_custom_directory_and_disabled_file_logging() {
+        for (filter, expected) in [("info", Some(PathBuf::from("custom-logs"))), ("off", None)] {
+            let mut app = App::new();
+            let args = LogArgs {
+                console: "off".into(),
+                file: filter.into(),
+                dir: Some(PathBuf::from("custom-logs")),
+            };
+            let _plugin = args.plugin(&mut app, "test");
+            assert_eq!(app.world().resource::<LogLocation>().0, expected);
+        }
     }
 
     fn read_logs(dir: &Path) -> String {

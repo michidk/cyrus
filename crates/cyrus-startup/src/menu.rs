@@ -422,6 +422,12 @@ pub(super) fn register_assets(app: &mut App) {
 }
 
 pub(super) fn register(app: &mut App) {
+    app.add_systems(
+        cyrus_app::bevy_egui::EguiPrimaryContextPass,
+        diagnostic_notice.run_if(|state: Res<State<AppState>>| {
+            matches!(state.get(), AppState::Menu | AppState::Loading)
+        }),
+    );
     register_assets(app);
     app.init_resource::<cyrus_game::random::EngineRandom>()
         .init_resource::<cyrus_game::preferences::Preferences>()
@@ -655,7 +661,7 @@ pub(super) fn drive(
             let text = format!("Menu assets unavailable: {error}");
             error!("{text}");
             menu.unavailable = Some(text.clone());
-            notice(&mut commands, &assets, text);
+            notice(&mut commands, text);
         }
         return;
     }
@@ -668,7 +674,7 @@ pub(super) fn drive(
             Err(error) => {
                 let text = format!("Menu clock unavailable: {error:#}");
                 if menu.unavailable.as_ref() != Some(&text) {
-                    notice(&mut commands, &assets, text.clone());
+                    notice(&mut commands, text.clone());
                     menu.unavailable = Some(text);
                 }
                 menu.ready = false;
@@ -680,7 +686,7 @@ pub(super) fn drive(
         menu.ready = false;
         let text = "Menu clock settings differ from the active game's installed settings.";
         if menu.unavailable.as_deref() != Some(text) {
-            notice(&mut commands, &assets, text.into());
+            notice(&mut commands, text.into());
             menu.unavailable = Some(text.into());
         }
         return;
@@ -705,7 +711,7 @@ pub(super) fn drive(
                     format!("Menu preferences unavailable: {error}. Changes are disabled.");
                 menu.persistence_error = Some(message.clone());
                 menu.unavailable = Some(message.clone());
-                notice(&mut commands, &assets, message);
+                notice(&mut commands, message);
                 book.defaults.clone()
             }
         });
@@ -936,7 +942,7 @@ pub(super) fn drive(
     if let Ok(mut notice) = output.1.single_mut() {
         **notice = message;
     } else if !message.is_empty() {
-        notice(&mut commands, &assets, message);
+        notice(&mut commands, message);
     }
 }
 
@@ -1237,23 +1243,77 @@ fn flat_sound(effect: usize) -> SoundCue {
 
 #[derive(Component)]
 pub(super) struct MenuNotice;
-pub(super) fn notice(commands: &mut Commands, assets: &AssetServer, text: String) {
-    commands.spawn((
-        StartupContent,
-        MenuNotice,
-        Text::new(text),
-        TextFont {
-            font: assets.load("cache://menu/font.ttf").into(),
-            font_size: FontSize::Px(20.0),
-            ..default()
-        },
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: px(8),
-            left: px(8),
-            ..default()
-        },
-    ));
+pub(super) fn notice(commands: &mut Commands, text: String) {
+    commands.queue(move |world: &mut World| {
+        if let Some(mut existing) = world
+            .query_filtered::<&mut Text, With<MenuNotice>>()
+            .iter_mut(world)
+            .next()
+        {
+            **existing = text;
+        } else {
+            world.spawn((
+                StartupContent,
+                MenuNotice,
+                Text::new(text),
+                Visibility::Hidden,
+            ));
+        }
+    });
+}
+
+fn diagnostic_notice(
+    mut contexts: cyrus_app::bevy_egui::EguiContexts,
+    notices: Query<&Text, With<MenuNotice>>,
+    #[cfg(not(target_arch = "wasm32"))] logs: Option<Res<cyrus_app::logging::LogLocation>>,
+) {
+    let Some(message) = notices.iter().find(|notice| !notice.is_empty()) else {
+        return;
+    };
+    let Ok(context) = contexts.ctx_mut() else {
+        return;
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let log_hint = match logs.as_deref() {
+        Some(cyrus_app::logging::LogLocation(Some(path))) => {
+            format!("Configured log folder: {}", path.display())
+        }
+        Some(cyrus_app::logging::LogLocation(None)) => {
+            "File logging is disabled (--log-file off).".into()
+        }
+        None => "No file log location is available.".into(),
+    };
+    #[cfg(target_arch = "wasm32")]
+    let log_hint = "Logs are available in the browser developer console.";
+    draw_diagnostic(context, message, &log_hint);
+}
+
+fn draw_diagnostic(context: &cyrus_app::bevy_egui::egui::Context, message: &str, log_hint: &str) {
+    use cyrus_app::bevy_egui::egui;
+    let viewport = context.content_rect();
+    let width = (viewport.width() - 32.).clamp(1., 560.);
+    let height = (viewport.height() * 0.45).max(1.);
+    egui::Window::new("Cyrus notice")
+        .id(egui::Id::new("cyrus-diagnostic-notice"))
+        .anchor(egui::Align2::CENTER_BOTTOM, [0., -8.])
+        .collapsible(false)
+        .resizable(false)
+        .min_width(1.)
+        .max_width(width)
+        .default_width(width)
+        .show(context, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(height)
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(message).wrap().selectable(true));
+                    ui.separator();
+                    ui.add(egui::Label::new(log_hint).wrap().selectable(true));
+                    ui.label("If this keeps happening, include these details and the recent log in your report. The desktop launcher can create a local support bundle.");
+                });
+            if ui.button("Copy details").clicked() {
+                context.copy_text(format!("{message}\n\n{log_hint}"));
+            }
+        });
 }
 fn cleanup(
     mut commands: Commands,

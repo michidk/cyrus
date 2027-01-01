@@ -1,6 +1,88 @@
 //! Tests for `menu`.
 use super::*;
 
+#[test]
+fn diagnostic_notice_replaces_previous_error_without_loading_installed_fonts() {
+    let mut world = World::new();
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, &world);
+    notice(&mut commands, "first error".into());
+    notice(&mut commands, "replacement error".into());
+    queue.apply(&mut world);
+    let mut query = world.query_filtered::<(&Text, &Visibility), With<MenuNotice>>();
+    let notices = query.iter(&world).collect::<Vec<_>>();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].0.0, "replacement error");
+    assert_eq!(*notices[0].1, Visibility::Hidden);
+}
+
+#[test]
+fn diagnostic_details_remain_complete_and_fit_small_and_large_viewports() {
+    use cyrus_app::bevy_egui::egui;
+    let message = format!(
+        "Save import rejected: {}\n{}",
+        "長いパス/".repeat(80),
+        "details\n".repeat(100)
+    );
+    let context = egui::Context::default();
+    for size in [egui::vec2(1280., 720.), egui::vec2(320., 240.)] {
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let mut copy_position = None;
+        for _ in 0..3 {
+            context.begin_pass(egui::RawInput {
+                screen_rect: Some(viewport),
+                ..default()
+            });
+            draw_diagnostic(&context, &message, "Configured log folder: custom-logs");
+            let mut output = context.end_pass();
+            output.textures_delta.clear();
+            assert!(!output.shapes.is_empty());
+            copy_position = output.shapes.iter().find_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(text) if text.galley.job.text == "Copy details" => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            });
+        }
+        let bounds = context.memory(|memory| {
+            memory
+                .area_rect(egui::Id::new("cyrus-diagnostic-notice"))
+                .unwrap()
+        });
+        assert!(
+            viewport.contains_rect(bounds),
+            "{bounds:?} outside {viewport:?}"
+        );
+        assert!(bounds.height() < size.y * 0.8, "{bounds:?}");
+        let position =
+            copy_position.expect("copy control remains visible outside scrolling details");
+        for pressed in [true, false] {
+            context.begin_pass(egui::RawInput {
+                screen_rect: Some(viewport),
+                events: vec![
+                    egui::Event::PointerMoved(position),
+                    egui::Event::PointerButton {
+                        pos: position,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: default(),
+                    },
+                ],
+                ..default()
+            });
+            draw_diagnostic(&context, &message, "Configured log folder: custom-logs");
+            let mut output = context.end_pass();
+            output.textures_delta.clear();
+            if !pressed {
+                assert!(output.platform_output.commands.iter().any(|command| {
+                    matches!(command, egui::OutputCommand::CopyText(text)
+                        if text == &format!("{message}\n\nConfigured log folder: custom-logs"))
+                }));
+            }
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn observed_new_game_entry_binds_installed_destination_and_expires_on_reload() {

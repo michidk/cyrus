@@ -352,10 +352,12 @@ fn advance(
     }
     let failed = |commands: &mut Commands, error: &dyn std::fmt::Display| {
         error!("startup: {error}");
-        commands.spawn((
-            Text::new("Startup assets unavailable. Export them with --export-startup."),
-            StartupContent,
-        ));
+        menu::notice(
+            commands,
+            format!(
+                "Startup assets unavailable: {error}\nExport them with --export-startup, then restart Cyrus."
+            ),
+        );
     };
     if let Some((handle, _)) = &playback.live {
         match assets.get_load_state(handle.id()) {

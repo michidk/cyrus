@@ -382,7 +382,7 @@ pub(super) fn drive(
         let message = format!("{error:#}");
         presentation.error = Some(message.clone());
         menu.unavailable = Some(message.clone());
-        super::menu::notice(&mut commands, &assets.0, message);
+        super::menu::notice(&mut commands, message);
     }
     menu.ready = presentation.ready;
     if menu.context == super::menu::MenuContext::LastGame {

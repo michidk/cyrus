@@ -1,5 +1,5 @@
 //! The installed title stays visible until menu or world assets are ready.
-use super::{StartGame, StartupContent, StartupPresentation};
+use super::{StartGame, StartupPresentation};
 use bevy::asset::{AssetLoader, LoadContext, io::Reader};
 use bevy::world_serialization::WorldInstance;
 use bevy::{asset::RecursiveDependencyLoadState, prelude::*};
@@ -498,15 +498,14 @@ fn poll(
     if let Some(error) = &startup.error
         && notices.is_empty()
     {
-        commands.spawn((
-            StartupContent,
-            super::menu::MenuNotice,
-            Text::new(if game.is_some() {
+        super::menu::notice(
+            &mut commands,
+            if game.is_some() {
                 format!("{error}\nPress Escape to return to the menu.")
             } else {
                 error.clone()
-            }),
-        ));
+            },
+        );
     }
 }
 

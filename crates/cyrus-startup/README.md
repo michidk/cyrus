@@ -71,6 +71,13 @@ title artwork is an accepted difference, see
 
 ## Notes
 
+- Startup, loading and book notices use a viewport-bounded, scrollable diagnostic
+  panel with selectable details and a Copy details button. It does not depend on
+  installed fonts. Native reports identify the configured log folder (including
+  `--log-dir`) or disabled file logging; browser reports point to its console.
+  Recoverable save/menu errors preserve the book and loading errors retain
+  Escape recovery. Fatal child exits still use the launcher's local support bundle.
+
 - Menu content comes from `MENU.INI` through rgpre, following preservation's
   [book-menu rules](https://github.com/michidk/redguard-preservation/blob/main/docs/engine/menu.md).
   Do not duplicate entries, labels or action IDs in Rust.

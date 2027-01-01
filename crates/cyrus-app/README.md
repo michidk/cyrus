@@ -41,6 +41,9 @@ Install lookup order and the log flags are documented for players in
 - `loading` owns only progress presentation; the caller owns progress,
   completion and state transitions. In the browser it updates the page's HTML
   overlay (pages set `data-loading="application"` to hand it over).
+- `logging::LogLocation` exposes the configured daily-log directory to diagnostic
+  presentation, including custom directories and disabled file logging. It does
+  not assert that a file was successfully opened.
 - `register_cache()` must run before Bevy's `AssetPlugin`. `EguiPlugin` pins
   `bevy_egui` and patches its WebGL shader for devices without binding arrays.
 - `dev/scripts/check-core-boundaries.sh` builds an isolated consumer of this
