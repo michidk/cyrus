@@ -151,10 +151,6 @@ jobs:
 
           cargo set-version "${packages[@]}" "$VERSION"
           cargo update --workspace
-          for manifest in mods/*/Cargo.toml; do
-            [[ -f "$manifest" ]] || continue
-            cargo update --workspace --manifest-path "$manifest"
-          done
           metadata="$(cargo metadata --locked --no-deps --format-version 1)"
 
           actual="$(jq -er --arg manifest 'crates/cyrus/Cargo.toml' \
@@ -191,8 +187,7 @@ jobs:
           head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           files = subprocess.check_output([
               "git", "diff", "--name-only", "-z", "HEAD", "--",
-              "Cargo.toml", "Cargo.lock", ":(glob)**/Cargo.toml",
-              ":(glob)mods/*/Cargo.lock"], text=True).split("\0")
+              "Cargo.toml", "Cargo.lock", ":(glob)**/Cargo.toml"], text=True).split("\0")
           files = [path for path in files if path]
           repo = os.environ["GH_REPO"]
           tag = "v" + os.environ["VERSION"]
